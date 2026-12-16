@@ -36,7 +36,8 @@ packages = ["forlab"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["data", "docs/starter-kit", "runs"]
+# Solver folders are linted separately for syntax errors only (algorithms/ is agent-written: no hand edits).
+extend-exclude = ["data", "docs/starter-kit", "runs", "baselines", "fallbacks", "algorithms"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B"]
