@@ -58,8 +58,9 @@ class ClaudeBackend(Backend):
         cmd = [self.executable, "-p", prompt, "--model", self.model, "--effort", self.effort,
                "--permission-mode", "acceptEdits", "--output-format", "json",
                "--tools", "Read,Write,Edit,Glob,Grep,Bash",
-               "--allowed-tools", "Read", "Write", "Edit", "Glob", "Grep", "Bash(python3 quicktest.py:*)",
-               "Bash(python quicktest.py:*)",
+               "--allowed-tools", "Read", "Write", "Edit", "Glob", "Grep", "Bash(python3:*)",
+               "Bash(python:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(wc:*)",
+               "Bash(timeout:*)", "Bash(mkdir:*)", "Bash(cp:*)", "Bash(/usr/bin/time:*)",
                "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"]
         if self.max_budget_usd:
             cmd += ["--max-budget-usd", str(self.max_budget_usd)]

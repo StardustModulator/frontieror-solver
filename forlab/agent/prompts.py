@@ -18,6 +18,11 @@ possible within the time limit. You are working in the folder that contains:
 - `notes/*.md`: technique notes from our workflow library (optional reading)
 - `quicktest.py`: run `python3 quicktest.py instances/<name>.json <seconds>` to run your program on one instance
   and check it with the checker (keep test runs short: at most {quick_limit} s, one at a time)
+- `practice/*.json`: generated instances at the large (private-like) scale, for your own testing with quicktest.py
+  (`python3 quicktest.py practice/<name>.json 60`). They are not scored; the scored held-out instances are different.
+- You may run Bash commands: `python3 ...` scripts you write (e.g. to inspect instances, check package APIs, run
+  experiments), `ls`, `cat`, `head`, `wc`, `timeout`, `mkdir`, `cp`. Use them to test at realistic scale before
+  finishing: a program that only works on the tiny public instance scores 0.
 {seed_note}
 ## How the program is run (the sandbox contract)
     python solve.py --problem {slug} --instance /work/in/instance.json --output /work/out/solution.json --time-limit {time_limit}
@@ -44,7 +49,7 @@ crash, always finish in time), then solution quality.
 3. Deterministic (fixed random seeds), at most 2 threads for any solver, memory well under 4 GB.
 4. Parse --problem, --instance, --output, --time-limit with argparse.
 
-Write `candidate/solve.py` now. Test it with quicktest.py on the public instances. When you are done, reply with a
+Write `candidate/solve.py` now. Test it with quicktest.py on the public instances and on the practice/*.json instances at the full time limit. When you are done, reply with a
 short summary of the algorithm (5 lines max).
 
 # Problem description
@@ -71,7 +76,7 @@ Best candidate so far: iteration {best_iter} with {best_summary}.
 Improve `candidate/solve.py` (edit it in place). Fix every failure first (any infeasible, crashed or timed-out
 instance scores 0). Then raise the mean score: better construction, stronger local search / LNS, or an exact solver
 step with a time limit — whatever you judge best for this problem. Keep the time safety margin. Test with
-quicktest.py (short runs, one at a time), then reply with a 5-line summary of what you changed.
+quicktest.py on practice/*.json at the full time limit (one run at a time), then reply with a 5-line summary of what you changed.
 """
 
 

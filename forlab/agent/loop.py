@@ -98,6 +98,24 @@ def prepare_workdir(slug: str, cfg: AgentConfig, workdir: Path) -> list[Instance
     return public
 
 
+def _write_practice_instances(slug: str, cfg: AgentConfig, workdir: Path) -> None:
+    """Generated large instances the agent may test on itself (seeds disjoint from the held-out eval seeds)."""
+    try:
+        from forlab.generators import make
+    except Exception:
+        return
+    d = workdir / "practice"
+    if d.exists():
+        return
+    d.mkdir(exist_ok=True)
+    for seed in (900001, 900002):
+        try:
+            inst = make(slug, seed, cfg.held_out_size)
+        except Exception:
+            return
+        (d / f"practice_s{seed}.json").write_text(json.dumps(inst))
+
+
 def held_out_instances(slug: str, cfg: AgentConfig, workdir: Path, iteration: int) -> list[Instance]:
     """Fresh generated instances each iteration (different seeds), so the agent cannot overfit them."""
     if cfg.held_out <= 0:
@@ -109,6 +127,7 @@ def held_out_instances(slug: str, cfg: AgentConfig, workdir: Path, iteration: in
     out = []
     d = workdir / "heldout"
     d.mkdir(exist_ok=True)
+    _write_practice_instances(slug, cfg, workdir)
     for k in range(cfg.held_out):
         seed = 1000 * iteration + k
         try:
