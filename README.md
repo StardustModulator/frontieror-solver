@@ -1,1 +1,83 @@
 # frontieror-solver
+
+Our lab for the [FrontierOR Challenge](https://frontieror-challenge.com) (Main track): an **agentic workflow in which
+Claude Code writes and improves the `solve.py` algorithms**, plus everything needed to test them the way the
+competition's sandbox does, benchmark them, and pack a submission.
+
+- `forlab/` — Python package + CLI: sandbox-like harness, official scoring, bench, packer, HF fetcher, instance
+  generators, and the agent loop (`forlab/agent/`).
+- `algorithms/<slug>/` — **agent-written** algorithms with `provenance.json`. Never edited by hand (see `docs/RULES.md`).
+- `baselines/<slug>/` — strong reference solvers for the 6 testing-stage problems (benchmark yardstick); `fallbacks/<slug>/` — trivial always-feasible solvers.
+- `starter_plugin/` — the same workflow in the official starter's plugin shape (`find_algorithm(problem, tools, settings)`).
+- `data/benchmark/` — 6 testing problems from the public FrontierOR dataset (CC BY 4.0) with checkers and Gurobi references.
+- `results/` — benchmark reports. `docs/` — rules, status, saved official docs (`docs/refs/`) and starter kit copy.
+- `STRATEGY.md` — how we plan to win. `SHIVA-STEPS.md` — what Shiva needs to do, in plain language.
+
+## Setup
+```sh
+uv python install 3.12
+uv sync                       # numpy 2.5.3, scipy 1.18.1, pandas 3.0.6, networkx 3.7, ortools 9.15.6755,
+                              # pulp 4.0.0, highspy 1.15.1, pyomo 6.10.1 (= the python-3.12 sandbox image) + psutil
+uv sync --extra extras        # optional "extra packages": pyscipopt, numba
+```
+Needs Linux (uses `setsid`, `RLIMIT_AS`, `sched_setaffinity`). No Docker needed.
+
+## Harness: run one algorithm like the sandbox
+```sh
+uv run forlab run barnhart2000 --algo baselines/barnhart2000              # all 6 instances, 60 s each
+uv run forlab run barnhart2000 --algo baselines/barnhart2000 --instance tiny_instance --time-limit 20
+uv run forlab run cordeau2006 --algo algorithms/cordeau2006 --generated --jobs 2   # + held-out generated instances
+```
+Each run gets a read-only copy of the folder, the exact argv and env (`SANDBOX_PROBLEM`, `SANDBOX_TIMEOUT_S`,
+`OMP_NUM_THREADS=2`, empty stdin), 2 pinned cores, a wall-clock kill of the whole process group at the limit
+(→ `timeout`, score 0), a 4 GB address-space limit plus RSS polling of the process tree (→ `memory`, score 0;
+`--mem-mode rss` if a solver's address space is large but its RSS small), then the problem's real checker and the
+official score against the Gurobi reference. Public instances (default `tiny_instance`, `--public ...`) run first; a
+failure there skips the rest with score 0, as on the site (`--no-skip` to run them anyway).
+
+## Bench
+```sh
+uv run forlab bench --algo-root baselines --jobs 3 --out results/baselines --title "Baselines, 60 s"
+uv run forlab bench --algo-root algorithms cordeau2006 nagy2015 --out runs/agent-bench
+```
+Writes `<out>.json` and `<out>.md`: per-instance objective, reference, score, status, runtime, peak RSS;
+per-problem means, overall mean (problems weighted equally), pass counts, mean time share. `--jobs` is capped at 3.
+
+## Agent loop (Claude Code writes the algorithms)
+```sh
+uv run forlab agent fischetti1998 --iterations 3                  # real Claude Code (claude CLI must be signed in)
+uv run forlab agent barnhart2000 --backend mock --iterations 2   # no model call (tests/CI)
+```
+Per problem a work dir `runs/agent/<slug>/<timestamp>/` gets the description, schemas, checker, public instances,
+technique notes and a `quicktest.py`. Claude Code (`claude -p --model claude-opus-5-5 --effort medium
+--permission-mode acceptEdits`, tools limited to Read/Write/Edit/Glob/Grep + the quicktest command, no user
+settings/MCP) writes `candidate/solve.py`; the harness evaluates it on the benchmark instances plus freshly
+generated held-out instances; the results table goes back into the same Claude session; repeat N times. The best
+candidate (all feasible first, then mean score, then lower time share) is saved to `algorithms/<slug>/` with
+`provenance.json`. A usage/rate-limit message stops the loop at once (no retries); it won't start with less than
+5000 MB `MemAvailable`. Options: `--model`, `--effort`, `--held-out N`, `--instance ...`, `--seed-from <dir>`,
+`--max-budget-usd`.
+
+## Generators
+```sh
+uv run forlab gen nagy2015 --n 3 --seed 1 --size large     # exact benchmark schema → data/generated/nagy2015/
+uv run forlab gen cvrp --n 2 --size small                   # generic classes: cvrp vrptw knapsack binpacking
+                                                            # assignment pmedian setcover jobshop maxcut netdesign
+```
+
+## Pack a submission
+```sh
+uv run forlab pack algorithms -o submission.zip --slugs cordeau2006 fischetti1998 barnhart2000 hoffman1993 bodur2017 nagy2015
+```
+Checks the official layout (one standalone folder per slug with `solve.py`), ≤ 4 MB, no links/unsafe paths, and
+re-reads the archive. `provenance.json` is left out of the archive (kept in the repo). **We never upload without
+Shiva's yes.**
+
+## Fetch more benchmark tasks (Stage 1)
+```sh
+uv run forlab fetch adulyasak2015 --dry-run     # lists files; without --dry-run downloads to data/fetched/ (gitignored)
+```
+
+## Tests and CI
+`uv run pytest -q` (fast suite; `-m slow` for slow ones), `uv run ruff check .`. GitHub Actions runs ruff, pytest and
+a smoke bench of the baselines on the tiny instances.
