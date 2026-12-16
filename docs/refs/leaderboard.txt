@@ -1,0 +1,769 @@
+
+Leaderboard | FrontierOR Challenge
+FrontierOR
+Challenge
+Leaderboard
+Getting Started
+Problems
+Docs
+About
+FAQ
+Sign in
+Register
+Leaderboard
+Best completed score per team in the current stage. The two tracks are scored separately.
+Main track
+Self-hosted track
+All problems
+All problems
+6
+Category
+Routing
+3
+Scheduling
+1
+Network Design & Location
+2
+Formulation
+Combinatorial
+4
+Mixed-integer
+1
+Stochastic
+1
+Testing stage
+499 teams
+Until registration closes on 27 December 2026, 23:59 EST, a testing stage runs with a few practice problems so you can register, try the submission format and get used to the flow. Its scores don't count towards the competition.
+Sub-tracks by category
+6
+Routing
+chatopt
+1.0559
+2
+ABIN-
+1.0559
+3
+WWW
+1.0559
+Best baseline
+1.0036
+Full ranking
+3 problems
+Scheduling
+girl, interrupted
+1.0000
+2
+Territory Research Lab
+1.0000
+3
+YOLKS
+1.0000
+Best baseline
+1.0000
+Full ranking
+1 problem
+Network Design & Location
+TwoBrain
+1.0009
+2
+Signal Works
+1.0009
+3
+Gap Closers
+1.0009
+Best baseline
+0.9996
+Full ranking
+2 problems
+Production & Inventory
+No problems in this stage
+Packing & Partitioning
+No problems in this stage
+Graph & Quadratic Optimization
+No problems in this stage
+Sub-tracks by formulation
+5
+Combinatorial
+chatopt
+1.0076
+2
+girl, interrupted
+1.0076
+3
+ABIN-
+1.0076
+Best baseline
+0.9863
+Full ranking
+4 problems
+Mixed-integer
+ABIN-
+1.1372
+2
+chatopt
+1.1372
+3
+AROS
+1.1372
+Best baseline
+1.1047
+Full ranking
+1 problem
+Stochastic
+TwoBrain
+1.0018
+2
+Signal Works
+1.0018
+3
+theKing
+1.0018
+Best baseline
+1.0018
+Full ranking
+1 problem
+Quadratic
+No problems in this stage
+Robust & bilevel
+No problems in this stage
+Ranking score
+Teams are ranked by their average score across all released problems. Unsubmitted problems count as zero.
+Avg. score on passed problems
+This average includes only problems for which every private instance scored above zero.
+Avg. score on submitted problems
+Only problems with a submitted algorithm count toward this average. Within each problem, a private test instance with a failed or missing result counts as zero.
+Full scoring rules
+Rank
+Team
+Ranking score
+Scores use each team’s best completed submission. Equal scores are ranked by time used.
+(avg. score on all released problems)
+Avg. score on passed problems
+This average includes only problems for which every private instance scored above zero.
+Avg. score on submitted problems
+Only problems with a submitted algorithm count toward this average. Within each problem, a private test instance with a failed or missing result counts as zero.
+Submissions
+Submissions the team made in this stage.
+Last submission
+Date of the team’s latest submission, in EST.
+Baseline
+GPT-6.1 Sol
+Zero-shot
+0.9907
+Avg. score on passed problems
+0.9907
+6 of 6 passed
+Avg. score on submitted problems
+0.9907
+6 of 6 submitted
+Show all 8 baselines
+1
+chatopt
+21 submissions · 16 Dec
+1.0282
+Avg. score on passed problems
+1.0282
+6 of 6 passed
+Avg. score on submitted problems
+1.0282
+6 of 6 submitted
+21
+16 Dec
+2
+ABIN-
+9 submissions · 13 Dec
+1.0282
+Avg. score on passed problems
+1.0282
+6 of 6 passed
+Avg. score on submitted problems
+1.0282
+6 of 6 submitted
+9
+13 Dec
+3
+WWW
+16 submissions · 16 Dec
+1.0282
+Avg. score on passed problems
+1.0282
+6 of 6 passed
+Avg. score on submitted problems
+1.0282
+6 of 6 submitted
+16
+16 Dec
+4
+AutoAlgo
+30 submissions · 15 Dec
+1.0282
+Avg. score on passed problems
+1.0282
+6 of 6 passed
+Avg. score on submitted problems
+1.0282
+6 of 6 submitted
+30
+15 Dec
+5
+OPTALL
+16 submissions · 11 Dec
+1.0282
+Avg. score on passed problems
+1.0282
+6 of 6 passed
+Avg. score on submitted problems
+1.0282
+6 of 6 submitted
+16
+11 Dec
+6
+AROS
+20 submissions · 15 Dec
+1.0282
+Avg. score on passed problems
+1.0282
+6 of 6 passed
+Avg. score on submitted problems
+1.0282
+6 of 6 submitted
+20
+15 Dec
+7
+liuwb17
+6 submissions · 13 Dec
+1.0281
+Avg. score on passed problems
+1.0281
+6 of 6 passed
+Avg. score on submitted problems
+1.0281
+6 of 6 submitted
+6
+13 Dec
+8
+MakeORGreatAgain
+8 submissions · 14 Dec
+1.0281
+Avg. score on passed problems
+1.0281
+6 of 6 passed
+Avg. score on submitted problems
+1.0281
+6 of 6 submitted
+8
+14 Dec
+9
+HUST OR
+41 submissions · 15 Dec
+1.0281
+Avg. score on passed problems
+1.0281
+6 of 6 passed
+Avg. score on submitted problems
+1.0281
+6 of 6 submitted
+41
+15 Dec
+10
+Recurscent
+35 submissions · 15 Dec
+1.0280
+Avg. score on passed problems
+1.0280
+6 of 6 passed
+Avg. score on submitted problems
+1.0280
+6 of 6 submitted
+35
+15 Dec
+11
+RSI is here
+23 submissions · 15 Dec
+1.0279
+Avg. score on passed problems
+1.0279
+6 of 6 passed
+Avg. score on submitted problems
+1.0279
+6 of 6 submitted
+23
+15 Dec
+12
+evelyn.you
+15 submissions · 15 Dec
+1.0279
+Avg. score on passed problems
+1.0279
+6 of 6 passed
+Avg. score on submitted problems
+1.0279
+6 of 6 submitted
+15
+15 Dec
+13
+Promylas
+24 submissions · 10 Dec
+1.0278
+Avg. score on passed problems
+1.0278
+6 of 6 passed
+Avg. score on submitted problems
+1.0278
+6 of 6 submitted
+24
+10 Dec
+14
+Route & Reason
+9 submissions · 14 Dec
+1.0278
+Avg. score on passed problems
+1.0278
+6 of 6 passed
+Avg. score on submitted problems
+1.0278
+6 of 6 submitted
+9
+14 Dec
+15
+smart123
+5 submissions · 15 Dec
+1.0278
+Avg. score on passed problems
+1.0278
+6 of 6 passed
+Avg. score on submitted problems
+1.0278
+6 of 6 submitted
+5
+15 Dec
+16
+gogogoOR
+1 submission · 15 Dec
+1.0278
+Avg. score on passed problems
+1.0278
+6 of 6 passed
+Avg. score on submitted problems
+1.0278
+6 of 6 submitted
+1
+15 Dec
+17
+Signal Works
+12 submissions · 15 Dec
+1.0277
+Avg. score on passed problems
+1.0277
+6 of 6 passed
+Avg. score on submitted problems
+1.0277
+6 of 6 submitted
+12
+15 Dec
+18
+AldinH.
+34 submissions · 12 Dec
+1.0277
+Avg. score on passed problems
+1.0277
+6 of 6 passed
+Avg. score on submitted problems
+1.0277
+6 of 6 submitted
+34
+12 Dec
+19
+BigTime Dreams
+39 submissions · 14 Dec
+1.0277
+Avg. score on passed problems
+1.0277
+6 of 6 passed
+Avg. score on submitted problems
+1.0277
+6 of 6 submitted
+39
+14 Dec
+20
+OR_Innovation
+14 submissions · 13 Dec
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+14
+13 Dec
+21
+THU OR
+30 submissions · 15 Dec
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+30
+15 Dec
+22
+opt
+2 submissions · 15 Dec
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+2
+15 Dec
+23
+NEET
+8 submissions · 26 Nov
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+8
+26 Nov
+24
+RouteOpt
+31 submissions · 16 Dec
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+31
+16 Dec
+25
+Way of the Sword
+27 submissions · 16 Dec
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+27
+16 Dec
+26
+Marvin
+17 submissions · 10 Dec
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+17
+10 Dec
+27
+dino
+10 submissions · 29 Nov
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+10
+29 Nov
+28
+LeBossOR
+42 submissions · 15 Dec
+1.0276
+Avg. score on passed problems
+1.0276
+6 of 6 passed
+Avg. score on submitted problems
+1.0276
+6 of 6 submitted
+42
+15 Dec
+29
+Keji's team
+64 submissions · 15 Dec
+1.0275
+Avg. score on passed problems
+1.0275
+6 of 6 passed
+Avg. score on submitted problems
+1.0275
+6 of 6 submitted
+64
+15 Dec
+30
+Abdullah Işık
+11 submissions · 1 Dec
+1.0275
+Avg. score on passed problems
+1.0275
+6 of 6 passed
+Avg. score on submitted problems
+1.0275
+6 of 6 submitted
+11
+1 Dec
+31
+哈吉米南北豆
+9 submissions · 8 Dec
+1.0274
+Avg. score on passed problems
+1.0274
+6 of 6 passed
+Avg. score on submitted problems
+1.0274
+6 of 6 submitted
+9
+8 Dec
+32
+OctopusOR
+38 submissions · 13 Dec
+1.0274
+Avg. score on passed problems
+1.0274
+6 of 6 passed
+Avg. score on submitted problems
+1.0274
+6 of 6 submitted
+38
+13 Dec
+33
+ORchallenger
+33 submissions · 15 Dec
+1.0273
+Avg. score on passed problems
+1.0273
+6 of 6 passed
+Avg. score on submitted problems
+1.0273
+6 of 6 submitted
+33
+15 Dec
+34
+TIE
+50 submissions · 15 Dec
+1.0273
+Avg. score on passed problems
+1.0273
+6 of 6 passed
+Avg. score on submitted problems
+1.0273
+6 of 6 submitted
+50
+15 Dec
+35
+girl, interrupted
+4 submissions · 14 Dec
+1.0273
+Avg. score on passed problems
+1.0273
+6 of 6 passed
+Avg. score on submitted problems
+1.0273
+6 of 6 submitted
+4
+14 Dec
+36
+crazy
+19 submissions · 12 Dec
+1.0273
+Avg. score on passed problems
+1.0273
+6 of 6 passed
+Avg. score on submitted problems
+1.0273
+6 of 6 submitted
+19
+12 Dec
+37
+EcoKure PtyLtd
+8 submissions · 15 Dec
+1.0272
+Avg. score on passed problems
+1.0272
+6 of 6 passed
+Avg. score on submitted problems
+1.0272
+6 of 6 submitted
+8
+15 Dec
+38
+TRLAB @ SNU
+6 submissions · 16 Dec
+1.0272
+Avg. score on passed problems
+1.0272
+6 of 6 passed
+Avg. score on submitted problems
+1.0272
+6 of 6 submitted
+6
+16 Dec
+39
+Luna
+12 submissions · 15 Dec
+1.0272
+Avg. score on passed problems
+1.0272
+6 of 6 passed
+Avg. score on submitted problems
+1.0272
+6 of 6 submitted
+12
+15 Dec
+40
+kenchag
+29 submissions · 15 Dec
+1.0271
+Avg. score on passed problems
+1.0271
+6 of 6 passed
+Avg. score on submitted problems
+1.0271
+6 of 6 submitted
+29
+15 Dec
+41
+IAI
+11 submissions · 14 Dec
+1.0271
+Avg. score on passed problems
+1.0271
+6 of 6 passed
+Avg. score on submitted problems
+1.0271
+6 of 6 submitted
+11
+14 Dec
+42
+klxq054
+4 submissions · 14 Dec
+1.0270
+Avg. score on passed problems
+1.0270
+6 of 6 passed
+Avg. score on submitted problems
+1.0270
+6 of 6 submitted
+4
+14 Dec
+43
+vietthinh
+8 submissions · 14 Dec
+1.0270
+Avg. score on passed problems
+1.0270
+6 of 6 passed
+Avg. score on submitted problems
+1.0270
+6 of 6 submitted
+8
+14 Dec
+44
+嘟比嘟比
+7 submissions · 12 Dec
+1.0269
+Avg. score on passed problems
+1.0269
+6 of 6 passed
+Avg. score on submitted problems
+1.0269
+6 of 6 submitted
+7
+12 Dec
+45
+XOR
+32 submissions · 15 Dec
+1.0269
+Avg. score on passed problems
+1.0269
+6 of 6 passed
+Avg. score on submitted problems
+1.0269
+6 of 6 submitted
+32
+15 Dec
+46
+Feasible
+13 submissions · 13 Dec
+1.0269
+Avg. score on passed problems
+1.0269
+6 of 6 passed
+Avg. score on submitted problems
+1.0269
+6 of 6 submitted
+13
+13 Dec
+47
+liming
+11 submissions · 2 Dec
+1.0269
+Avg. score on passed problems
+1.0269
+6 of 6 passed
+Avg. score on submitted problems
+1.0269
+6 of 6 submitted
+11
+2 Dec
+48
+ml777
+8 submissions · 7 Dec
+1.0269
+Avg. score on passed problems
+1.0269
+6 of 6 passed
+Avg. score on submitted problems
+1.0269
+6 of 6 submitted
+8
+7 Dec
+49
+ORAI
+33 submissions · 9 Dec
+1.0269
+Avg. score on passed problems
+1.0269
+6 of 6 passed
+Avg. score on submitted problems
+1.0269
+6 of 6 submitted
+33
+9 Dec
+50
+年轻真好
+12 submissions · 12 Dec
+1.0268
+Avg. score on passed problems
+1.0268
+6 of 6 passed
+Avg. score on submitted problems
+1.0268
+6 of 6 submitted
+12
+12 Dec
+1–50
+ of 499 teams
+1
+…
+10
+1
+2
+…
+10
+self.__next_f.push([1,"1:\"$Sreact.fragment\"\n2:I[621140,[\"/_next/static/immutable/chunks/3rj82zckb5dz1.js\",\"/_next/static/immutable/chunks/2rrla_0r03gae.js\"],\"PostHogIdentify\"]\n3:I[522016,[\"/_next/static/immutable/chunks/3rj82zckb5dz1.js\",\"/_next/static/immutable/chunks/2rrla_0r03gae.js\"],\"\"]\n4:\"$Sreact.suspense\"\n6:I[125719,[\"/_next/static/immutable/chunks/3rj82zckb5dz1.js\",\"/_next/static/immutable/chunks/2rrla_0r03gae.js\"],\"MobileMenu\"]\n8:I[339756,[\"/_next/static/immutable/chunks/3w26vu4e29rrp.js\"],\"default\"]\n9:I[837457,[\"/_next/static/immutable/chunks/3w26vu4e29rrp.js\"],\"default\"]\n191:I[253348,[\"/_next/static/immutable/chunks/3rj82zckb5dz1.js\",\"/_next/static/immutable/chunks/2rrla_0r03gae.js\",\"/_next/static/immutable/chunks/2qx7-5ffdfby7.js\"],\"default\"]\n:HL[\"/_next/static/immutable/chunks/2yev3agxl8ov6.css\",\"style\"]\n:HL[\"/_next/static/immutable/chunks/36lv6f9p4xb3f.css\",\"style\"]\n:HL[\"/_next/static/immutable/media/797e433ab948586e-s.p.1v5bejj26fx9h.woff2\",\"font\",{\"crossOrigin\":\"\",\"type\":\"font/woff2\"}]\n:HL[\"/_next/static/immutable/media/caa3a2e1cccd8315-s.p.0zr6hhvz-h9nw.woff2\",\"font\",{\"crossOrigin\":\"\",\"type\":\"font/woff2\"}]\n18f:X\n0:{\"P\":null,\"c\":[\"\",\"leaderboard\"],\"q\":\"\",\"i\":false,\"f\":[[[\"\",{\"children\":[\"(site)\",{\"children\":[\"leaderboard\",{\"children\":[\"__PAGE__\",{},\"$undefined\",\"$undefined\",4096]},\"$undefined\",\"$undefined\",4096]},\"$undefined\",\"$undefined\",4096]},\"$undefined\",\"$undefined\",4112],[[\"$\",\"$1\",\"c\",{\"children\":[[[\"$\",\"link\",\"0\",{\"rel\":\"stylesheet\",\"href\":\"/_next/static/immutable/chunks/2yev3agxl8ov6.css\",\"precedence\":\"next\",\"crossOrigin\":\"$undefined\",\"nonce\":\"$undefined\"}],[\"$\",\"link\",\"1\",{\"rel\":\"stylesheet\",\"href\":\"/_next/static/immutable/chunks/36lv6f9p4xb3f.css\",\"precedence\":\"next\",\"crossOrigin\":\"$undefined\",\"nonce\":\"$undefined\"}],[\"$\",\"script\",\"script-0\",{\"src\":\"/_next/static/immutable/chunks/3rj82zckb5dz1.js\",\"async\":true,\"nonce\":\"$undefined\"}],[\"$\",\"script\",\"script-1\",{\"src\":\"/_next/static/immutable/chunks/2rrla_0r03gae.js\",\"async\":true,\"nonce\":\"$undefined\"}]],[\"$\",\"html\",null,{\"lang\":\"en\",\"className\":\"geist_a71539c9-module__T19VSG__variable geist_mono_8d43a2aa-module__8Li5zG__variable h-full antialiased\",\"children\":[\"$\",\"body\",null,{\"className\":\"flex min-h-full flex-col\",\"children\":[[\"$\",\"$L2\",null,{}],[\"$\",\"header\",null,{\"className\":\"sticky top-0 z-10 border-b border-line bg-surface\",\"children\":[\"$\",\"nav\",null,{\"className\":\"mx-auto grid h-16 w-full max-w-page grid-cols-[1fr_auto] items-center px-6 lg:grid-cols-[1fr_auto_1fr]\",\"children\":[[\"$\",\"$L3\",null,{\"href\":\"/\",\"className\":\"flex items-center gap-2 font-mono text-sm/tight font-semibold text-ink\",\"children\":[[\"$\",\"svg\",null,{\"viewBox\":\"0 0 72 72\",\"fill\":\"none\",\"aria-hidden\":true,\"className\":\"my-1 size-8\",\"children\":[[\"$\",\"rect\",null,{\"x\":\"39.75\",\"y\":\"12.25\",\"width\":\"20\",\"height\":\"20\",\"strokeWidth\":\"1.5\",\"className\":\"stroke-line\"}],[\"$\",\"rect\",null,{\"x\":\"12.25\",\"y\":\"39.75\",\"width\":\"20\",\"height\":\"20\",\"strokeWidth\":\"1.5\",\"className\":\"stroke-line\"}],[\"$\",\"rect\",null,{\"x\":\"12.25\",\"y\":\"12.25\",\"width\":\"20\",\"height\":\"20\",\"className\":\"fill-accent-soft\"}],[\"$\",\"rect\",null,{\"x\":\"39.75\",\"y\":\"39.75\",\"width\":\"20\",\"height\":\"20\",\"className\":\"fill-accent\"}],[\"$\",\"rect\",null,{\"x\":\"36\",\"y\":\"8.5\",\"width\":\"27.5\",\"height\":\"55\",\"rx\":\"4\",\"strokeWidth\":\"1.5\",\"strokeDasharray\":\"4 3\",\"className\":\"stroke-muted/40\"}],[\"$\",\"rect\",null,{\"x\":\"8.5\",\"y\":\"8.5\",\"width\":\"55\",\"height\":\"27.5\",\"rx\":\"4\",\"strokeWidth\":\"2\",\"className\":\"stroke-accent\"}]]}],[\"$\",\"span\",null,{\"children\":[\"FrontierOR\",[\"$\",\"br\",null,{}],\"Challenge\"]}]]}],[\"$\",\"ul\",null,{\"className\":\"hidden items-center gap-6 lg:flex\",\"children\":[[\"$\",\"li\",\"/leaderboard\",{\"children\":[\"$\",\"$L3\",null,{\"href\":\"/leaderboard\",\"className\":\"text-sm font-medium whitespace-nowrap text-ink hover:text-accent\",\"children\":\"Leaderboard\"}]}],[\"$\",\"li\",\"/getting-started\",{\"children\":[\"$\",\"$L3\",null,{\"href\":\"/getting-started\",\"className\":\"text-sm font-medium whitespace-nowrap text-ink hover:text-accent\",\"children\":\"Getting Started\"}]}],[\"$\",\"li\",\"/problems\",{\"children\":[\"$\",\"$L3\",null,{\"href\":\"/problems\",\"className\":\"text-sm font-medium whitespace-nowrap text-ink hover:text-accent\",\"children\":\"Problems\"}]}],[\"$\",\"li\",\"/docs\",{\"children\":[\"$\",\"$L3\",null,{\"href\":\"/docs\",\"className\":\"text-sm font-medium whitespace-nowrap text-ink hover:text-accent\",\"children\":\"Docs\"}]}],[\"$\",\"li\",\"/about\",{\"children\":[\"$\",\"$L3\",null,{\"href\":\"/about\",\"className\":\"text-sm font-medium whitespace-nowrap text-ink hover:text-accent\",\"children\":\"About\"}]}],[\"$\",\"li\",\"/faq\",{\"children\":[\"$\",\"$L3\",null,{\"href\":\"/faq\",\"className\":\"text-sm font-medium whitespace-nowrap text-ink hover:text-accent\",\"children\":\"FAQ\"}]}]]}],[\"$\",\"div\",null,{\"className\":\"flex items-center justify-end gap-4\",\"children\":[[\"$\",\"div\",null,{\"className\":\"hidden items-center gap-4 lg:flex\",\"children\":[\"$\",\"$4\",null,{\"fallback\":[\"$\",\"div\",null,{\"className\":\"h-10 w-40 animate-pulse rounded-md bg-line/60\",\"aria-hidden\":true}],\"children\":\"$L5\"}]}],[\"$\",\"$L6\",null,{\"children\":[\"$\",\"$4\",null,{\"fallback\":[\"$\",\"div\",null,{\"className\":\"h-10 w-40 animate-pulse rounded-md bg-line/60\",\"aria-hidden\":true}],\"children\":\"$L7\"}]}]]}]]}]}],[\"$\",\"$L8\",null,{\"parallelRouterKey\":\"children\",\"error\":\"$undefined\",\"errorStyles\":\"$undefined\",\"errorScripts\":\"$undefined\",\"template\":[\"$\",\"$L9\",null,{}],\"templateStyles\":\"$undefined\",\"templateScripts\":\"$undefined\",\"notFound\":[[\"$\",\"main\",null,{\"className\":\"relative isolate flex flex-1 flex-col items-center justify-center bg-surface px-6 py-16\",\"children\":[[\"$\",\"svg\",null,{\"aria-hidden\":true,\"className\":\"pointer-events-none absolute inset-0 -z-10 size-full\",\"children\":[[\"$\",\"defs\",null,{\"children\":[\"$\",\"pattern\",null,{\"id\":\"not-found-pattern\",\"patternUnits\":\"userSpaceOnUse\",\"x\":-520,\"y\":-260,\"width\":832,\"height\":832,\"children\":[\"$\",\"g\",null,{\"transform\":\"translate(208 0)\",\"children\":[[[\"$\",\"rect\",\"g-4,0\",{\"x\":-198.83333333333334,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-3,0\",{\"x\":-146.83333333333334,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],\"$La\",\"$Lb\",\"$Lc\",\"$Ld\",\"$Le\",\"$Lf\",\"$L10\",\"$L11\",\"$L12\",\"$L13\",\"$L14\",\"$L15\",\"$L16\",\"$L17\",\"$L18\",\"$L19\",\"$L1a\",\"$L1b\",\"$L1c\",\"$L1d\",\"$L1e\",\"$L1f\",\"$L20\",\"$L21\",\"$L22\",\"$L23\",\"$L24\",\"$L25\",\"$L26\",\"$L27\",\"$L28\",\"$L29\",\"$L2a\",\"$L2b\",\"$L2c\",\"$L2d\",\"$L2e\",\"$L2f\",\"$L30\",\"$L31\",\"$L32\",\"$L33\",\"$L34\",\"$L35\",\"$L36\",\"$L37\",\"$L38\",\"$L39\",\"$L3a\",\"$L3b\",\"$L3c\",\"$L3d\",\"$L3e\",\"$L3f\",\"$L40\",\"$L41\",\"$L42\",\"$L43\",\"$L44\",\"$L45\",\"$L46\",\"$L47\",\"$L48\",\"$L49\",\"$L4a\",\"$L4b\",\"$L4c\",\"$L4d\",\"$L4e\",\"$L4f\",\"$L50\",\"$L51\",\"$L52\",\"$L53\",\"$L54\",\"$L55\",\"$L56\",\"$L57\",\"$L58\",\"$L59\",\"$L5a\",\"$L5b\",\"$L5c\",\"$L5d\",\"$L5e\",\"$L5f\",\"$L60\",\"$L61\",\"$L62\",\"$L63\",\"$L64\",\"$L65\",\"$L66\",\"$L67\",\"$L68\",\"$L69\",\"$L6a\",\"$L6b\",\"$L6c\",\"$L6d\",\"$L6e\",\"$L6f\",\"$L70\",\"$L71\",\"$L72\",\"$L73\",\"$L74\",\"$L75\",\"$L76\",\"$L77\",\"$L78\",\"$L79\",\"$L7a\",\"$L7b\",\"$L7c\",\"$L7d\",\"$L7e\",\"$L7f\",\"$L80\",\"$L81\",\"$L82\",\"$L83\",\"$L84\",\"$L85\",\"$L86\",\"$L87\",\"$L88\",\"$L89\",\"$L8a\",\"$L8b\",\"$L8c\",\"$L8d\",\"$L8e\",\"$L8f\",\"$L90\",\"$L91\",\"$L92\",\"$L93\",\"$L94\",\"$L95\",\"$L96\",\"$L97\",\"$L98\",\"$L99\",\"$L9a\",\"$L9b\",\"$L9c\",\"$L9d\",\"$L9e\",\"$L9f\",\"$La0\",\"$La1\",\"$La2\",\"$La3\",\"$La4\",\"$La5\",\"$La6\",\"$La7\",\"$La8\",\"$La9\",\"$Laa\",\"$Lab\",\"$Lac\",\"$Lad\",\"$Lae\",\"$Laf\",\"$Lb0\",\"$Lb1\",\"$Lb2\",\"$Lb3\",\"$Lb4\",\"$Lb5\",\"$Lb6\",\"$Lb7\",\"$Lb8\",\"$Lb9\",\"$Lba\",\"$Lbb\",\"$Lbc\",\"$Lbd\",\"$Lbe\",\"$Lbf\",\"$Lc0\",\"$Lc1\",\"$Lc2\",\"$Lc3\",\"$Lc4\",\"$Lc5\",\"$Lc6\",\"$Lc7\",\"$Lc8\",\"$Lc9\",\"$Lca\",\"$Lcb\",\"$Lcc\",\"$Lcd\",\"$Lce\",\"$Lcf\",\"$Ld0\",\"$Ld1\",\"$Ld2\",\"$Ld3\",\"$Ld4\",\"$Ld5\",\"$Ld6\",\"$Ld7\",\"$Ld8\",\"$Ld9\",\"$Lda\",\"$Ldb\",\"$Ldc\",\"$Ldd\",\"$Lde\",\"$Ldf\",\"$Le0\",\"$Le1\",\"$Le2\",\"$Le3\",\"$Le4\",\"$Le5\",\"$Le6\",\"$Le7\",\"$Le8\",\"$Le9\",\"$Lea\",\"$Leb\",\"$Lec\",\"$Led\",\"$Lee\",\"$Lef\",\"$Lf0\",\"$Lf1\",\"$Lf2\",\"$Lf3\",\"$Lf4\",\"$Lf5\",\"$Lf6\",\"$Lf7\",\"$Lf8\",\"$Lf9\",\"$Lfa\",\"$Lfb\",\"$Lfc\",\"$Lfd\",\"$Lfe\",\"$Lff\",\"$L100\",\"$L101\",\"$L102\",\"$L103\",\"$L104\",\"$L105\",\"$L106\",\"$L107\"],[\"$L108\",\"$L109\",\"$L10a\",\"$L10b\",\"$L10c\",\"$L10d\",\"$L10e\",\"$L10f\",\"$L110\",\"$L111\",\"$L112\",\"$L113\",\"$L114\",\"$L115\",\"$L116\",\"$L117\",\"$L118\",\"$L119\",\"$L11a\",\"$L11b\",\"$L11c\",\"$L11d\",\"$L11e\",\"$L11f\",\"$L120\",\"$L121\",\"$L122\",\"$L123\",\"$L124\",\"$L125\",\"$L126\",\"$L127\",\"$L128\",\"$L129\",\"$L12a\",\"$L12b\",\"$L12c\",\"$L12d\",\"$L12e\",\"$L12f\",\"$L130\",\"$L131\",\"$L132\",\"$L133\",\"$L134\",\"$L135\",\"$L136\",\"$L137\",\"$L138\",\"$L139\",\"$L13a\",\"$L13b\",\"$L13c\",\"$L13d\",\"$L13e\",\"$L13f\",\"$L140\",\"$L141\",\"$L142\",\"$L143\",\"$L144\",\"$L145\",\"$L146\",\"$L147\",\"$L148\",\"$L149\",\"$L14a\",\"$L14b\",\"$L14c\",\"$L14d\",\"$L14e\",\"$L14f\",\"$L150\",\"$L151\",\"$L152\",\"$L153\",\"$L154\",\"$L155\",\"$L156\",\"$L157\"],[\"$L158\",\"$L159\",\"$L15a\",\"$L15b\",\"$L15c\",\"$L15d\",\"$L15e\",\"$L15f\",\"$L160\",\"$L161\"],[\"$L162\",\"$L163\",\"$L164\",\"$L165\",\"$L166\",\"$L167\",\"$L168\",\"$L169\",\"$L16a\",\"$L16b\",\"$L16c\",\"$L16d\",\"$L16e\",\"$L16f\",\"$L170\",\"$L171\",\"$L172\",\"$L173\",\"$L174\",\"$L175\",\"$L176\",\"$L177\",\"$L178\",\"$L179\",\"$L17a\",\"$L17b\",\"$L17c\",\"$L17d\",\"$L17e\",\"$L17f\",\"$L180\",\"$L181\",\"$L182\",\"$L183\",\"$L184\",\"$L185\",\"$L186\",\"$L187\",\"$L188\",\"$L189\"]]}]}]}],\"$L18a\"]}],\"$L18b\"]}],[]],\"forbidden\":\"$undefined\",\"unauthorized\":\"$undefined\"}]]}]}]]}],{\"children\":[\"$L18c\",{\"children\":[\"$L18d\",{\"children\":[\"$L18e\",{},null,false,null]},null,false,\"$18f\"]},null,false,null]},null,false,null],\"$L190\",false]],\"m\":\"$undefined\",\"G\":[\"$191\",[\"$L192\",\"$L193\"]],\"S\":false,\"h\":null,\"r\":\"$undefined\",\"s\":\"$undefined\",\"a\":\"$undefined\",\"l\":\"$undefined\",\"p\":\"$undefined\",\"d\":\"$undefined\",\"b\":\"ByCpKyEzKsosejwBnOjC6\"}\n2f4:I[892143,[\"/_next/static/immutable/chunks/3w26vu4e29rrp.js\"],\"OutletBoundary\"]\n2f6:I[892143,[\"/_next/static/immutable/chunks/3w26vu4e29rrp.js\"],\"ViewportBoundary\"]\n2f8:I[892143,[\"/_next/static/immutable/chunks/3w26vu4e29rrp.js\"],\"MetadataBoundary\"]\na:[\"$\",\"rect\",\"g-2,0\",{\"x\":-94.83333333333333,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb:[\"$\",\"rect\",\"g-1,0\",{\"x\":-42.83333333333333,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc:[\"$\",\"rect\",\"g0,0\",{\"x\":9.166666666666668,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd:[\"$\",\"rect\",\"g1,0\",{\"x\":61.16666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne:[\"$\",\"rect\",\"g2,0\",{\"x\":113.16666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf:[\"$\",\"rect\",\"g3,0\",{\"x\":165.16666666666666,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n10:[\"$\",\"rect\",\"g4,0\",{\"x\":217.16666666666666,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n11:[\"$\",\"rect\",\"g5,0\",{\"x\":269.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n12:[\"$\",\"rect\",\"g6,0\",{\"x\":321.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n13:[\"$\",\"rect\",\"g7,0\",{\"x\":373.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n14:[\"$\",\"rect\",\"g8,0\",{\"x\":425.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n15:[\"$\",\"rect\",\"g9,0\",{\"x\":477.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n16:[\"$\",\"rect\",\"g10,0\",{\"x\":529.1666666666666,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n17:[\"$\",\"rect\",\"g11,0\",{\"x\":581.1666666666666,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n18:[\"$\",\"rect\",\"g-4,1\",{\"x\":-198.83333333333334,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n19:[\"$\",\"rect\",\"g-3,1\",{\"x\":-146.83333333333334,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a:[\"$\",\"rect\",\"g-2,1\",{\"x\":-94.83333333333333,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b:[\"$\",\"rect\",\"g-1,1\",{\"x\":-42.83333333333333,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c:[\"$\",\"rect\",\"g0,1\",{\"x\":9.166666666666668,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d:[\"$\",\"rect\",\"g1,1\",{\"x\":61.16666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e:[\"$\",\"rect\",\"g2,1\",{\"x\":113.16666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f:[\"$\",\"rect\",\"g3,1\",{\"x\":165.16666666666666,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n20:[\"$\",\"rect\",\"g4,1\",{\"x\":217.16666666666666,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n21:[\"$\",\"rect\",\"g5,1\",{\"x\":269.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n22:[\"$\",\"rect\",\"g6,1\",{\"x\":321.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n23:[\"$\",\"rect\",\"g7,1\",{\"x\":373.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n24:[\"$\",\"rect\",\"g8,1\",{\"x\":425.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n25:[\"$\",\"rect\",\"g9,1\",{\"x\":477.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n26:[\"$\",\"rect\",\"g10,1\",{\"x\":529.1666666666666,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n27:[\"$\",\"rect\",\"g11,1\",{\"x\":581.1666666666666,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n28:[\"$\",\"rect\",\"g-4,2\",{\"x\":-198.83333333333334,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n29:[\"$\",\"rect\",\"g-3,2\",{\"x\":-146.83333333333334,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n2a:[\"$\",\"rect\",\"g-2,2\",{\"x\":-94.83333333333333,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n2b:[\"$\",\"rect\",\"g-1,2\",{\"x\":-42.83333333333333,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n2c:[\"$\",\"rect\",\"g0,2\",{\"x\":9.166666666666668,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n2d:[\"$\",\"rect\",\"g1,2\",{\"x\":61.16666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n2e:[\"$\",\"rect\",\"g2,2\",{\"x\":113.16666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n2f:[\"$\",\"rect\",\"g3,2\",{\"x\":165.16666666666666,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n30:[\"$\",\"rect\",\"g4,2\",{\"x\":217.16666666666666,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n31:[\"$\",\"rect\",\"g5,2\",{\"x\":269.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n32:[\"$\",\"rect\",\"g6,2\",{\"x\":321.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n33:[\"$\",\"rect\",\"g7,2\",{\"x\":373.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n34:[\"$\",\"rect\",\"g8,2\",{\"x\":425.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n35:[\"$\",\"rect\",\"g9,2\",{\"x\":477.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n36:[\"$\",\"rect\",\"g10,2\",{\"x\":529.1666666666666,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n37:[\"$\",\"rect\",\"g11,2\",{\"x\":581.1666666666666,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n38:[\"$\",\"rect\",\"g-4,3\",{\"x\":-198.83333333333334,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n39:[\"$\",\"rect\",\"g-3,3\",{\"x\":-146.83333333333334,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n3a:[\"$\",\"rect\",\"g-2,3\",{\"x\":-94.83333333333333,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n3b:[\"$\",\"rect\",\"g-1,3\",{\"x\":-42.83333333333333,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n3c:[\"$\",\"rect\",\"g0,3\",{\"x\":9.166666666666668,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n3d:[\"$\",\"rect\",\"g1,3\",{\"x\":61.16666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n3e:[\"$\",\"rect\",\"g2,3\",{\"x\":113.16666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n3f:[\"$\",\"rect\",\"g3,3\",{\"x\":165.16666666666666,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n40:[\"$\",\"rect\",\"g4,3\",{\"x\":217.16666666666666,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n41:[\"$\",\"rect\",\"g5,3\",{\"x\":269.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n42:[\"$\",\"rect\",\"g6,3\",{\"x\":321.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n43:[\"$\",\"rect\",\"g7,3\",{\"x\":373.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n44:[\"$\",\"rect\",\"g8,3\",{\"x\":425.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n45:[\"$\",\"rect\",\"g9,3\",{\"x\":477.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n46:[\"$\",\"rect\",\"g10,3\",{\"x\":529.1666666666666,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n47:[\"$\",\"rect\",\"g11,3\",{\"x\":581.1666666666666,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n48:[\"$\",\"rect\",\"g-4,4\",{\"x\":-198.83333333333334,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n49:[\"$\",\"rect\",\"g-3,4\",{\"x\":-146.83333333333334,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n4a:[\"$\",\"rect\",\"g-2,4\",{\"x\":-94.83333333333333,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n4b:[\"$\",\"rect\",\"g-1,4\",{\"x\":-42.83333333333333,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n4c:[\"$\",\"rect\",\"g0,4\",{\"x\":9.166666666666668,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n4d:[\"$\",\"rect\",\"g1,4\",{\"x\":61.16666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n4e:[\"$\",\"rect\",\"g2,4\",{\"x\":113.16666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n4f:[\"$\",\"rect\",\"g3,4\",{\"x\":165.16666666666666,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n50:[\"$\",\"rect\",\"g4,4\",{\"x\":217.16666666666666,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n51:[\"$\",\"rect\",\"g5,4\",{\"x\":269.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n52:[\"$\",\"rect\",\"g6,4\",{\"x\":321.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n53:[\"$\",\"rect\",\"g7,4\",{\"x\":373.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n54:[\"$\",\"rect\",\"g8,4\",{\"x\":425.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n55:[\"$\",\"rect\",\"g9,4\",{\"x\":477.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n56:[\"$\",\"rect\",\"g10,4\",{\"x\":529.1666666666666,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n57:[\"$\",\"rect\",\"g11,4\",{\"x\":581.1666666666666,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n58:[\"$\",\"rect\",\"g-4,5\",{\"x\":-198.83333333333334,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n59:[\"$\",\"rect\",\"g-3,5\",{\"x\":-146.83333333333334,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n5a:[\"$\",\"rect\",\"g-2,5\",{\"x\":-94.83333333333333,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n5b:[\"$\",\"rect\",\"g-1,5\",{\"x\":-42.83333333333333,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n5c:[\"$\",\"rect\",\"g0,5\",{\"x\":9.166666666666668,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n5d:[\"$\",\"rect\",\"g1,5\",{\"x\":61.16666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n5e:[\"$\",\"rect\",\"g2,5\",{\"x\":113.16666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n5f:[\"$\",\"rect\",\"g3,5\",{\"x\":165.16666666666666,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n60:[\"$\",\"rect\",\"g4,5\",{\"x\":217.16666666666666,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n61:[\"$\",\"rect\",\"g5,5\",{\"x\":269.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n62:[\"$\",\"rect\",\"g6,5\",{\"x\":321.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n63:[\"$\",\"rect\",\"g7,5\",{\"x\":373.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n64:[\"$\",\"rect\",\"g8,5\",{\"x\":425.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n65:[\"$\",\"rect\",\"g9,5\",{\"x\":477.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n66:[\"$\",\"rect\",\"g10,5\",{\"x\":529.1666666666666,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n67:[\"$\",\"rect\",\"g11,5\",{\"x\":581.1666666666666,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n68:[\"$\",\"rect\",\"g-4,6\",{\"x\":-198.83333333333334,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n69:[\"$\",\"rect\",\"g-3,6\",{\"x\":-146.83333333333334,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n6a:[\"$\",\"rect\",\"g-2,6\",{\"x\":-94.83333333333333,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n6b:[\"$\",\"rect\",\"g-1,6\",{\"x\":-42.83333333333333,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n6c:[\"$\",\"rect\",\"g0,6\",{\"x\":9.166666666666668,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n6d:[\"$\",\"rect\",\"g1,6\",{\"x\":61.16666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n6e:[\"$\",\"rect\",\"g2,6\",{\"x\":113.16666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n6f:[\"$\",\"rect\",\"g3,6\",{\"x\":165.16666666666666,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n70:[\"$\",\"rect\",\"g4,6\",{\"x\":217.16666666666666,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n71:[\"$\",\"rect\",\"g5,6\",{\"x\":269.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n72:[\"$\",\"rect\",\"g6,6\",{\"x\":321.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n73:[\"$\",\"rect\",\"g7,6\",{\"x\":373.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n74:[\"$\",\"rect\",\"g8,6\",{\"x\":425.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n75:[\"$\",\"rect\",\"g9,6\",{\"x\":477.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n76:[\"$\",\"rect\",\"g10,6\",{\"x\":529.1666666666666,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n77:[\"$\",\"rect\",\"g11,6\",{\"x\":581.1666666666666,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n78:[\"$\",\"rect\",\"g-4,7\",{\"x\":-198.83333333333334,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n79:[\"$\",\"rect\",\"g-3,7\",{\"x\":-146.83333333333334,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n7a:[\"$\",\"rect\",\"g-2,7\",{\"x\":-94.83333333333333,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n7b:[\"$\",\"rect\",\"g-1,7\",{\"x\":-42.83333333333333,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n7c:[\"$\",\"rect\",\"g0,7\",{\"x\":9.166666666666668,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n7d:[\"$\",\"rect\",\"g1,7\",{\"x\":61.16666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n7e:[\"$\",\"rect\",\"g2,7\",{\"x\":113.16666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n7f:[\"$\",\"rect\",\"g3,7\",{\"x\":165.16666666666666,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n80:[\"$\",\"rect\",\"g4,7\",{\"x\":217.16666666666666,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n81:[\"$\",\"rect\",\"g5,7\",{\"x\":269.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n82:[\"$\",\"rect\",\"g6,7\",{\"x\":321.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n83:[\"$\",\"rect\",\"g7,7\",{\"x\":373.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n84:[\"$\",\"rect\",\"g8,7\",{\"x\":425.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n85:[\"$\",\"rect\",\"g9,7\",{\"x\":477.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n86:[\"$\",\"rect\",\"g10,7\",{\"x\":529.1666666666666,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n87:[\"$\",\"rect\",\"g11,7\",{\"x\":581.1666666666666,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n88:[\"$\",\"rect\",\"g-4,8\",{\"x\":-198.83333333333334,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n89:[\"$\",\"rect\",\"g-3,8\",{\"x\":-146.83333333333334,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n8a:[\"$\",\"rect\",\"g-2,8\",{\"x\":-94.83333333333333,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n8b:[\"$\",\"rect\",\"g-1,8\",{\"x\":-42.83333333333333,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n8c:[\"$\",\"rect\",\"g0,8\",{\"x\":9.166666666666668,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n8d:[\"$\",\"rect\",\"g1,8\",{\"x\":61.16666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n8e:[\"$\",\"rect\",\"g2,8\",{\"x\":113.16666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n8f:[\"$\",\"rect\",\"g3,8\",{\"x\":165.16666666666666,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n90:[\"$\",\"rect\",\"g4,8\",{\"x\":217.16666666666666,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n91:[\"$\",\"rect\",\"g5,8\",{\"x\":269.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n92:[\"$\",\"rect\",\"g6,8\",{\"x\":321.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n93:[\"$\",\"rect\",\"g7,8\",{\"x\":373.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n94:[\"$\",\"rect\",\"g8,8\",{\"x\":425.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n95:[\"$\",\"rect\",\"g9,8\",{\"x\":477.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n96:[\"$\",\"rect\",\"g10,8\",{\"x\":529.1666666666666,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n97:[\"$\",\"rect\",\"g11,8\",{\"x\":581.1666666666666,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n98:[\"$\",\"rect\",\"g-4,9\",{\"x\":-198.83333333333334,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n99:[\"$\",\"rect\",\"g-3,9\",{\"x\":-146.83333333333334,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n9a:[\"$\",\"rect\",\"g-2,9\",{\"x\":-94.83333333333333,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n9b:[\"$\",\"rect\",\"g-1,9\",{\"x\":-42.83333333333333,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n9c:[\"$\",\"rect\",\"g0,9\",{\"x\":9.166666666666668,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n9d:[\"$\",\"rect\",\"g1,9\",{\"x\":61.16666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n9e:[\"$\",\"rect\",\"g2,9\",{\"x\":113.16666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n9f:[\"$\",\"rect\",\"g3,9\",{\"x\":165.16666666666666,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na0:[\"$\",\"rect\",\"g4,9\",{\"x\":217.16666666666666,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na1:[\"$\",\"rect\",\"g5,9\",{\"x\":269.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na2:[\"$\",\"rect\",\"g6,9\",{\"x\":321.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na3:[\"$\",\"rect\",\"g7,9\",{\"x\":373.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na4:[\"$\",\"rect\",\"g8,9\",{\"x\":425.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na5:[\"$\",\"rect\",\"g9,9\",{\"x\":477.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na6:[\"$\",\"rect\",\"g10,9\",{\"x\":529.1666666666666,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na7:[\"$\",\"rect\",\"g11,9\",{\"x\":581.1666666666666,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na8:[\"$\",\"rect\",\"g-4,10\",{\"x\":-198.83333333333334,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\na9:[\"$\",\"rect\",\"g-3,10\",{\"x\":-146.83333333333334,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\naa:[\"$\",\"rect\",\"g-2,10\",{\"x\":-94.83333333333333,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nab:[\"$\",\"rect\",\"g-1,10\",{\"x\":-42.83333333333333,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nac:[\"$\",\"rect\",\"g0,10\",{\"x\":9.166666666666668,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nad:[\"$\",\"rect\",\"g1,10\",{\"x\":61.16666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nae:[\"$\",\"rect\",\"g2,10\",{\"x\":113.16666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\naf:[\"$\",\"rect\",\"g3,10\",{\"x\":165.16666666666666,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb0:[\"$\",\"rect\",\"g4,10\",{\"x\":217.16666666666666,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb1:[\"$\",\"rect\",\"g5,10\",{\"x\":269.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb2:[\"$\",\"rect\",\"g6,10\",{\"x\":321.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb3:[\"$\",\"rect\",\"g7,10\",{\"x\":373.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb4:[\"$\",\"rect\",\"g8,10\",{\"x\":425.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb5:[\"$\",\"rect\",\"g9,10\",{\"x\":477.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb6:[\"$\",\"rect\",\"g10,10\",{\"x\":529.1666666666666,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb7:[\"$\",\"rect\",\"g11,10\",{\"x\":581.1666666666666,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb8:[\"$\",\"rect\",\"g-4,11\",{\"x\":-198.83333333333334,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nb9:[\"$\",\"rect\",\"g-3,11\",{\"x\":-146.83333333333334,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nba:[\"$\",\"rect\",\"g-2,11\",{\"x\":-94.83333333333333,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nbb:[\"$\",\"rect\",\"g-1,11\",{\"x\":-42.83333333333333,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nbc:[\"$\",\"rect\",\"g0,11\",{\"x\":9.166666666666668,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nbd:[\"$\",\"rect\",\"g1,11\",{\"x\":61.16666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nbe:[\"$\",\"rect\",\"g2,11\",{\"x\":113.16666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nbf:[\"$\",\"rect\",\"g3,11\",{\"x\":165.16666666666666,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc0:[\"$\",\"rect\",\"g4,11\",{\"x\":217.16666666666666,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc1:[\"$\",\"rect\",\"g5,11\",{\"x\":269.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc2:[\"$\",\"rect\",\"g6,11\",{\"x\":321.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc3:[\"$\",\"rect\",\"g7,11\",{\"x\":373.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc4:[\"$\",\"rect\",\"g8,11\",{\"x\":425.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc5:[\"$\",\"rect\",\"g9,11\",{\"x\":477.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc6:[\"$\",\"rect\",\"g10,11\",{\"x\":529.1666666666666,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc7:[\"$\",\"rect\",\"g11,11\",{\"x\":581.1666666666666,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc8:[\"$\",\"rect\",\"g-4,12\",{\"x\":-198.83333333333334,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nc9:[\"$\",\"rect\",\"g-3,12\",{\"x\":-146.83333333333334,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nca:[\"$\",\"rect\",\"g-2,12\",{\"x\":-94.83333333333333,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ncb:[\"$\",\"rect\",\"g-1,12\",{\"x\":-42.83333333333333,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ncc:[\"$\",\"rect\",\"g0,12\",{\"x\":9.166666666666668,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ncd:[\"$\",\"rect\",\"g1,12\",{\"x\":61.16666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nce:[\"$\",\"rect\",\"g2,12\",{\"x\":113.16666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ncf:[\"$\",\"rect\",\"g3,12\",{\"x\":165.16666666666666,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd0:[\"$\",\"rect\",\"g4,12\",{\"x\":217.16666666666666,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd1:[\"$\",\"rect\",\"g5,12\",{\"x\":269.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd2:[\"$\",\"rect\",\"g6,12\",{\"x\":321.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd3:[\"$\",\"rect\",\"g7,12\",{\"x\":373.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd4:[\"$\",\"rect\",\"g8,12\",{\"x\":425.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd5:[\"$\",\"rect\",\"g9,12\",{\"x\":477.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd6:[\"$\",\"rect\",\"g10,12\",{\"x\":529.1666666666666,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd7:[\"$\",\"rect\",\"g11,12\",{\"x\":581.1666666666666,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd8:[\"$\",\"rect\",\"g-4,13\",{\"x\":-198.83333333333334,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nd9:[\"$\",\"rect\",\"g-3,13\",{\"x\":-146.83333333333334,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nda:[\"$\",\"rect\",\"g-2,13\",{\"x\":-94.83333333333333,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ndb:[\"$\",\"rect\",\"g-1,13\",{\"x\":-42.83333333333333,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ndc:[\"$\",\"rect\",\"g0,13\",{\"x\":9.166666666666668,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ndd:[\"$\",\"rect\",\"g1,13\",{\"x\":61.16666666666667,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nde:[\"$\",\"rect\",\"g2,13\",{\"x\":113.16666666666667,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ndf:[\"$\",\"rect\",\"g3,13\",{\"x\":165.16666666666666,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne0:[\"$\",\"rect\",\"g4,13\",{\"x\":217.16666666666666,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne1:[\"$\",\"rect\",\"g5,13\",{\"x\":269.1666666666667,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne2:[\"$\",\"rect\",\"g6,13\",{\"x\":321.1666666666667,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne3:[\"$\",\"rect\",\"g7,13\",{\"x\":373.1666666666667,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne4:[\"$\",\"rect\",\"g8,13\",{\"x\":425.1666666666667,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne5:[\"$\",\"rect\",\"g9,13\",{\"x\":477.1666666666667,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne6:[\"$\",\"rect\",\"g10,13\",{\"x\":529.1666666666666,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne7:[\"$\",\"rect\",\"g11,13\",{\"x\":581.1666666666666,\"y\":685.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne8:[\"$\",\"rect\",\"g-4,14\",{\"x\":-198.83333333333334,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ne9:[\"$\",\"rect\",\"g-3,14\",{\"x\":-146.83333333333334,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nea:[\"$\",\"rect\",\"g-2,14\",{\"x\":-94.83333333333333,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\neb:[\"$\",\"rect\",\"g-1,14\",{\"x\":-42.83333333333333,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nec:[\"$\",\"rect\",\"g0,14\",{\"x\":9.166666666666668,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\ned:[\"$\",\"rect\",\"g1,14\",{\"x\":61.16666666666667,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nee:[\"$\",\"rect\",\"g2,14\",{\"x\":113.16666666666667,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nef:[\"$\",\"rect\",\"g3,14\",{\"x\":165.16666666666666,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf0:[\"$\",\"rect\",\"g4,14\",{\"x\":217.16666666666666,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf1:[\"$\",\"rect\",\"g5,14\",{\"x\":269.1666666666667,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf2:[\"$\",\"rect\",\"g6,14\",{\"x\":321.1666666666667,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf3:[\"$\",\"rect\",\"g7,14\",{\"x\":373.1666666666667,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf4:[\"$\",\"rect\",\"g8,14\",{\"x\":425.1666666666667,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf5:[\"$\",\"rect\",\"g9,14\",{\"x\":477.1666666666667,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf6:[\"$\",\"rect\",\"g10,14\",{\"x\":529.1666666666666,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf7:[\"$\",\"rect\",\"g11,14\",{\"x\":581.1666666666666,\"y\":737.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf8:[\"$\",\"rect\",\"g-4,15\",{\"x\":-198.83333333333334,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nf9:[\"$\",\"rect\",\"g-3,15\",{\"x\":-146.83333333333334,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nfa:[\"$\",\"rect\",\"g-2,15\",{\"x\":-94.83333333333333,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nfb:[\"$\",\"rect\",\"g-1,15\",{\"x\":-42.83333333333333,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nfc:[\"$\",\"rect\",\"g0,15\",{\"x\":9.166666666666668,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nfd:[\"$\",\"rect\",\"g1,15\",{\"x\":61.16666666666667,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nfe:[\"$\",\"rect\",\"g2,15\",{\"x\":113.16666666666667,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\nff:[\"$\",\"rect\",\"g3,15\",{\"x\":165.16666666666666,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n100:[\"$\",\"rect\",\"g4,15\",{\"x\":217.16666666666666,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n101:[\"$\",\"rect\",\"g5,15\",{\"x\":269.1666666666667,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n102:[\"$\",\"rect\",\"g6,15\",{\"x\":321.1666666666667,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n103:[\"$\",\"rect\",\"g7,15\",{\"x\":373.1666666666667,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n104:[\"$\",\"rect\",\"g8,15\",{\"x\":425.1666666666667,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n105:[\"$\",\"rect\",\"g9,15\",{\"x\":477.1666666666667,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n106:[\"$\",\"rect\",\"g10,15\",{\"x\":529.1666666666666,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n107:[\"$\",\"rect\",\"g11,15\",{\"x\":581.1666666666666,\"y\":789.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n108:[\"$\",\"rect\",\"p-1,0\",{\"x\":-43.33333333333333,\"y\":8.666666666666668,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n109:[\"$\",\"rect\",\"p0,0\",{\"x\":8.666666666666668,\"y\":8.666666666666668,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n10a:[\"$\",\"rect\",\"p7,0\",{\"x\":372.6666666666667,\"y\":8.666666666666668,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n10b:[\"$\",\"rect\",\"p8,0\",{\"x\":424.6666666666667,\"y\":8.666666666666668,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n10c:[\"$\",\"rect\",\"p-2,1\",{\"x\":-95.33333333333333,\"y\":60.66666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n10d:[\"$\",\"rect\",\"p1,1\",{\"x\":60.66666666666667,\"y\":60.66666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n10e:[\"$\",\"rect\",\"p6,1\",{\"x\":320.6666666666667,\"y\":60.66666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell-accent\"}]\n10f:[\"$\",\"rect\",\"p9,1\",{\"x\":476.6666666666667,\"y\":60.66666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell-accent\"}]\n110:[\"$\",\"rect\",\"p-3,2\",{\"x\":-147.33333333333334,\"y\":112.66666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n111:[\"$\",\"rect\",\"p2,2\",{\"x\":112.66666666666667,\"y\":112.66666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n112:[\"$\",\"rect\",\"p5,2\",{\"x\":268.6666666666667,\"y\":112.66666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n113:[\"$\",\"rect\",\"p10,2\",{\"x\":528.6666666666666,\"y\":112.66666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n114:[\"$\",\"rect\",\"p-4,3\",{\"x\":-199.33333333333334,\"y\":164.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n115:[\"$\",\"rect\",\"p-2,3\",{\"x\":-95.33333333333333,\"y\":164.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n116:[\"$\",\"rect\",\"p1,3\",{\"x\":60.66666666666667,\"y\":164.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n117:[\"$\",\"rect\",\"p3,3\",{\"x\":164.66666666666666,\"y\":164.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n118:[\"$\",\"rect\",\"p4,3\",{\"x\":216.66666666666666,\"y\":164.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n119:[\"$\",\"rect\",\"p6,3\",{\"x\":320.6666666666667,\"y\":164.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n11a:[\"$\",\"rect\",\"p9,3\",{\"x\":476.6666666666667,\"y\":164.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n11b:[\"$\",\"rect\",\"p11,3\",{\"x\":580.6666666666666,\"y\":164.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n11c:[\"$\",\"rect\",\"p-4,4\",{\"x\":-199.33333333333334,\"y\":216.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n11d:[\"$\",\"rect\",\"p-2,4\",{\"x\":-95.33333333333333,\"y\":216.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n11e:[\"$\",\"rect\",\"p1,4\",{\"x\":60.66666666666667,\"y\":216.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n11f:[\"$\",\"rect\",\"p3,4\",{\"x\":164.66666666666666,\"y\":216.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n120:[\"$\",\"rect\",\"p4,4\",{\"x\":216.66666666666666,\"y\":216.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n121:[\"$\",\"rect\",\"p6,4\",{\"x\":320.6666666666667,\"y\":216.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n122:[\"$\",\"rect\",\"p9,4\",{\"x\":476.6666666666667,\"y\":216.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n123:[\"$\",\"rect\",\"p11,4\",{\"x\":580.6666666666666,\"y\":216.66666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n124:[\"$\",\"rect\",\"p-3,5\",{\"x\":-147.33333333333334,\"y\":268.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n125:[\"$\",\"rect\",\"p2,5\",{\"x\":112.66666666666667,\"y\":268.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n126:[\"$\",\"rect\",\"p5,5\",{\"x\":268.6666666666667,\"y\":268.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n127:[\"$\",\"rect\",\"p10,5\",{\"x\":528.6666666666666,\"y\":268.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n128:[\"$\",\"rect\",\"p-2,6\",{\"x\":-95.33333333333333,\"y\":320.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n129:[\"$\",\"rect\",\"p1,6\",{\"x\":60.66666666666667,\"y\":320.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n12a:[\"$\",\"rect\",\"p6,6\",{\"x\":320.6666666666667,\"y\":320.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell-accent\"}]\n12b:[\"$\",\"rect\",\"p9,6\",{\"x\":476.6666666666667,\"y\":320.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell-accent\"}]\n12c:[\"$\",\"rect\",\"p-1,7\",{\"x\":-43.33333333333333,\"y\":372.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n12d:[\"$\",\"rect\",\"p0,7\",{\"x\":8.666666666666668,\"y\":372.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n12e:[\"$\",\"rect\",\"p7,7\",{\"x\":372.6666666666667,\"y\":372.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n12f:[\"$\",\"rect\",\"p8,7\",{\"x\":424.6666666666667,\"y\":372.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n130:[\"$\",\"rect\",\"p-1,8\",{\"x\":-43.33333333333333,\"y\":424.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n131:[\"$\",\"rect\",\"p0,8\",{\"x\":8.666666666666668,\"y\":424.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n132:[\"$\",\"rect\",\"p7,8\",{\"x\":372.6666666666667,\"y\":424.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n133:[\"$\",\"rect\",\"p8,8\",{\"x\":424.6666666666667,\"y\":424.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n134:[\"$\",\"rect\",\"p-2,9\",{\"x\":-95.33333333333333,\"y\":476.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell-accent\"}]\n135:[\"$\",\"rect\",\"p1,9\",{\"x\":60.66666666666667,\"y\":476.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell-accent\"}]\n136:[\"$\",\"rect\",\"p6,9\",{\"x\":320.6666666666667,\"y\":476.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n137:[\"$\",\"rect\",\"p9,9\",{\"x\":476.6666666666667,\"y\":476.6666666666667,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n138:[\"$\",\"rect\",\"p-3,10\",{\"x\":-147.33333333333334,\"y\":528.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n139:[\"$\",\"rect\",\"p2,10\",{\"x\":112.66666666666667,\"y\":528.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n13a:[\"$\",\"rect\",\"p5,10\",{\"x\":268.6666666666667,\"y\":528.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n13b:[\"$\",\"rect\",\"p10,10\",{\"x\":528.6666666666666,\"y\":528.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n13c:[\"$\",\"rect\",\"p-4,11\",{\"x\":-199.33333333333334,\"y\":580.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n13d:[\"$\",\"rect\",\"p-2,11\",{\"x\":-95.33333333333333,\"y\":580.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n13e:[\"$\",\"rect\",\"p1,11\",{\"x\":60.66666666666667,\"y\":580.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n13f:[\"$\",\"rect\",\"p3,11\",{\"x\":164.66666666666666,\"y\":580.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n140:[\"$\",\"rect\",\"p4,11\",{\"x\":216.66666666666666,\"y\":580.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n141:[\"$\",\"rect\",\"p6,11\",{\"x\":320.6666666666667,\"y\":580.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n142:[\"$\",\"rect\",\"p9,11\",{\"x\":476.6666666666667,\"y\":580.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n143:[\"$\",\"rect\",\"p11,11\",{\"x\":580.6666666666666,\"y\":580.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n144:[\"$\",\"rect\",\"p-4,12\",{\"x\":-199.33333333333334,\"y\":632.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n145:[\"$\",\"rect\",\"p-2,12\",{\"x\":-95.33333333333333,\"y\":632.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n146:[\"$\",\"rect\",\"p1,12\",{\"x\":60.66666666666667,\"y\":632.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n147:[\"$\",\"rect\",\"p3,12\",{\"x\":164.66666666666666,\"y\":632.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n148:[\"$\",\"rect\",\"p4,12\",{\"x\":216.66666666666666,\"y\":632.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n149:[\"$\",\"rect\",\"p6,12\",{\"x\":320.6666666666667,\"y\":632.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n14a:[\"$\",\"rect\",\"p9,12\",{\"x\":476.6666666666667,\"y\":632.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n14b:[\"$\",\"rect\",\"p11,12\",{\"x\":580.6666666666666,\"y\":632.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n14c:[\"$\",\"rect\",\"p-3,13\",{\"x\":-147.33333333333334,\"y\":684.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n14d:[\"$\",\"rect\",\"p2,13\",{\"x\":112.66666666666667,\"y\":684.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n14e:[\"$\",\"rect\",\"p5,13\",{\"x\":268.6666666666667,\"y\":684.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n14f:[\"$\",\"rect\",\"p10,13\",{\"x\":528.6666666666666,\"y\":684.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n150:[\"$\",\"rect\",\"p-2,14\",{\"x\":-95.33333333333333,\"y\":736.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell-accent\"}]\n151:[\"$\",\"rect\",\"p1,14\",{\"x\":60.66666666666667,\"y\":736.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell-accent\"}]\n152:[\"$\",\"rect\",\"p6,14\",{\"x\":320.6666666666667,\"y\":736.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n153:[\"$\",\"rect\",\"p9,14\",{\"x\":476.6666666666667,\"y\":736.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n154:[\"$\",\"rect\",\"p-1,15\",{\"x\":-43.33333333333333,\"y\":788.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n155:[\"$\",\"rect\",\"p0,15\",{\"x\":8.666666666666668,\"y\":788.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n156:[\"$\",\"rect\",\"p7,15\",{\"x\":372.6666666666667,\"y\":788.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n157:[\"$\",\"rect\",\"p8,15\",{\"x\":424.6666666666667,\"y\":788.6666666666666,\"width\":34.666666666666664,\"height\":34.666666666666664,\"className\":\"fill-tile-cell\"}]\n158:[\"$\",\"rect\",\"c-2,0,2x2\",{\"x\":-99.66666666666666,\"y\":4.333333333333334,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n159:[\"$\",\"rect\",\"c0,0,2x2\",{\"x\":4.333333333333334,\"y\":4.333333333333334,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n15a:[\"$\",\"rect\",\"c6,0,2x2\",{\"x\":316.33333333333337,\"y\":4.333333333333334,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n15b:[\"$\",\"rect\",\"c8,0,2x2\",{\"x\":420.33333333333337,\"y\":4.333333333333334,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n15c:[\"$\",\"rect\",\"c6,6,2x2\",{\"x\":316.33333333333337,\"y\":316.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n15d:[\"$\",\"rect\",\"c8,6,2x2\",{\"x\":420.33333333333337,\"y\":316.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n15e:[\"$\",\"rect\",\"c-2,8,2x2\",{\"x\":-99.66666666666666,\"y\":420.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n15f:[\"$\",\"rect\",\"c0,8,2x2\",{\"x\":4.333333333333334,\"y\":420.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n160:[\"$\",\"rect\",\"c-2,14,2x2\",{\"x\":-99.66666666666666,\"y\":732.3333333333333,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n161:[\"$\",\"rect\",\"c0,14,2x2\",{\"x\":4.333333333333334,\"y\":732.3333333333333,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"strokeDasharray\":\"6 5\",\"className\":\"fill-none stroke-muted/25\"}]\n162:[\"$\",\"rect\",\"b-1,0,2x1\",{\"x\":-47.666666666666664,\"y\":4.333333333333334,\"width\":95.33333333333333,\"height\":43.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n163:[\"$\",\"rect\",\"b7,0,2x1\",{\"x\":368.33333333333337,\"y\":4.333333333333334,\"width\":95.33333333333333,\"height\":43.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n164:[\"$\",\"rect\",\"b-3,1,2x2\",{\"x\":-151.66666666666669,\"y\":56.333333333333336,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n165:[\"$\",\"rect\",\"b1,1,2x2\",{\"x\":56.333333333333336,\"y\":56.333333333333336,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n166:[\"$\",\"rect\",\"b5,1,2x2\",{\"x\":264.33333333333337,\"y\":56.333333333333336,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n167:[\"$\",\"rect\",\"b9,1,2x2\",{\"x\":472.33333333333337,\"y\":56.333333333333336,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n168:[\"$\",\"rect\",\"b-4,3,1x2\",{\"x\":-203.66666666666669,\"y\":160.33333333333331,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n169:[\"$\",\"rect\",\"b-2,3,1x2\",{\"x\":-99.66666666666666,\"y\":160.33333333333331,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n16a:[\"$\",\"rect\",\"b1,3,1x2\",{\"x\":56.333333333333336,\"y\":160.33333333333331,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n16b:[\"$\",\"rect\",\"b3,3,1x2\",{\"x\":160.33333333333331,\"y\":160.33333333333331,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n16c:[\"$\",\"rect\",\"b4,3,1x2\",{\"x\":212.33333333333331,\"y\":160.33333333333331,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n16d:[\"$\",\"rect\",\"b6,3,1x2\",{\"x\":316.33333333333337,\"y\":160.33333333333331,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n16e:[\"$\",\"rect\",\"b9,3,1x2\",{\"x\":472.33333333333337,\"y\":160.33333333333331,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n16f:[\"$\",\"rect\",\"b11,3,1x2\",{\"x\":576.3333333333333,\"y\":160.33333333333331,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n170:[\"$\",\"rect\",\"b-3,5,2x2\",{\"x\":-151.66666666666669,\"y\":264.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n171:[\"$\",\"rect\",\"b1,5,2x2\",{\"x\":56.333333333333336,\"y\":264.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n172:[\"$\",\"rect\",\"b5,5,2x2\",{\"x\":264.33333333333337,\"y\":264.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n173:[\"$\",\"rect\",\"b9,5,2x2\",{\"x\":472.33333333333337,\"y\":264.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n174:[\"$\",\"rect\",\"b-1,7,2x1\",{\"x\":-47.666666666666664,\"y\":368.33333333333337,\"width\":95.33333333333333,\"height\":43.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n175:[\"$\",\"rect\",\"b7,7,2x1\",{\"x\":368.33333333333337,\"y\":368.33333333333337,\"width\":95.33333333333333,\"height\":43.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n176:[\"$\",\"rect\",\"b-1,8,2x1\",{\"x\":-47.666666666666664,\"y\":420.33333333333337,\"width\":95.33333333333333,\"height\":43.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n177:[\"$\",\"rect\",\"b7,8,2x1\",{\"x\":368.33333333333337,\"y\":420.33333333333337,\"width\":95.33333333333333,\"height\":43.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n178:[\"$\",\"rect\",\"b-3,9,2x2\",{\"x\":-151.66666666666669,\"y\":472.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n179:[\"$\",\"rect\",\"b1,9,2x2\",{\"x\":56.333333333333336,\"y\":472.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n17a:[\"$\",\"rect\",\"b5,9,2x2\",{\"x\":264.33333333333337,\"y\":472.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n17b:[\"$\",\"rect\",\"b9,9,2x2\",{\"x\":472.33333333333337,\"y\":472.33333333333337,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n17c:[\"$\",\"rect\",\"b-4,11,1x2\",{\"x\":-203.66666666666669,\"y\":576.3333333333333,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n17d:[\"$\",\"rect\",\"b-2,11,1x2\",{\"x\":-99.66666666666666,\"y\":576.3333333333333,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n17e:[\"$\",\"rect\",\"b1,11,1x2\",{\"x\":56.333333333333336,\"y\":576.3333333333333,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n17f:[\"$\",\"rect\",\"b3,11,1x2\",{\"x\":160.33333333333331,\"y\":576.3333333333333,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n180:[\"$\",\"rect\",\"b4,11,1x2\",{\"x\":212.33333333333331,\"y\":576.3333333333333,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n181:[\"$\",\"rect\",\"b6,11,1x2\",{\"x\":316.33333333333337,\"y\":576.3333333333333,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n182:[\"$\",\"rect\",\"b9,11,1x2\",{\"x\":472.33333333333337,\"y\":576.3333333333333,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n183:[\"$\",\"rect\",\"b11,11,1x2\",{\"x\":576.3333333333333,\"y\":576.3333333333333,\"width\":43.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n184:[\"$\",\"rect\",\"b-3,13,2x2\",{\"x\":-151.66666666666669,\"y\":680.3333333333333,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n185:[\"$\",\"rect\",\"b1,13,2x2\",{\"x\":56.333333333333336,\"y\":680.3333333333333,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n186:[\"$\",\"rect\",\"b5,13,2x2\",{\"x\":264.33333333333337,\"y\":680.3333333333333,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n187:[\"$\",\"rect\",\"b9,13,2x2\",{\"x\":472.33333333333337,\"y\":680.3333333333333,\"width\":95.33333333333333,\"height\":95.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n188:[\"$\",\"rect\",\"b-1,15,2x1\",{\"x\":-47.666666666666664,\"y\":784.3333333333333,\"width\":95.33333333333333,\"height\":43.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n189:[\"$\",\"rect\",\"b7,15,2x1\",{\"x\":368.33333333333337,\"y\":784.3333333333333,\"width\":95.33333333333333,\"height\":43.33333333333333,\"rx\":5,\"strokeWidth\":1.5,\"className\":\"fill-none stroke-tile-box\"}]\n18a:[\"$\",\"svg\",null,{\"x\":\"50%\",\"overflow\":\"visible\",\"children\":[\"$\",\"rect\",null,{\"x\":\"-50%\",\"width\":\"100%\",\"height\":\"100%\",\"fill\":\"url(#not-found-pattern)\"}]}]\n18b:[\"$\",\"div\",null,{\"className\":\"rounded-2xl border p-6 border-line/90 bg-surface/71 shadow-frost backdrop-blur-[14px] w-full max-w-sm\",\"children\":[[\"$\",\"p\",null,{\"className\":\"text-xs font-medium tracking-wider text-muted uppercase \",\"children\":\"404\"}],[\"$\",\"h1\",null,{\"className\":\"mt-2 font-mono text-xl font-semibold tracking-tight text-ink\",\"children\":\"Page not found\"}],[\"$\",\"p\",null,{\"className\":\"mt-4 text-sm text-muted\",\"children\":\"This page doesn't exist or has moved.\"}],[\"$\",\"div\",null,{\"className\":\"mt-6 flex gap-3\",\"children\":[[\"$\",\"$L3\",null,{\"className\":\"inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:pointer-events-none disabled:not-aria-busy:opacity-50 gradient-border-ink text-white hover:opacity-90 h-10 px-4 text-sm flex-1\",\"href\":\"/\",\"children\":\"Home\"}],[\"$\",\"$L3\",null,{\"className\":\"inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:pointer-events-none disabled:not-aria-busy:opacity-50 border border-line bg-surface text-ink hover:bg-line/40 h-10 px-4 text-sm flex-1\",\"href\":\"/leaderboard\",\"children\":\"Leaderboard\"}]]}]]}]\n18c:[\"$\",\"$1\",\"c\",{\"children\":[null,[\"$\",\"main\",null,{\"className\":\"mx-auto w-full max-w-page flex-1 px-6 py-10\",\"children\":[\"$\",\"$L8\",null,{\"parallelRouterKey\":\"children\",\"error\":\"$undefined\",\"errorStyles\":\"$undefined\",\"errorScripts\":\"$undefined\",\"template\":[\"$\",\"$L9\",null,{}],\"templateStyles\":\"$undefined\",\"templateScripts\":\"$undefined\",\"notFound\":[[\"$\",\"main\",null,{\"className\":\"relative isolate flex flex-1 flex-col items-center justify-center bg-surface px-6 py-16\",\"children\":[[\"$\",\"svg\",null,{\"aria-hidden\":true,\"className\":\"pointer-events-none absolute inset-0 -z-10 size-full\",\"children\":[[\"$\",\"defs\",null,{\"children\":[\"$\",\"pattern\",null,{\"id\":\"not-found-pattern\",\"patternUnits\":\"userSpaceOnUse\",\"x\":-520,\"y\":-260,\"width\":832,\"height\":832,\"children\":[\"$\",\"g\",null,{\"transform\":\"translate(208 0)\",\"children\":[[[\"$\",\"rect\",\"g-4,0\",{\"x\":-198.83333333333334,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-3,0\",{\"x\":-146.83333333333334,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-2,0\",{\"x\":-94.83333333333333,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-1,0\",{\"x\":-42.83333333333333,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g0,0\",{\"x\":9.166666666666668,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g1,0\",{\"x\":61.16666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g2,0\",{\"x\":113.16666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g3,0\",{\"x\":165.16666666666666,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g4,0\",{\"x\":217.16666666666666,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g5,0\",{\"x\":269.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g6,0\",{\"x\":321.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g7,0\",{\"x\":373.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g8,0\",{\"x\":425.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g9,0\",{\"x\":477.1666666666667,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g10,0\",{\"x\":529.1666666666666,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g11,0\",{\"x\":581.1666666666666,\"y\":9.166666666666668,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-4,1\",{\"x\":-198.83333333333334,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-3,1\",{\"x\":-146.83333333333334,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-2,1\",{\"x\":-94.83333333333333,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-1,1\",{\"x\":-42.83333333333333,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g0,1\",{\"x\":9.166666666666668,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g1,1\",{\"x\":61.16666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g2,1\",{\"x\":113.16666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g3,1\",{\"x\":165.16666666666666,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g4,1\",{\"x\":217.16666666666666,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g5,1\",{\"x\":269.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g6,1\",{\"x\":321.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g7,1\",{\"x\":373.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g8,1\",{\"x\":425.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g9,1\",{\"x\":477.1666666666667,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g10,1\",{\"x\":529.1666666666666,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g11,1\",{\"x\":581.1666666666666,\"y\":61.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-4,2\",{\"x\":-198.83333333333334,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-3,2\",{\"x\":-146.83333333333334,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-2,2\",{\"x\":-94.83333333333333,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g-1,2\",{\"x\":-42.83333333333333,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],[\"$\",\"rect\",\"g0,2\",{\"x\":9.166666666666668,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}],\"$L194\",\"$L195\",\"$L196\",\"$L197\",\"$L198\",\"$L199\",\"$L19a\",\"$L19b\",\"$L19c\",\"$L19d\",\"$L19e\",\"$L19f\",\"$L1a0\",\"$L1a1\",\"$L1a2\",\"$L1a3\",\"$L1a4\",\"$L1a5\",\"$L1a6\",\"$L1a7\",\"$L1a8\",\"$L1a9\",\"$L1aa\",\"$L1ab\",\"$L1ac\",\"$L1ad\",\"$L1ae\",\"$L1af\",\"$L1b0\",\"$L1b1\",\"$L1b2\",\"$L1b3\",\"$L1b4\",\"$L1b5\",\"$L1b6\",\"$L1b7\",\"$L1b8\",\"$L1b9\",\"$L1ba\",\"$L1bb\",\"$L1bc\",\"$L1bd\",\"$L1be\",\"$L1bf\",\"$L1c0\",\"$L1c1\",\"$L1c2\",\"$L1c3\",\"$L1c4\",\"$L1c5\",\"$L1c6\",\"$L1c7\",\"$L1c8\",\"$L1c9\",\"$L1ca\",\"$L1cb\",\"$L1cc\",\"$L1cd\",\"$L1ce\",\"$L1cf\",\"$L1d0\",\"$L1d1\",\"$L1d2\",\"$L1d3\",\"$L1d4\",\"$L1d5\",\"$L1d6\",\"$L1d7\",\"$L1d8\",\"$L1d9\",\"$L1da\",\"$L1db\",\"$L1dc\",\"$L1dd\",\"$L1de\",\"$L1df\",\"$L1e0\",\"$L1e1\",\"$L1e2\",\"$L1e3\",\"$L1e4\",\"$L1e5\",\"$L1e6\",\"$L1e7\",\"$L1e8\",\"$L1e9\",\"$L1ea\",\"$L1eb\",\"$L1ec\",\"$L1ed\",\"$L1ee\",\"$L1ef\",\"$L1f0\",\"$L1f1\",\"$L1f2\",\"$L1f3\",\"$L1f4\",\"$L1f5\",\"$L1f6\",\"$L1f7\",\"$L1f8\",\"$L1f9\",\"$L1fa\",\"$L1fb\",\"$L1fc\",\"$L1fd\",\"$L1fe\",\"$L1ff\",\"$L200\",\"$L201\",\"$L202\",\"$L203\",\"$L204\",\"$L205\",\"$L206\",\"$L207\",\"$L208\",\"$L209\",\"$L20a\",\"$L20b\",\"$L20c\",\"$L20d\",\"$L20e\",\"$L20f\",\"$L210\",\"$L211\",\"$L212\",\"$L213\",\"$L214\",\"$L215\",\"$L216\",\"$L217\",\"$L218\",\"$L219\",\"$L21a\",\"$L21b\",\"$L21c\",\"$L21d\",\"$L21e\",\"$L21f\",\"$L220\",\"$L221\",\"$L222\",\"$L223\",\"$L224\",\"$L225\",\"$L226\",\"$L227\",\"$L228\",\"$L229\",\"$L22a\",\"$L22b\",\"$L22c\",\"$L22d\",\"$L22e\",\"$L22f\",\"$L230\",\"$L231\",\"$L232\",\"$L233\",\"$L234\",\"$L235\",\"$L236\",\"$L237\",\"$L238\",\"$L239\",\"$L23a\",\"$L23b\",\"$L23c\",\"$L23d\",\"$L23e\",\"$L23f\",\"$L240\",\"$L241\",\"$L242\",\"$L243\",\"$L244\",\"$L245\",\"$L246\",\"$L247\",\"$L248\",\"$L249\",\"$L24a\",\"$L24b\",\"$L24c\",\"$L24d\",\"$L24e\",\"$L24f\",\"$L250\",\"$L251\",\"$L252\",\"$L253\",\"$L254\",\"$L255\",\"$L256\",\"$L257\",\"$L258\",\"$L259\",\"$L25a\",\"$L25b\",\"$L25c\",\"$L25d\",\"$L25e\",\"$L25f\",\"$L260\",\"$L261\",\"$L262\",\"$L263\",\"$L264\",\"$L265\",\"$L266\",\"$L267\",\"$L268\",\"$L269\",\"$L26a\",\"$L26b\",\"$L26c\",\"$L26d\",\"$L26e\"],[\"$L26f\",\"$L270\",\"$L271\",\"$L272\",\"$L273\",\"$L274\",\"$L275\",\"$L276\",\"$L277\",\"$L278\",\"$L279\",\"$L27a\",\"$L27b\",\"$L27c\",\"$L27d\",\"$L27e\",\"$L27f\",\"$L280\",\"$L281\",\"$L282\",\"$L283\",\"$L284\",\"$L285\",\"$L286\",\"$L287\",\"$L288\",\"$L289\",\"$L28a\",\"$L28b\",\"$L28c\",\"$L28d\",\"$L28e\",\"$L28f\",\"$L290\",\"$L291\",\"$L292\",\"$L293\",\"$L294\",\"$L295\",\"$L296\",\"$L297\",\"$L298\",\"$L299\",\"$L29a\",\"$L29b\",\"$L29c\",\"$L29d\",\"$L29e\",\"$L29f\",\"$L2a0\",\"$L2a1\",\"$L2a2\",\"$L2a3\",\"$L2a4\",\"$L2a5\",\"$L2a6\",\"$L2a7\",\"$L2a8\",\"$L2a9\",\"$L2aa\",\"$L2ab\",\"$L2ac\",\"$L2ad\",\"$L2ae\",\"$L2af\",\"$L2b0\",\"$L2b1\",\"$L2b2\",\"$L2b3\",\"$L2b4\",\"$L2b5\",\"$L2b6\",\"$L2b7\",\"$L2b8\",\"$L2b9\",\"$L2ba\",\"$L2bb\",\"$L2bc\",\"$L2bd\",\"$L2be\"],[\"$L2bf\",\"$L2c0\",\"$L2c1\",\"$L2c2\",\"$L2c3\",\"$L2c4\",\"$L2c5\",\"$L2c6\",\"$L2c7\",\"$L2c8\"],[\"$L2c9\",\"$L2ca\",\"$L2cb\",\"$L2cc\",\"$L2cd\",\"$L2ce\",\"$L2cf\",\"$L2d0\",\"$L2d1\",\"$L2d2\",\"$L2d3\",\"$L2d4\",\"$L2d5\",\"$L2d6\",\"$L2d7\",\"$L2d8\",\"$L2d9\",\"$L2da\",\"$L2db\",\"$L2dc\",\"$L2dd\",\"$L2de\",\"$L2df\",\"$L2e0\",\"$L2e1\",\"$L2e2\",\"$L2e3\",\"$L2e4\",\"$L2e5\",\"$L2e6\",\"$L2e7\",\"$L2e8\",\"$L2e9\",\"$L2ea\",\"$L2eb\",\"$L2ec\",\"$L2ed\",\"$L2ee\",\"$L2ef\",\"$L2f0\"]]}]}]}],\"$L2f1\"]}],\"$L2f2\"]}],[]],\"forbidden\":\"$undefined\",\"unauthorized\":\"$undefined\"}]}]]}]\n18d:[\"$\",\"$1\",\"c\",{\"children\":[null,[\"$\",\"$L8\",null,{\"parallelRouterKey\":\"children\",\"error\":\"$undefined\",\"errorStyles\":\"$undefined\",\"errorScripts\":\"$undefined\",\"template\":[\"$\",\"$L9\",null,{}],\"templateStyles\":\"$undefined\",\"templateScripts\":\"$undefined\",\"notFound\":\"$undefined\",\"forbidden\":\"$undefined\",\"unauthorized\":\"$undefined\"}]]}]\n18e:[\"$\",\"$1\",\"c\",{\"children\":[\"$L2f3\",[[\"$\",\"script\",\"script-0\",{\"src\":\"/_next/static/immutable/chunks/33_cg_czf4r61.js\",\"async\":true,\"nonce\":\"$undefined\"}]],[\"$\",\"$L2f4\",null,{\"children\":[\"$\",\"$4\",null,{\"name\":\"Next.MetadataOutlet\",\"children\":\"$@2f5\"}]}]]}]\n190:[\"$\",\"$1\",\"h\",{\"children\":[null,[\"$\",\"$L2f6\",null,{\"children\":\"$L2f7\"}],[\"$\",\"div\",null,{\"hidden\":true,\"children\":[\"$\",\"$L2f8\",null,{\"children\":[\"$\",\"$4\",null,{\"name\":\"Next.Metadata\",\"children\":\"$L2f9\"}]}]}],[\"$\",\"meta\",null,{\"name\":\"next-size-adjust\",\"content\":\"\"}]]}]\n192:[\"$\",\"link\",\"0\",{\"rel\":\"stylesheet\",\"href\":\"/_next/static/immutable/chunks/2yev3agxl8ov6.css\",\"precedence\":\"next\",\"crossOrigin\":\"$undefined\",\"nonce\":\"$undefined\"}]\n193:[\"$\",\"link\",\"1\",{\"rel\":\"stylesheet\",\"href\":\"/_next/static/immutable/chunks/36lv6f9p4xb3f.css\",\"precedence\":\"next\",\"crossOrigin\":\"$undefined\",\"nonce\":\"$undefined\"}]\n18f:C\n194:[\"$\",\"rect\",\"g1,2\",{\"x\":61.16666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n195:[\"$\",\"rect\",\"g2,2\",{\"x\":113.16666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n196:[\"$\",\"rect\",\"g3,2\",{\"x\":165.16666666666666,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n197:[\"$\",\"rect\",\"g4,2\",{\"x\":217.16666666666666,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n198:[\"$\",\"rect\",\"g5,2\",{\"x\":269.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n199:[\"$\",\"rect\",\"g6,2\",{\"x\":321.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n19a:[\"$\",\"rect\",\"g7,2\",{\"x\":373.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n19b:[\"$\",\"rect\",\"g8,2\",{\"x\":425.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n19c:[\"$\",\"rect\",\"g9,2\",{\"x\":477.1666666666667,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n19d:[\"$\",\"rect\",\"g10,2\",{\"x\":529.1666666666666,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n19e:[\"$\",\"rect\",\"g11,2\",{\"x\":581.1666666666666,\"y\":113.16666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n19f:[\"$\",\"rect\",\"g-4,3\",{\"x\":-198.83333333333334,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a0:[\"$\",\"rect\",\"g-3,3\",{\"x\":-146.83333333333334,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a1:[\"$\",\"rect\",\"g-2,3\",{\"x\":-94.83333333333333,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a2:[\"$\",\"rect\",\"g-1,3\",{\"x\":-42.83333333333333,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a3:[\"$\",\"rect\",\"g0,3\",{\"x\":9.166666666666668,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a4:[\"$\",\"rect\",\"g1,3\",{\"x\":61.16666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a5:[\"$\",\"rect\",\"g2,3\",{\"x\":113.16666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a6:[\"$\",\"rect\",\"g3,3\",{\"x\":165.16666666666666,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a7:[\"$\",\"rect\",\"g4,3\",{\"x\":217.16666666666666,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a8:[\"$\",\"rect\",\"g5,3\",{\"x\":269.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1a9:[\"$\",\"rect\",\"g6,3\",{\"x\":321.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1aa:[\"$\",\"rect\",\"g7,3\",{\"x\":373.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ab:[\"$\",\"rect\",\"g8,3\",{\"x\":425.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ac:[\"$\",\"rect\",\"g9,3\",{\"x\":477.1666666666667,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ad:[\"$\",\"rect\",\"g10,3\",{\"x\":529.1666666666666,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ae:[\"$\",\"rect\",\"g11,3\",{\"x\":581.1666666666666,\"y\":165.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1af:[\"$\",\"rect\",\"g-4,4\",{\"x\":-198.83333333333334,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b0:[\"$\",\"rect\",\"g-3,4\",{\"x\":-146.83333333333334,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b1:[\"$\",\"rect\",\"g-2,4\",{\"x\":-94.83333333333333,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b2:[\"$\",\"rect\",\"g-1,4\",{\"x\":-42.83333333333333,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b3:[\"$\",\"rect\",\"g0,4\",{\"x\":9.166666666666668,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b4:[\"$\",\"rect\",\"g1,4\",{\"x\":61.16666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b5:[\"$\",\"rect\",\"g2,4\",{\"x\":113.16666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b6:[\"$\",\"rect\",\"g3,4\",{\"x\":165.16666666666666,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b7:[\"$\",\"rect\",\"g4,4\",{\"x\":217.16666666666666,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b8:[\"$\",\"rect\",\"g5,4\",{\"x\":269.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1b9:[\"$\",\"rect\",\"g6,4\",{\"x\":321.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ba:[\"$\",\"rect\",\"g7,4\",{\"x\":373.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1bb:[\"$\",\"rect\",\"g8,4\",{\"x\":425.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1bc:[\"$\",\"rect\",\"g9,4\",{\"x\":477.1666666666667,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1bd:[\"$\",\"rect\",\"g10,4\",{\"x\":529.1666666666666,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1be:[\"$\",\"rect\",\"g11,4\",{\"x\":581.1666666666666,\"y\":217.16666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1bf:[\"$\",\"rect\",\"g-4,5\",{\"x\":-198.83333333333334,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c0:[\"$\",\"rect\",\"g-3,5\",{\"x\":-146.83333333333334,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c1:[\"$\",\"rect\",\"g-2,5\",{\"x\":-94.83333333333333,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c2:[\"$\",\"rect\",\"g-1,5\",{\"x\":-42.83333333333333,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c3:[\"$\",\"rect\",\"g0,5\",{\"x\":9.166666666666668,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c4:[\"$\",\"rect\",\"g1,5\",{\"x\":61.16666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c5:[\"$\",\"rect\",\"g2,5\",{\"x\":113.16666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c6:[\"$\",\"rect\",\"g3,5\",{\"x\":165.16666666666666,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c7:[\"$\",\"rect\",\"g4,5\",{\"x\":217.16666666666666,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c8:[\"$\",\"rect\",\"g5,5\",{\"x\":269.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1c9:[\"$\",\"rect\",\"g6,5\",{\"x\":321.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ca:[\"$\",\"rect\",\"g7,5\",{\"x\":373.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1cb:[\"$\",\"rect\",\"g8,5\",{\"x\":425.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1cc:[\"$\",\"rect\",\"g9,5\",{\"x\":477.1666666666667,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1cd:[\"$\",\"rect\",\"g10,5\",{\"x\":529.1666666666666,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ce:[\"$\",\"rect\",\"g11,5\",{\"x\":581.1666666666666,\"y\":269.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1cf:[\"$\",\"rect\",\"g-4,6\",{\"x\":-198.83333333333334,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d0:[\"$\",\"rect\",\"g-3,6\",{\"x\":-146.83333333333334,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d1:[\"$\",\"rect\",\"g-2,6\",{\"x\":-94.83333333333333,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d2:[\"$\",\"rect\",\"g-1,6\",{\"x\":-42.83333333333333,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d3:[\"$\",\"rect\",\"g0,6\",{\"x\":9.166666666666668,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d4:[\"$\",\"rect\",\"g1,6\",{\"x\":61.16666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d5:[\"$\",\"rect\",\"g2,6\",{\"x\":113.16666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d6:[\"$\",\"rect\",\"g3,6\",{\"x\":165.16666666666666,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d7:[\"$\",\"rect\",\"g4,6\",{\"x\":217.16666666666666,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d8:[\"$\",\"rect\",\"g5,6\",{\"x\":269.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1d9:[\"$\",\"rect\",\"g6,6\",{\"x\":321.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1da:[\"$\",\"rect\",\"g7,6\",{\"x\":373.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1db:[\"$\",\"rect\",\"g8,6\",{\"x\":425.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1dc:[\"$\",\"rect\",\"g9,6\",{\"x\":477.1666666666667,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1dd:[\"$\",\"rect\",\"g10,6\",{\"x\":529.1666666666666,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1de:[\"$\",\"rect\",\"g11,6\",{\"x\":581.1666666666666,\"y\":321.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1df:[\"$\",\"rect\",\"g-4,7\",{\"x\":-198.83333333333334,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e0:[\"$\",\"rect\",\"g-3,7\",{\"x\":-146.83333333333334,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e1:[\"$\",\"rect\",\"g-2,7\",{\"x\":-94.83333333333333,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e2:[\"$\",\"rect\",\"g-1,7\",{\"x\":-42.83333333333333,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e3:[\"$\",\"rect\",\"g0,7\",{\"x\":9.166666666666668,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e4:[\"$\",\"rect\",\"g1,7\",{\"x\":61.16666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e5:[\"$\",\"rect\",\"g2,7\",{\"x\":113.16666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e6:[\"$\",\"rect\",\"g3,7\",{\"x\":165.16666666666666,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e7:[\"$\",\"rect\",\"g4,7\",{\"x\":217.16666666666666,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e8:[\"$\",\"rect\",\"g5,7\",{\"x\":269.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1e9:[\"$\",\"rect\",\"g6,7\",{\"x\":321.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ea:[\"$\",\"rect\",\"g7,7\",{\"x\":373.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1eb:[\"$\",\"rect\",\"g8,7\",{\"x\":425.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ec:[\"$\",\"rect\",\"g9,7\",{\"x\":477.1666666666667,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ed:[\"$\",\"rect\",\"g10,7\",{\"x\":529.1666666666666,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ee:[\"$\",\"rect\",\"g11,7\",{\"x\":581.1666666666666,\"y\":373.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ef:[\"$\",\"rect\",\"g-4,8\",{\"x\":-198.83333333333334,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f0:[\"$\",\"rect\",\"g-3,8\",{\"x\":-146.83333333333334,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f1:[\"$\",\"rect\",\"g-2,8\",{\"x\":-94.83333333333333,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f2:[\"$\",\"rect\",\"g-1,8\",{\"x\":-42.83333333333333,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f3:[\"$\",\"rect\",\"g0,8\",{\"x\":9.166666666666668,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f4:[\"$\",\"rect\",\"g1,8\",{\"x\":61.16666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f5:[\"$\",\"rect\",\"g2,8\",{\"x\":113.16666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f6:[\"$\",\"rect\",\"g3,8\",{\"x\":165.16666666666666,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f7:[\"$\",\"rect\",\"g4,8\",{\"x\":217.16666666666666,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f8:[\"$\",\"rect\",\"g5,8\",{\"x\":269.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1f9:[\"$\",\"rect\",\"g6,8\",{\"x\":321.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1fa:[\"$\",\"rect\",\"g7,8\",{\"x\":373.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1fb:[\"$\",\"rect\",\"g8,8\",{\"x\":425.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1fc:[\"$\",\"rect\",\"g9,8\",{\"x\":477.1666666666667,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1fd:[\"$\",\"rect\",\"g10,8\",{\"x\":529.1666666666666,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1fe:[\"$\",\"rect\",\"g11,8\",{\"x\":581.1666666666666,\"y\":425.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n1ff:[\"$\",\"rect\",\"g-4,9\",{\"x\":-198.83333333333334,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n200:[\"$\",\"rect\",\"g-3,9\",{\"x\":-146.83333333333334,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n201:[\"$\",\"rect\",\"g-2,9\",{\"x\":-94.83333333333333,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n202:[\"$\",\"rect\",\"g-1,9\",{\"x\":-42.83333333333333,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n203:[\"$\",\"rect\",\"g0,9\",{\"x\":9.166666666666668,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n204:[\"$\",\"rect\",\"g1,9\",{\"x\":61.16666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n205:[\"$\",\"rect\",\"g2,9\",{\"x\":113.16666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n206:[\"$\",\"rect\",\"g3,9\",{\"x\":165.16666666666666,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n207:[\"$\",\"rect\",\"g4,9\",{\"x\":217.16666666666666,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n208:[\"$\",\"rect\",\"g5,9\",{\"x\":269.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n209:[\"$\",\"rect\",\"g6,9\",{\"x\":321.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n20a:[\"$\",\"rect\",\"g7,9\",{\"x\":373.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n20b:[\"$\",\"rect\",\"g8,9\",{\"x\":425.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n20c:[\"$\",\"rect\",\"g9,9\",{\"x\":477.1666666666667,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n20d:[\"$\",\"rect\",\"g10,9\",{\"x\":529.1666666666666,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n20e:[\"$\",\"rect\",\"g11,9\",{\"x\":581.1666666666666,\"y\":477.1666666666667,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n20f:[\"$\",\"rect\",\"g-4,10\",{\"x\":-198.83333333333334,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n210:[\"$\",\"rect\",\"g-3,10\",{\"x\":-146.83333333333334,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n211:[\"$\",\"rect\",\"g-2,10\",{\"x\":-94.83333333333333,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n212:[\"$\",\"rect\",\"g-1,10\",{\"x\":-42.83333333333333,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n213:[\"$\",\"rect\",\"g0,10\",{\"x\":9.166666666666668,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n214:[\"$\",\"rect\",\"g1,10\",{\"x\":61.16666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n215:[\"$\",\"rect\",\"g2,10\",{\"x\":113.16666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n216:[\"$\",\"rect\",\"g3,10\",{\"x\":165.16666666666666,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n217:[\"$\",\"rect\",\"g4,10\",{\"x\":217.16666666666666,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n218:[\"$\",\"rect\",\"g5,10\",{\"x\":269.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n219:[\"$\",\"rect\",\"g6,10\",{\"x\":321.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n21a:[\"$\",\"rect\",\"g7,10\",{\"x\":373.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n21b:[\"$\",\"rect\",\"g8,10\",{\"x\":425.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n21c:[\"$\",\"rect\",\"g9,10\",{\"x\":477.1666666666667,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n21d:[\"$\",\"rect\",\"g10,10\",{\"x\":529.1666666666666,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n21e:[\"$\",\"rect\",\"g11,10\",{\"x\":581.1666666666666,\"y\":529.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n21f:[\"$\",\"rect\",\"g-4,11\",{\"x\":-198.83333333333334,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n220:[\"$\",\"rect\",\"g-3,11\",{\"x\":-146.83333333333334,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n221:[\"$\",\"rect\",\"g-2,11\",{\"x\":-94.83333333333333,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n222:[\"$\",\"rect\",\"g-1,11\",{\"x\":-42.83333333333333,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n223:[\"$\",\"rect\",\"g0,11\",{\"x\":9.166666666666668,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n224:[\"$\",\"rect\",\"g1,11\",{\"x\":61.16666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n225:[\"$\",\"rect\",\"g2,11\",{\"x\":113.16666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n226:[\"$\",\"rect\",\"g3,11\",{\"x\":165.16666666666666,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n227:[\"$\",\"rect\",\"g4,11\",{\"x\":217.16666666666666,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n228:[\"$\",\"rect\",\"g5,11\",{\"x\":269.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n229:[\"$\",\"rect\",\"g6,11\",{\"x\":321.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n22a:[\"$\",\"rect\",\"g7,11\",{\"x\":373.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n22b:[\"$\",\"rect\",\"g8,11\",{\"x\":425.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n22c:[\"$\",\"rect\",\"g9,11\",{\"x\":477.1666666666667,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n22d:[\"$\",\"rect\",\"g10,11\",{\"x\":529.1666666666666,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n22e:[\"$\",\"rect\",\"g11,11\",{\"x\":581.1666666666666,\"y\":581.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n22f:[\"$\",\"rect\",\"g-4,12\",{\"x\":-198.83333333333334,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n230:[\"$\",\"rect\",\"g-3,12\",{\"x\":-146.83333333333334,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n231:[\"$\",\"rect\",\"g-2,12\",{\"x\":-94.83333333333333,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n232:[\"$\",\"rect\",\"g-1,12\",{\"x\":-42.83333333333333,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n233:[\"$\",\"rect\",\"g0,12\",{\"x\":9.166666666666668,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n234:[\"$\",\"rect\",\"g1,12\",{\"x\":61.16666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n235:[\"$\",\"rect\",\"g2,12\",{\"x\":113.16666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n236:[\"$\",\"rect\",\"g3,12\",{\"x\":165.16666666666666,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n237:[\"$\",\"rect\",\"g4,12\",{\"x\":217.16666666666666,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n238:[\"$\",\"rect\",\"g5,12\",{\"x\":269.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n239:[\"$\",\"rect\",\"g6,12\",{\"x\":321.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n23a:[\"$\",\"rect\",\"g7,12\",{\"x\":373.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n23b:[\"$\",\"rect\",\"g8,12\",{\"x\":425.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n23c:[\"$\",\"rect\",\"g9,12\",{\"x\":477.1666666666667,\"y\":633.1666666666666,\"width\":33.666666666666664,\"height\":33.666666666666664,\"strokeWidth\":1,\"className\":\"fill-none stroke-tile-line\"}]\n23d:[\"$\",\"rect\",\"g10,12\",{\"x\":529.1666666666666,\"y\":633.1666666666666,\"width\":33.666666666666664,\"h

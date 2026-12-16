@@ -1,0 +1,6381 @@
+{
+  "objective_value": 4771.0,
+  "status": "optimal",
+  "commodities": [
+    {
+      "commodity_id": 0,
+      "origin": 40,
+      "destination": 48,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 1,
+      "origin": 32,
+      "destination": 43,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 2,
+      "origin": 16,
+      "destination": 23,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 3,
+      "origin": 42,
+      "destination": 21,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 4,
+      "origin": 36,
+      "destination": 16,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 5,
+      "origin": 31,
+      "destination": 32,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 6,
+      "origin": 39,
+      "destination": 35,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 8,
+          "to": 26,
+          "arc_id": 53
+        },
+        {
+          "from": 26,
+          "to": 35,
+          "arc_id": 94
+        },
+        {
+          "from": 39,
+          "to": 8,
+          "arc_id": 114
+        }
+      ]
+    },
+    {
+      "commodity_id": 7,
+      "origin": 5,
+      "destination": 40,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 8,
+      "origin": 7,
+      "destination": 1,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 9,
+      "origin": 33,
+      "destination": 38,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 10,
+      "origin": 10,
+      "destination": 27,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 11,
+      "origin": 20,
+      "destination": 30,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 12,
+      "origin": 32,
+      "destination": 23,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 13,
+      "origin": 39,
+      "destination": 31,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 14,
+      "origin": 44,
+      "destination": 14,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 15,
+      "origin": 20,
+      "destination": 17,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 16,
+      "origin": 42,
+      "destination": 22,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 17,
+      "origin": 36,
+      "destination": 10,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 18,
+      "origin": 10,
+      "destination": 45,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 19,
+      "origin": 0,
+      "destination": 19,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 7,
+          "arc_id": 3
+        },
+        {
+          "from": 7,
+          "to": 19,
+          "arc_id": 49
+        }
+      ]
+    },
+    {
+      "commodity_id": 20,
+      "origin": 26,
+      "destination": 42,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 21,
+      "origin": 12,
+      "destination": 11,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 22,
+      "origin": 2,
+      "destination": 44,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 23,
+      "origin": 17,
+      "destination": 32,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 24,
+      "origin": 35,
+      "destination": 38,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 25,
+      "origin": 0,
+      "destination": 10,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 16,
+          "arc_id": 5
+        },
+        {
+          "from": 16,
+          "to": 37,
+          "arc_id": 77
+        },
+        {
+          "from": 37,
+          "to": 10,
+          "arc_id": 111
+        }
+      ]
+    },
+    {
+      "commodity_id": 26,
+      "origin": 19,
+      "destination": 29,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 27,
+      "origin": 12,
+      "destination": 19,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 12,
+          "to": 15,
+          "arc_id": 66
+        },
+        {
+          "from": 15,
+          "to": 19,
+          "arc_id": 75
+        }
+      ]
+    },
+    {
+      "commodity_id": 28,
+      "origin": 33,
+      "destination": 30,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 29,
+      "origin": 0,
+      "destination": 32,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 30,
+      "origin": 3,
+      "destination": 24,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 31,
+      "origin": 49,
+      "destination": 10,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 32,
+      "origin": 5,
+      "destination": 41,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 33,
+      "origin": 17,
+      "destination": 6,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 34,
+      "origin": 34,
+      "destination": 13,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 35,
+      "origin": 11,
+      "destination": 7,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 36,
+      "origin": 29,
+      "destination": 15,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 37,
+      "origin": 36,
+      "destination": 3,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 38,
+      "origin": 4,
+      "destination": 33,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 3,
+          "to": 11,
+          "arc_id": 27
+        },
+        {
+          "from": 4,
+          "to": 3,
+          "arc_id": 30
+        },
+        {
+          "from": 11,
+          "to": 33,
+          "arc_id": 63
+        }
+      ]
+    },
+    {
+      "commodity_id": 39,
+      "origin": 21,
+      "destination": 44,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 40,
+      "origin": 14,
+      "destination": 48,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 41,
+      "origin": 16,
+      "destination": 4,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 42,
+      "origin": 48,
+      "destination": 24,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 43,
+      "origin": 41,
+      "destination": 7,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 12,
+          "to": 7,
+          "arc_id": 65
+        },
+        {
+          "from": 41,
+          "to": 45,
+          "arc_id": 117
+        },
+        {
+          "from": 45,
+          "to": 12,
+          "arc_id": 124
+        }
+      ]
+    },
+    {
+      "commodity_id": 44,
+      "origin": 41,
+      "destination": 26,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 45,
+      "origin": 12,
+      "destination": 37,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 46,
+      "origin": 22,
+      "destination": 42,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 47,
+      "origin": 27,
+      "destination": 5,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 48,
+      "origin": 13,
+      "destination": 29,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 13,
+          "to": 29,
+          "arc_id": 69
+        }
+      ]
+    },
+    {
+      "commodity_id": 49,
+      "origin": 44,
+      "destination": 30,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 50,
+      "origin": 14,
+      "destination": 28,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 51,
+      "origin": 14,
+      "destination": 22,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 52,
+      "origin": 21,
+      "destination": 29,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 53,
+      "origin": 29,
+      "destination": 0,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 29,
+          "to": 0,
+          "arc_id": 98
+        }
+      ]
+    },
+    {
+      "commodity_id": 54,
+      "origin": 16,
+      "destination": 21,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 10,
+          "to": 21,
+          "arc_id": 60
+        },
+        {
+          "from": 16,
+          "to": 37,
+          "arc_id": 77
+        },
+        {
+          "from": 37,
+          "to": 10,
+          "arc_id": 111
+        }
+      ]
+    },
+    {
+      "commodity_id": 55,
+      "origin": 9,
+      "destination": 2,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 56,
+      "origin": 13,
+      "destination": 28,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 57,
+      "origin": 30,
+      "destination": 16,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 58,
+      "origin": 49,
+      "destination": 22,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 59,
+      "origin": 16,
+      "destination": 22,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 16,
+          "to": 37,
+          "arc_id": 77
+        },
+        {
+          "from": 37,
+          "to": 22,
+          "arc_id": 112
+        }
+      ]
+    },
+    {
+      "commodity_id": 60,
+      "origin": 49,
+      "destination": 29,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 61,
+      "origin": 10,
+      "destination": 11,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 62,
+      "origin": 36,
+      "destination": 49,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 63,
+      "origin": 13,
+      "destination": 43,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 13,
+          "to": 43,
+          "arc_id": 70
+        }
+      ]
+    },
+    {
+      "commodity_id": 64,
+      "origin": 8,
+      "destination": 1,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 5,
+          "to": 1,
+          "arc_id": 37
+        },
+        {
+          "from": 8,
+          "to": 5,
+          "arc_id": 50
+        }
+      ]
+    },
+    {
+      "commodity_id": 65,
+      "origin": 26,
+      "destination": 2,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 7,
+          "to": 2,
+          "arc_id": 47
+        },
+        {
+          "from": 26,
+          "to": 7,
+          "arc_id": 92
+        }
+      ]
+    },
+    {
+      "commodity_id": 66,
+      "origin": 24,
+      "destination": 19,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 67,
+      "origin": 47,
+      "destination": 46,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 68,
+      "origin": 5,
+      "destination": 28,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 69,
+      "origin": 33,
+      "destination": 40,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 70,
+      "origin": 23,
+      "destination": 17,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 71,
+      "origin": 2,
+      "destination": 15,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 72,
+      "origin": 22,
+      "destination": 23,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 73,
+      "origin": 27,
+      "destination": 19,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 74,
+      "origin": 38,
+      "destination": 27,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 75,
+      "origin": 35,
+      "destination": 9,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 76,
+      "origin": 16,
+      "destination": 3,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 16,
+          "to": 35,
+          "arc_id": 76
+        },
+        {
+          "from": 35,
+          "to": 41,
+          "arc_id": 109
+        },
+        {
+          "from": 41,
+          "to": 45,
+          "arc_id": 117
+        },
+        {
+          "from": 45,
+          "to": 3,
+          "arc_id": 123
+        }
+      ]
+    },
+    {
+      "commodity_id": 77,
+      "origin": 22,
+      "destination": 13,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 78,
+      "origin": 3,
+      "destination": 23,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 79,
+      "origin": 33,
+      "destination": 16,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 80,
+      "origin": 32,
+      "destination": 26,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 81,
+      "origin": 2,
+      "destination": 43,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 82,
+      "origin": 35,
+      "destination": 1,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 1,
+          "arc_id": 17
+        },
+        {
+          "from": 35,
+          "to": 2,
+          "arc_id": 108
+        }
+      ]
+    },
+    {
+      "commodity_id": 83,
+      "origin": 18,
+      "destination": 0,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 84,
+      "origin": 47,
+      "destination": 12,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 85,
+      "origin": 47,
+      "destination": 14,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 23,
+          "arc_id": 20
+        },
+        {
+          "from": 20,
+          "to": 2,
+          "arc_id": 83
+        },
+        {
+          "from": 23,
+          "to": 14,
+          "arc_id": 87
+        },
+        {
+          "from": 47,
+          "to": 20,
+          "arc_id": 127
+        }
+      ]
+    },
+    {
+      "commodity_id": 86,
+      "origin": 43,
+      "destination": 37,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 87,
+      "origin": 29,
+      "destination": 39,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 88,
+      "origin": 14,
+      "destination": 49,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 89,
+      "origin": 0,
+      "destination": 7,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 7,
+          "arc_id": 3
+        }
+      ]
+    },
+    {
+      "commodity_id": 90,
+      "origin": 22,
+      "destination": 0,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 91,
+      "origin": 2,
+      "destination": 14,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 92,
+      "origin": 4,
+      "destination": 27,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 28,
+          "arc_id": 34
+        },
+        {
+          "from": 28,
+          "to": 27,
+          "arc_id": 97
+        }
+      ]
+    },
+    {
+      "commodity_id": 93,
+      "origin": 33,
+      "destination": 44,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 94,
+      "origin": 33,
+      "destination": 14,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 95,
+      "origin": 29,
+      "destination": 35,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 96,
+      "origin": 26,
+      "destination": 24,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 97,
+      "origin": 46,
+      "destination": 33,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 98,
+      "origin": 8,
+      "destination": 31,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 99,
+      "origin": 43,
+      "destination": 48,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 100,
+      "origin": 39,
+      "destination": 19,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 8,
+          "to": 26,
+          "arc_id": 53
+        },
+        {
+          "from": 26,
+          "to": 33,
+          "arc_id": 93
+        },
+        {
+          "from": 33,
+          "to": 19,
+          "arc_id": 105
+        },
+        {
+          "from": 39,
+          "to": 8,
+          "arc_id": 114
+        }
+      ]
+    },
+    {
+      "commodity_id": 101,
+      "origin": 49,
+      "destination": 26,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 102,
+      "origin": 11,
+      "destination": 39,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 39,
+          "arc_id": 7
+        },
+        {
+          "from": 11,
+          "to": 0,
+          "arc_id": 62
+        }
+      ]
+    },
+    {
+      "commodity_id": 103,
+      "origin": 35,
+      "destination": 5,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 5,
+          "arc_id": 18
+        },
+        {
+          "from": 35,
+          "to": 2,
+          "arc_id": 108
+        }
+      ]
+    },
+    {
+      "commodity_id": 104,
+      "origin": 32,
+      "destination": 33,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 105,
+      "origin": 35,
+      "destination": 48,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 106,
+      "origin": 8,
+      "destination": 26,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 8,
+          "to": 26,
+          "arc_id": 53
+        }
+      ]
+    },
+    {
+      "commodity_id": 107,
+      "origin": 32,
+      "destination": 3,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 108,
+      "origin": 23,
+      "destination": 7,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 109,
+      "origin": 28,
+      "destination": 18,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 110,
+      "origin": 39,
+      "destination": 48,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 111,
+      "origin": 8,
+      "destination": 2,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 112,
+      "origin": 30,
+      "destination": 37,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 113,
+      "origin": 1,
+      "destination": 30,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 8,
+          "arc_id": 11
+        },
+        {
+          "from": 8,
+          "to": 9,
+          "arc_id": 51
+        },
+        {
+          "from": 9,
+          "to": 30,
+          "arc_id": 57
+        }
+      ]
+    },
+    {
+      "commodity_id": 114,
+      "origin": 7,
+      "destination": 32,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 32,
+          "arc_id": 23
+        },
+        {
+          "from": 7,
+          "to": 2,
+          "arc_id": 47
+        }
+      ]
+    },
+    {
+      "commodity_id": 115,
+      "origin": 23,
+      "destination": 39,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 116,
+      "origin": 44,
+      "destination": 42,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 117,
+      "origin": 17,
+      "destination": 43,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 118,
+      "origin": 4,
+      "destination": 25,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 119,
+      "origin": 9,
+      "destination": 21,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 9,
+          "to": 21,
+          "arc_id": 55
+        }
+      ]
+    },
+    {
+      "commodity_id": 120,
+      "origin": 37,
+      "destination": 6,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 121,
+      "origin": 18,
+      "destination": 41,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 122,
+      "origin": 18,
+      "destination": 13,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 123,
+      "origin": 36,
+      "destination": 38,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 124,
+      "origin": 13,
+      "destination": 8,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 125,
+      "origin": 41,
+      "destination": 10,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 126,
+      "origin": 46,
+      "destination": 5,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 127,
+      "origin": 3,
+      "destination": 37,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 3,
+          "to": 10,
+          "arc_id": 26
+        },
+        {
+          "from": 10,
+          "to": 16,
+          "arc_id": 59
+        },
+        {
+          "from": 16,
+          "to": 37,
+          "arc_id": 77
+        }
+      ]
+    },
+    {
+      "commodity_id": 128,
+      "origin": 27,
+      "destination": 40,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 129,
+      "origin": 1,
+      "destination": 35,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 130,
+      "origin": 12,
+      "destination": 6,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 7,
+          "to": 6,
+          "arc_id": 48
+        },
+        {
+          "from": 12,
+          "to": 7,
+          "arc_id": 65
+        }
+      ]
+    },
+    {
+      "commodity_id": 131,
+      "origin": 21,
+      "destination": 14,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 132,
+      "origin": 8,
+      "destination": 43,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 5,
+          "to": 43,
+          "arc_id": 39
+        },
+        {
+          "from": 8,
+          "to": 5,
+          "arc_id": 50
+        }
+      ]
+    },
+    {
+      "commodity_id": 133,
+      "origin": 20,
+      "destination": 6,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 6,
+          "arc_id": 19
+        },
+        {
+          "from": 20,
+          "to": 2,
+          "arc_id": 83
+        }
+      ]
+    },
+    {
+      "commodity_id": 134,
+      "origin": 44,
+      "destination": 31,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 3,
+          "arc_id": 0
+        },
+        {
+          "from": 3,
+          "to": 31,
+          "arc_id": 28
+        },
+        {
+          "from": 44,
+          "to": 0,
+          "arc_id": 121
+        }
+      ]
+    },
+    {
+      "commodity_id": 135,
+      "origin": 3,
+      "destination": 10,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 3,
+          "to": 10,
+          "arc_id": 26
+        }
+      ]
+    },
+    {
+      "commodity_id": 136,
+      "origin": 44,
+      "destination": 13,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 137,
+      "origin": 0,
+      "destination": 31,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 138,
+      "origin": 13,
+      "destination": 3,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 3,
+          "arc_id": 0
+        },
+        {
+          "from": 13,
+          "to": 29,
+          "arc_id": 69
+        },
+        {
+          "from": 29,
+          "to": 0,
+          "arc_id": 98
+        }
+      ]
+    },
+    {
+      "commodity_id": 139,
+      "origin": 46,
+      "destination": 14,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 140,
+      "origin": 37,
+      "destination": 14,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 141,
+      "origin": 15,
+      "destination": 12,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 142,
+      "origin": 2,
+      "destination": 16,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 143,
+      "origin": 33,
+      "destination": 43,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 144,
+      "origin": 5,
+      "destination": 18,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 145,
+      "origin": 31,
+      "destination": 38,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 146,
+      "origin": 21,
+      "destination": 38,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 147,
+      "origin": 13,
+      "destination": 6,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 148,
+      "origin": 26,
+      "destination": 15,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 149,
+      "origin": 43,
+      "destination": 35,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 150,
+      "origin": 32,
+      "destination": 5,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 151,
+      "origin": 28,
+      "destination": 19,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 11,
+          "arc_id": 4
+        },
+        {
+          "from": 11,
+          "to": 33,
+          "arc_id": 63
+        },
+        {
+          "from": 28,
+          "to": 0,
+          "arc_id": 96
+        },
+        {
+          "from": 33,
+          "to": 19,
+          "arc_id": 105
+        }
+      ]
+    },
+    {
+      "commodity_id": 152,
+      "origin": 32,
+      "destination": 35,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 153,
+      "origin": 0,
+      "destination": 42,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 154,
+      "origin": 6,
+      "destination": 29,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 155,
+      "origin": 22,
+      "destination": 20,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 156,
+      "origin": 44,
+      "destination": 18,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 157,
+      "origin": 25,
+      "destination": 15,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 158,
+      "origin": 24,
+      "destination": 22,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 22,
+          "arc_id": 14
+        },
+        {
+          "from": 24,
+          "to": 1,
+          "arc_id": 88
+        }
+      ]
+    },
+    {
+      "commodity_id": 159,
+      "origin": 14,
+      "destination": 19,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 160,
+      "origin": 18,
+      "destination": 46,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 9,
+          "to": 30,
+          "arc_id": 57
+        },
+        {
+          "from": 13,
+          "to": 46,
+          "arc_id": 71
+        },
+        {
+          "from": 18,
+          "to": 9,
+          "arc_id": 80
+        },
+        {
+          "from": 30,
+          "to": 13,
+          "arc_id": 100
+        }
+      ]
+    },
+    {
+      "commodity_id": 161,
+      "origin": 39,
+      "destination": 17,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 8,
+          "to": 17,
+          "arc_id": 52
+        },
+        {
+          "from": 39,
+          "to": 8,
+          "arc_id": 114
+        }
+      ]
+    },
+    {
+      "commodity_id": 162,
+      "origin": 13,
+      "destination": 20,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 163,
+      "origin": 6,
+      "destination": 49,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 49,
+          "arc_id": 8
+        },
+        {
+          "from": 6,
+          "to": 0,
+          "arc_id": 41
+        }
+      ]
+    },
+    {
+      "commodity_id": 164,
+      "origin": 1,
+      "destination": 33,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 165,
+      "origin": 43,
+      "destination": 33,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 43,
+          "to": 33,
+          "arc_id": 120
+        }
+      ]
+    },
+    {
+      "commodity_id": 166,
+      "origin": 30,
+      "destination": 47,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 167,
+      "origin": 22,
+      "destination": 47,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 168,
+      "origin": 23,
+      "destination": 22,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 169,
+      "origin": 0,
+      "destination": 48,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 170,
+      "origin": 28,
+      "destination": 13,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 171,
+      "origin": 37,
+      "destination": 36,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 172,
+      "origin": 16,
+      "destination": 44,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 173,
+      "origin": 11,
+      "destination": 43,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 174,
+      "origin": 30,
+      "destination": 11,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 3,
+          "to": 11,
+          "arc_id": 27
+        },
+        {
+          "from": 4,
+          "to": 3,
+          "arc_id": 30
+        },
+        {
+          "from": 30,
+          "to": 4,
+          "arc_id": 99
+        }
+      ]
+    },
+    {
+      "commodity_id": 175,
+      "origin": 32,
+      "destination": 0,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 176,
+      "origin": 30,
+      "destination": 12,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 177,
+      "origin": 19,
+      "destination": 7,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 178,
+      "origin": 20,
+      "destination": 44,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 179,
+      "origin": 45,
+      "destination": 37,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 180,
+      "origin": 42,
+      "destination": 20,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 42,
+          "to": 20,
+          "arc_id": 118
+        }
+      ]
+    },
+    {
+      "commodity_id": 181,
+      "origin": 34,
+      "destination": 46,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 182,
+      "origin": 41,
+      "destination": 25,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 183,
+      "origin": 33,
+      "destination": 10,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 33,
+          "to": 37,
+          "arc_id": 106
+        },
+        {
+          "from": 37,
+          "to": 10,
+          "arc_id": 111
+        }
+      ]
+    },
+    {
+      "commodity_id": 184,
+      "origin": 32,
+      "destination": 28,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 185,
+      "origin": 16,
+      "destination": 31,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 186,
+      "origin": 38,
+      "destination": 39,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 187,
+      "origin": 6,
+      "destination": 48,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 188,
+      "origin": 5,
+      "destination": 13,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 189,
+      "origin": 47,
+      "destination": 26,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 190,
+      "origin": 10,
+      "destination": 12,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 12,
+          "arc_id": 13
+        },
+        {
+          "from": 10,
+          "to": 34,
+          "arc_id": 61
+        },
+        {
+          "from": 24,
+          "to": 1,
+          "arc_id": 88
+        },
+        {
+          "from": 34,
+          "to": 24,
+          "arc_id": 107
+        }
+      ]
+    },
+    {
+      "commodity_id": 191,
+      "origin": 10,
+      "destination": 6,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 192,
+      "origin": 10,
+      "destination": 16,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 10,
+          "to": 16,
+          "arc_id": 59
+        }
+      ]
+    },
+    {
+      "commodity_id": 193,
+      "origin": 47,
+      "destination": 48,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 194,
+      "origin": 18,
+      "destination": 43,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 5,
+          "to": 43,
+          "arc_id": 39
+        },
+        {
+          "from": 18,
+          "to": 27,
+          "arc_id": 81
+        },
+        {
+          "from": 27,
+          "to": 5,
+          "arc_id": 95
+        }
+      ]
+    },
+    {
+      "commodity_id": 195,
+      "origin": 47,
+      "destination": 3,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 196,
+      "origin": 19,
+      "destination": 28,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 197,
+      "origin": 34,
+      "destination": 40,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 198,
+      "origin": 5,
+      "destination": 21,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 199,
+      "origin": 47,
+      "destination": 27,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 200,
+      "origin": 37,
+      "destination": 12,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 201,
+      "origin": 1,
+      "destination": 8,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 8,
+          "arc_id": 11
+        }
+      ]
+    },
+    {
+      "commodity_id": 202,
+      "origin": 40,
+      "destination": 47,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 203,
+      "origin": 34,
+      "destination": 6,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 204,
+      "origin": 0,
+      "destination": 33,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 11,
+          "arc_id": 4
+        },
+        {
+          "from": 11,
+          "to": 33,
+          "arc_id": 63
+        }
+      ]
+    },
+    {
+      "commodity_id": 205,
+      "origin": 34,
+      "destination": 0,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 206,
+      "origin": 48,
+      "destination": 34,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 207,
+      "origin": 39,
+      "destination": 46,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 208,
+      "origin": 21,
+      "destination": 45,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 209,
+      "origin": 0,
+      "destination": 16,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 210,
+      "origin": 32,
+      "destination": 8,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 211,
+      "origin": 10,
+      "destination": 37,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 10,
+          "to": 16,
+          "arc_id": 59
+        },
+        {
+          "from": 16,
+          "to": 37,
+          "arc_id": 77
+        }
+      ]
+    },
+    {
+      "commodity_id": 212,
+      "origin": 12,
+      "destination": 13,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 213,
+      "origin": 1,
+      "destination": 48,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 214,
+      "origin": 3,
+      "destination": 18,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 215,
+      "origin": 19,
+      "destination": 48,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 216,
+      "origin": 41,
+      "destination": 1,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 217,
+      "origin": 26,
+      "destination": 30,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 218,
+      "origin": 2,
+      "destination": 35,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 219,
+      "origin": 1,
+      "destination": 15,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 12,
+          "arc_id": 13
+        },
+        {
+          "from": 12,
+          "to": 15,
+          "arc_id": 66
+        }
+      ]
+    },
+    {
+      "commodity_id": 220,
+      "origin": 41,
+      "destination": 11,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 41,
+          "to": 11,
+          "arc_id": 116
+        }
+      ]
+    },
+    {
+      "commodity_id": 221,
+      "origin": 5,
+      "destination": 27,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 222,
+      "origin": 4,
+      "destination": 5,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 8,
+          "arc_id": 32
+        },
+        {
+          "from": 8,
+          "to": 5,
+          "arc_id": 50
+        }
+      ]
+    },
+    {
+      "commodity_id": 223,
+      "origin": 29,
+      "destination": 8,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 224,
+      "origin": 32,
+      "destination": 19,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 225,
+      "origin": 38,
+      "destination": 32,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 226,
+      "origin": 31,
+      "destination": 44,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 227,
+      "origin": 41,
+      "destination": 27,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 18,
+          "arc_id": 6
+        },
+        {
+          "from": 11,
+          "to": 0,
+          "arc_id": 62
+        },
+        {
+          "from": 18,
+          "to": 27,
+          "arc_id": 81
+        },
+        {
+          "from": 41,
+          "to": 11,
+          "arc_id": 116
+        }
+      ]
+    },
+    {
+      "commodity_id": 228,
+      "origin": 27,
+      "destination": 13,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 229,
+      "origin": 38,
+      "destination": 17,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 38,
+          "to": 17,
+          "arc_id": 113
+        }
+      ]
+    },
+    {
+      "commodity_id": 230,
+      "origin": 46,
+      "destination": 32,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 32,
+          "arc_id": 15
+        },
+        {
+          "from": 46,
+          "to": 1,
+          "arc_id": 125
+        }
+      ]
+    },
+    {
+      "commodity_id": 231,
+      "origin": 31,
+      "destination": 27,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 232,
+      "origin": 7,
+      "destination": 18,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 233,
+      "origin": 6,
+      "destination": 5,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 5,
+          "arc_id": 2
+        },
+        {
+          "from": 6,
+          "to": 0,
+          "arc_id": 41
+        }
+      ]
+    },
+    {
+      "commodity_id": 234,
+      "origin": 39,
+      "destination": 22,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 235,
+      "origin": 45,
+      "destination": 48,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 236,
+      "origin": 7,
+      "destination": 29,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 237,
+      "origin": 38,
+      "destination": 41,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 238,
+      "origin": 34,
+      "destination": 47,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 239,
+      "origin": 42,
+      "destination": 35,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 240,
+      "origin": 2,
+      "destination": 42,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 241,
+      "origin": 15,
+      "destination": 18,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 242,
+      "origin": 19,
+      "destination": 0,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 243,
+      "origin": 1,
+      "destination": 40,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 244,
+      "origin": 3,
+      "destination": 47,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 245,
+      "origin": 43,
+      "destination": 20,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 246,
+      "origin": 20,
+      "destination": 41,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 247,
+      "origin": 9,
+      "destination": 40,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 248,
+      "origin": 39,
+      "destination": 28,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 249,
+      "origin": 13,
+      "destination": 36,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 250,
+      "origin": 33,
+      "destination": 0,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 251,
+      "origin": 27,
+      "destination": 0,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 252,
+      "origin": 21,
+      "destination": 13,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 253,
+      "origin": 16,
+      "destination": 12,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 254,
+      "origin": 45,
+      "destination": 42,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 255,
+      "origin": 0,
+      "destination": 24,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 256,
+      "origin": 33,
+      "destination": 47,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 257,
+      "origin": 21,
+      "destination": 24,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 258,
+      "origin": 10,
+      "destination": 30,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 259,
+      "origin": 35,
+      "destination": 25,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 260,
+      "origin": 34,
+      "destination": 19,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 261,
+      "origin": 31,
+      "destination": 40,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 262,
+      "origin": 34,
+      "destination": 45,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 263,
+      "origin": 31,
+      "destination": 3,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 264,
+      "origin": 18,
+      "destination": 3,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 18,
+          "to": 3,
+          "arc_id": 79
+        }
+      ]
+    },
+    {
+      "commodity_id": 265,
+      "origin": 23,
+      "destination": 36,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 266,
+      "origin": 40,
+      "destination": 18,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 267,
+      "origin": 15,
+      "destination": 49,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 268,
+      "origin": 6,
+      "destination": 14,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 31,
+          "arc_id": 22
+        },
+        {
+          "from": 6,
+          "to": 2,
+          "arc_id": 42
+        },
+        {
+          "from": 31,
+          "to": 14,
+          "arc_id": 102
+        }
+      ]
+    },
+    {
+      "commodity_id": 269,
+      "origin": 33,
+      "destination": 24,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 270,
+      "origin": 24,
+      "destination": 48,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 271,
+      "origin": 37,
+      "destination": 1,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 272,
+      "origin": 0,
+      "destination": 27,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 18,
+          "arc_id": 6
+        },
+        {
+          "from": 18,
+          "to": 27,
+          "arc_id": 81
+        }
+      ]
+    },
+    {
+      "commodity_id": 273,
+      "origin": 20,
+      "destination": 26,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 274,
+      "origin": 13,
+      "destination": 32,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 13,
+          "to": 48,
+          "arc_id": 72
+        },
+        {
+          "from": 48,
+          "to": 32,
+          "arc_id": 128
+        }
+      ]
+    },
+    {
+      "commodity_id": 275,
+      "origin": 1,
+      "destination": 37,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 276,
+      "origin": 49,
+      "destination": 19,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 277,
+      "origin": 42,
+      "destination": 37,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 278,
+      "origin": 41,
+      "destination": 4,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 279,
+      "origin": 19,
+      "destination": 41,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 280,
+      "origin": 46,
+      "destination": 0,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 281,
+      "origin": 12,
+      "destination": 29,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 282,
+      "origin": 44,
+      "destination": 2,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 7,
+          "arc_id": 31
+        },
+        {
+          "from": 7,
+          "to": 2,
+          "arc_id": 47
+        },
+        {
+          "from": 26,
+          "to": 4,
+          "arc_id": 91
+        },
+        {
+          "from": 44,
+          "to": 26,
+          "arc_id": 122
+        }
+      ]
+    },
+    {
+      "commodity_id": 283,
+      "origin": 49,
+      "destination": 36,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 284,
+      "origin": 22,
+      "destination": 33,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 285,
+      "origin": 25,
+      "destination": 34,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 13,
+          "to": 24,
+          "arc_id": 68
+        },
+        {
+          "from": 24,
+          "to": 42,
+          "arc_id": 89
+        },
+        {
+          "from": 25,
+          "to": 13,
+          "arc_id": 90
+        },
+        {
+          "from": 36,
+          "to": 34,
+          "arc_id": 110
+        },
+        {
+          "from": 42,
+          "to": 36,
+          "arc_id": 119
+        }
+      ]
+    },
+    {
+      "commodity_id": 286,
+      "origin": 0,
+      "destination": 17,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 49,
+          "arc_id": 8
+        },
+        {
+          "from": 49,
+          "to": 17,
+          "arc_id": 129
+        }
+      ]
+    },
+    {
+      "commodity_id": 287,
+      "origin": 10,
+      "destination": 15,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 288,
+      "origin": 0,
+      "destination": 25,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 289,
+      "origin": 23,
+      "destination": 6,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 290,
+      "origin": 3,
+      "destination": 42,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 291,
+      "origin": 37,
+      "destination": 47,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 292,
+      "origin": 9,
+      "destination": 17,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 8,
+          "to": 17,
+          "arc_id": 52
+        },
+        {
+          "from": 9,
+          "to": 21,
+          "arc_id": 55
+        },
+        {
+          "from": 21,
+          "to": 8,
+          "arc_id": 84
+        }
+      ]
+    },
+    {
+      "commodity_id": 293,
+      "origin": 19,
+      "destination": 47,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 294,
+      "origin": 6,
+      "destination": 3,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 6,
+          "to": 45,
+          "arc_id": 46
+        },
+        {
+          "from": 45,
+          "to": 3,
+          "arc_id": 123
+        }
+      ]
+    },
+    {
+      "commodity_id": 295,
+      "origin": 36,
+      "destination": 1,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 296,
+      "origin": 8,
+      "destination": 25,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 297,
+      "origin": 38,
+      "destination": 18,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 298,
+      "origin": 12,
+      "destination": 25,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 25,
+          "arc_id": 21
+        },
+        {
+          "from": 12,
+          "to": 2,
+          "arc_id": 64
+        }
+      ]
+    },
+    {
+      "commodity_id": 299,
+      "origin": 33,
+      "destination": 6,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 300,
+      "origin": 33,
+      "destination": 21,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 301,
+      "origin": 10,
+      "destination": 44,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 302,
+      "origin": 6,
+      "destination": 40,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 40,
+          "arc_id": 24
+        },
+        {
+          "from": 6,
+          "to": 2,
+          "arc_id": 42
+        }
+      ]
+    },
+    {
+      "commodity_id": 303,
+      "origin": 35,
+      "destination": 16,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 304,
+      "origin": 14,
+      "destination": 40,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 305,
+      "origin": 29,
+      "destination": 17,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 306,
+      "origin": 4,
+      "destination": 15,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 307,
+      "origin": 34,
+      "destination": 35,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 308,
+      "origin": 35,
+      "destination": 17,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 309,
+      "origin": 7,
+      "destination": 9,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 310,
+      "origin": 21,
+      "destination": 33,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 311,
+      "origin": 46,
+      "destination": 4,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 312,
+      "origin": 46,
+      "destination": 16,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 313,
+      "origin": 48,
+      "destination": 9,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 314,
+      "origin": 4,
+      "destination": 29,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 315,
+      "origin": 6,
+      "destination": 26,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 6,
+          "to": 26,
+          "arc_id": 44
+        }
+      ]
+    },
+    {
+      "commodity_id": 316,
+      "origin": 17,
+      "destination": 13,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 317,
+      "origin": 49,
+      "destination": 38,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 318,
+      "origin": 19,
+      "destination": 44,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 319,
+      "origin": 11,
+      "destination": 46,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 320,
+      "origin": 3,
+      "destination": 15,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 12,
+          "arc_id": 13
+        },
+        {
+          "from": 3,
+          "to": 1,
+          "arc_id": 25
+        },
+        {
+          "from": 12,
+          "to": 15,
+          "arc_id": 66
+        }
+      ]
+    },
+    {
+      "commodity_id": 321,
+      "origin": 15,
+      "destination": 23,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 322,
+      "origin": 20,
+      "destination": 40,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 40,
+          "arc_id": 24
+        },
+        {
+          "from": 20,
+          "to": 2,
+          "arc_id": 83
+        }
+      ]
+    },
+    {
+      "commodity_id": 323,
+      "origin": 16,
+      "destination": 39,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 324,
+      "origin": 24,
+      "destination": 38,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 325,
+      "origin": 36,
+      "destination": 35,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 326,
+      "origin": 38,
+      "destination": 3,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 327,
+      "origin": 21,
+      "destination": 3,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 328,
+      "origin": 25,
+      "destination": 21,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 329,
+      "origin": 38,
+      "destination": 11,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 330,
+      "origin": 38,
+      "destination": 30,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 331,
+      "origin": 2,
+      "destination": 41,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 332,
+      "origin": 16,
+      "destination": 26,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 333,
+      "origin": 41,
+      "destination": 18,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 334,
+      "origin": 30,
+      "destination": 42,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 13,
+          "to": 24,
+          "arc_id": 68
+        },
+        {
+          "from": 24,
+          "to": 42,
+          "arc_id": 89
+        },
+        {
+          "from": 30,
+          "to": 13,
+          "arc_id": 100
+        }
+      ]
+    },
+    {
+      "commodity_id": 335,
+      "origin": 46,
+      "destination": 25,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 336,
+      "origin": 4,
+      "destination": 34,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 9,
+          "arc_id": 33
+        },
+        {
+          "from": 9,
+          "to": 30,
+          "arc_id": 57
+        },
+        {
+          "from": 30,
+          "to": 36,
+          "arc_id": 101
+        },
+        {
+          "from": 36,
+          "to": 34,
+          "arc_id": 110
+        }
+      ]
+    },
+    {
+      "commodity_id": 337,
+      "origin": 13,
+      "destination": 31,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 338,
+      "origin": 17,
+      "destination": 8,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 339,
+      "origin": 4,
+      "destination": 14,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 3,
+          "to": 31,
+          "arc_id": 28
+        },
+        {
+          "from": 4,
+          "to": 3,
+          "arc_id": 30
+        },
+        {
+          "from": 31,
+          "to": 14,
+          "arc_id": 102
+        }
+      ]
+    },
+    {
+      "commodity_id": 340,
+      "origin": 27,
+      "destination": 41,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 341,
+      "origin": 18,
+      "destination": 7,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 342,
+      "origin": 9,
+      "destination": 28,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 343,
+      "origin": 25,
+      "destination": 36,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 344,
+      "origin": 10,
+      "destination": 47,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 345,
+      "origin": 36,
+      "destination": 2,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 346,
+      "origin": 0,
+      "destination": 1,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 347,
+      "origin": 16,
+      "destination": 8,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 348,
+      "origin": 49,
+      "destination": 6,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 349,
+      "origin": 1,
+      "destination": 38,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 12,
+          "arc_id": 13
+        },
+        {
+          "from": 2,
+          "to": 6,
+          "arc_id": 19
+        },
+        {
+          "from": 6,
+          "to": 38,
+          "arc_id": 45
+        },
+        {
+          "from": 12,
+          "to": 2,
+          "arc_id": 64
+        }
+      ]
+    },
+    {
+      "commodity_id": 350,
+      "origin": 9,
+      "destination": 33,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 351,
+      "origin": 38,
+      "destination": 25,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 352,
+      "origin": 10,
+      "destination": 34,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 10,
+          "to": 34,
+          "arc_id": 61
+        }
+      ]
+    },
+    {
+      "commodity_id": 353,
+      "origin": 16,
+      "destination": 29,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 354,
+      "origin": 24,
+      "destination": 41,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 355,
+      "origin": 19,
+      "destination": 49,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 356,
+      "origin": 2,
+      "destination": 24,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 357,
+      "origin": 36,
+      "destination": 0,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 358,
+      "origin": 18,
+      "destination": 1,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 359,
+      "origin": 30,
+      "destination": 18,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 360,
+      "origin": 15,
+      "destination": 30,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 361,
+      "origin": 35,
+      "destination": 42,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 362,
+      "origin": 25,
+      "destination": 3,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 363,
+      "origin": 27,
+      "destination": 29,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 364,
+      "origin": 7,
+      "destination": 17,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 365,
+      "origin": 44,
+      "destination": 1,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 366,
+      "origin": 29,
+      "destination": 9,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 5,
+          "arc_id": 2
+        },
+        {
+          "from": 5,
+          "to": 47,
+          "arc_id": 40
+        },
+        {
+          "from": 29,
+          "to": 0,
+          "arc_id": 98
+        },
+        {
+          "from": 47,
+          "to": 9,
+          "arc_id": 126
+        }
+      ]
+    },
+    {
+      "commodity_id": 367,
+      "origin": 11,
+      "destination": 37,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 368,
+      "origin": 37,
+      "destination": 7,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 369,
+      "origin": 19,
+      "destination": 39,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 370,
+      "origin": 6,
+      "destination": 4,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 6,
+          "to": 26,
+          "arc_id": 44
+        },
+        {
+          "from": 26,
+          "to": 4,
+          "arc_id": 91
+        }
+      ]
+    },
+    {
+      "commodity_id": 371,
+      "origin": 34,
+      "destination": 29,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 372,
+      "origin": 4,
+      "destination": 8,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 8,
+          "arc_id": 32
+        }
+      ]
+    },
+    {
+      "commodity_id": 373,
+      "origin": 24,
+      "destination": 15,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 12,
+          "arc_id": 13
+        },
+        {
+          "from": 12,
+          "to": 15,
+          "arc_id": 66
+        },
+        {
+          "from": 24,
+          "to": 1,
+          "arc_id": 88
+        }
+      ]
+    },
+    {
+      "commodity_id": 374,
+      "origin": 0,
+      "destination": 4,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 375,
+      "origin": 4,
+      "destination": 6,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 7,
+          "arc_id": 31
+        },
+        {
+          "from": 7,
+          "to": 6,
+          "arc_id": 48
+        }
+      ]
+    },
+    {
+      "commodity_id": 376,
+      "origin": 35,
+      "destination": 23,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 23,
+          "arc_id": 20
+        },
+        {
+          "from": 35,
+          "to": 2,
+          "arc_id": 108
+        }
+      ]
+    },
+    {
+      "commodity_id": 377,
+      "origin": 22,
+      "destination": 10,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 378,
+      "origin": 10,
+      "destination": 4,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 9,
+          "to": 30,
+          "arc_id": 57
+        },
+        {
+          "from": 10,
+          "to": 9,
+          "arc_id": 58
+        },
+        {
+          "from": 30,
+          "to": 4,
+          "arc_id": 99
+        }
+      ]
+    },
+    {
+      "commodity_id": 379,
+      "origin": 5,
+      "destination": 16,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 380,
+      "origin": 22,
+      "destination": 7,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 381,
+      "origin": 48,
+      "destination": 23,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 382,
+      "origin": 30,
+      "destination": 1,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 383,
+      "origin": 20,
+      "destination": 21,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 384,
+      "origin": 44,
+      "destination": 20,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 385,
+      "origin": 47,
+      "destination": 1,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 386,
+      "origin": 22,
+      "destination": 21,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 387,
+      "origin": 11,
+      "destination": 20,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 388,
+      "origin": 32,
+      "destination": 36,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 389,
+      "origin": 17,
+      "destination": 25,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 25,
+          "arc_id": 21
+        },
+        {
+          "from": 17,
+          "to": 2,
+          "arc_id": 78
+        }
+      ]
+    },
+    {
+      "commodity_id": 390,
+      "origin": 33,
+      "destination": 29,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 391,
+      "origin": 29,
+      "destination": 33,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 392,
+      "origin": 38,
+      "destination": 40,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 40,
+          "arc_id": 24
+        },
+        {
+          "from": 17,
+          "to": 2,
+          "arc_id": 78
+        },
+        {
+          "from": 38,
+          "to": 17,
+          "arc_id": 113
+        }
+      ]
+    },
+    {
+      "commodity_id": 393,
+      "origin": 45,
+      "destination": 26,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 394,
+      "origin": 40,
+      "destination": 0,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 395,
+      "origin": 0,
+      "destination": 44,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 4,
+          "arc_id": 1
+        },
+        {
+          "from": 4,
+          "to": 44,
+          "arc_id": 36
+        }
+      ]
+    },
+    {
+      "commodity_id": 396,
+      "origin": 29,
+      "destination": 31,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 397,
+      "origin": 0,
+      "destination": 9,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 398,
+      "origin": 1,
+      "destination": 41,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 16,
+          "arc_id": 5
+        },
+        {
+          "from": 1,
+          "to": 0,
+          "arc_id": 9
+        },
+        {
+          "from": 16,
+          "to": 35,
+          "arc_id": 76
+        },
+        {
+          "from": 35,
+          "to": 41,
+          "arc_id": 109
+        }
+      ]
+    },
+    {
+      "commodity_id": 399,
+      "origin": 29,
+      "destination": 20,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 400,
+      "origin": 41,
+      "destination": 24,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 401,
+      "origin": 11,
+      "destination": 16,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 402,
+      "origin": 36,
+      "destination": 30,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 403,
+      "origin": 3,
+      "destination": 45,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 404,
+      "origin": 10,
+      "destination": 7,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 7,
+          "arc_id": 3
+        },
+        {
+          "from": 2,
+          "to": 0,
+          "arc_id": 16
+        },
+        {
+          "from": 9,
+          "to": 2,
+          "arc_id": 54
+        },
+        {
+          "from": 10,
+          "to": 9,
+          "arc_id": 58
+        }
+      ]
+    },
+    {
+      "commodity_id": 405,
+      "origin": 32,
+      "destination": 46,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 406,
+      "origin": 1,
+      "destination": 31,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 407,
+      "origin": 4,
+      "destination": 17,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 8,
+          "arc_id": 32
+        },
+        {
+          "from": 8,
+          "to": 17,
+          "arc_id": 52
+        }
+      ]
+    },
+    {
+      "commodity_id": 408,
+      "origin": 20,
+      "destination": 12,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 409,
+      "origin": 25,
+      "destination": 13,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 25,
+          "to": 13,
+          "arc_id": 90
+        }
+      ]
+    },
+    {
+      "commodity_id": 410,
+      "origin": 24,
+      "destination": 42,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 411,
+      "origin": 19,
+      "destination": 13,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 412,
+      "origin": 13,
+      "destination": 27,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 413,
+      "origin": 15,
+      "destination": 17,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 31,
+          "arc_id": 22
+        },
+        {
+          "from": 5,
+          "to": 2,
+          "arc_id": 38
+        },
+        {
+          "from": 15,
+          "to": 5,
+          "arc_id": 74
+        },
+        {
+          "from": 31,
+          "to": 17,
+          "arc_id": 103
+        }
+      ]
+    },
+    {
+      "commodity_id": 414,
+      "origin": 45,
+      "destination": 13,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 415,
+      "origin": 5,
+      "destination": 6,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 416,
+      "origin": 1,
+      "destination": 17,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 49,
+          "arc_id": 8
+        },
+        {
+          "from": 1,
+          "to": 0,
+          "arc_id": 9
+        },
+        {
+          "from": 49,
+          "to": 17,
+          "arc_id": 129
+        }
+      ]
+    },
+    {
+      "commodity_id": 417,
+      "origin": 28,
+      "destination": 23,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 418,
+      "origin": 34,
+      "destination": 48,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 419,
+      "origin": 6,
+      "destination": 39,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 39,
+          "arc_id": 35
+        },
+        {
+          "from": 6,
+          "to": 26,
+          "arc_id": 44
+        },
+        {
+          "from": 26,
+          "to": 4,
+          "arc_id": 91
+        }
+      ]
+    },
+    {
+      "commodity_id": 420,
+      "origin": 49,
+      "destination": 0,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 421,
+      "origin": 15,
+      "destination": 45,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 422,
+      "origin": 34,
+      "destination": 38,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 423,
+      "origin": 25,
+      "destination": 11,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 424,
+      "origin": 42,
+      "destination": 6,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 425,
+      "origin": 27,
+      "destination": 42,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 426,
+      "origin": 47,
+      "destination": 13,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 427,
+      "origin": 33,
+      "destination": 31,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 428,
+      "origin": 36,
+      "destination": 4,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 429,
+      "origin": 0,
+      "destination": 28,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 4,
+          "arc_id": 1
+        },
+        {
+          "from": 4,
+          "to": 28,
+          "arc_id": 34
+        }
+      ]
+    },
+    {
+      "commodity_id": 430,
+      "origin": 29,
+      "destination": 27,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 431,
+      "origin": 13,
+      "destination": 23,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 432,
+      "origin": 30,
+      "destination": 39,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 433,
+      "origin": 6,
+      "destination": 22,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 22,
+          "arc_id": 14
+        },
+        {
+          "from": 2,
+          "to": 1,
+          "arc_id": 17
+        },
+        {
+          "from": 6,
+          "to": 2,
+          "arc_id": 42
+        }
+      ]
+    },
+    {
+      "commodity_id": 434,
+      "origin": 4,
+      "destination": 19,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 3,
+          "to": 11,
+          "arc_id": 27
+        },
+        {
+          "from": 4,
+          "to": 3,
+          "arc_id": 30
+        },
+        {
+          "from": 11,
+          "to": 33,
+          "arc_id": 63
+        },
+        {
+          "from": 33,
+          "to": 19,
+          "arc_id": 105
+        }
+      ]
+    },
+    {
+      "commodity_id": 435,
+      "origin": 25,
+      "destination": 49,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 436,
+      "origin": 12,
+      "destination": 34,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 437,
+      "origin": 34,
+      "destination": 31,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 438,
+      "origin": 38,
+      "destination": 20,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 439,
+      "origin": 6,
+      "destination": 44,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 440,
+      "origin": 49,
+      "destination": 42,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 441,
+      "origin": 39,
+      "destination": 29,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 442,
+      "origin": 47,
+      "destination": 35,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 443,
+      "origin": 37,
+      "destination": 31,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 444,
+      "origin": 49,
+      "destination": 23,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 23,
+          "arc_id": 20
+        },
+        {
+          "from": 17,
+          "to": 2,
+          "arc_id": 78
+        },
+        {
+          "from": 49,
+          "to": 17,
+          "arc_id": 129
+        }
+      ]
+    },
+    {
+      "commodity_id": 445,
+      "origin": 42,
+      "destination": 31,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 446,
+      "origin": 23,
+      "destination": 37,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 447,
+      "origin": 31,
+      "destination": 30,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 448,
+      "origin": 18,
+      "destination": 4,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 449,
+      "origin": 32,
+      "destination": 4,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 450,
+      "origin": 33,
+      "destination": 17,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 22,
+          "to": 17,
+          "arc_id": 86
+        },
+        {
+          "from": 33,
+          "to": 37,
+          "arc_id": 106
+        },
+        {
+          "from": 37,
+          "to": 22,
+          "arc_id": 112
+        }
+      ]
+    },
+    {
+      "commodity_id": 451,
+      "origin": 34,
+      "destination": 11,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 452,
+      "origin": 41,
+      "destination": 37,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 453,
+      "origin": 9,
+      "destination": 15,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 454,
+      "origin": 36,
+      "destination": 22,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 455,
+      "origin": 23,
+      "destination": 43,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 456,
+      "origin": 31,
+      "destination": 13,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 457,
+      "origin": 48,
+      "destination": 45,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 458,
+      "origin": 43,
+      "destination": 22,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 459,
+      "origin": 39,
+      "destination": 25,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 460,
+      "origin": 14,
+      "destination": 9,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 9,
+          "arc_id": 33
+        },
+        {
+          "from": 14,
+          "to": 4,
+          "arc_id": 73
+        }
+      ]
+    },
+    {
+      "commodity_id": 461,
+      "origin": 27,
+      "destination": 39,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 462,
+      "origin": 23,
+      "destination": 38,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 463,
+      "origin": 18,
+      "destination": 2,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 9,
+          "to": 22,
+          "arc_id": 56
+        },
+        {
+          "from": 18,
+          "to": 9,
+          "arc_id": 80
+        },
+        {
+          "from": 22,
+          "to": 2,
+          "arc_id": 85
+        }
+      ]
+    },
+    {
+      "commodity_id": 464,
+      "origin": 30,
+      "destination": 40,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 465,
+      "origin": 47,
+      "destination": 20,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 47,
+          "to": 20,
+          "arc_id": 127
+        }
+      ]
+    },
+    {
+      "commodity_id": 466,
+      "origin": 47,
+      "destination": 45,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 467,
+      "origin": 38,
+      "destination": 19,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 468,
+      "origin": 20,
+      "destination": 9,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 469,
+      "origin": 33,
+      "destination": 1,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 470,
+      "origin": 23,
+      "destination": 10,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 471,
+      "origin": 25,
+      "destination": 47,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 472,
+      "origin": 4,
+      "destination": 45,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 44,
+          "arc_id": 36
+        },
+        {
+          "from": 26,
+          "to": 35,
+          "arc_id": 94
+        },
+        {
+          "from": 35,
+          "to": 41,
+          "arc_id": 109
+        },
+        {
+          "from": 41,
+          "to": 45,
+          "arc_id": 117
+        },
+        {
+          "from": 44,
+          "to": 26,
+          "arc_id": 122
+        }
+      ]
+    },
+    {
+      "commodity_id": 473,
+      "origin": 49,
+      "destination": 14,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 474,
+      "origin": 49,
+      "destination": 47,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 475,
+      "origin": 43,
+      "destination": 36,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 476,
+      "origin": 28,
+      "destination": 47,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 477,
+      "origin": 13,
+      "destination": 2,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 478,
+      "origin": 25,
+      "destination": 18,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 479,
+      "origin": 22,
+      "destination": 29,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 480,
+      "origin": 27,
+      "destination": 3,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 481,
+      "origin": 46,
+      "destination": 1,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 46,
+          "to": 1,
+          "arc_id": 125
+        }
+      ]
+    },
+    {
+      "commodity_id": 482,
+      "origin": 39,
+      "destination": 43,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 5,
+          "to": 43,
+          "arc_id": 39
+        },
+        {
+          "from": 8,
+          "to": 5,
+          "arc_id": 50
+        },
+        {
+          "from": 39,
+          "to": 8,
+          "arc_id": 114
+        }
+      ]
+    },
+    {
+      "commodity_id": 483,
+      "origin": 46,
+      "destination": 17,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 484,
+      "origin": 21,
+      "destination": 18,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 485,
+      "origin": 3,
+      "destination": 40,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 486,
+      "origin": 31,
+      "destination": 43,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 487,
+      "origin": 15,
+      "destination": 22,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 488,
+      "origin": 47,
+      "destination": 17,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 8,
+          "to": 17,
+          "arc_id": 52
+        },
+        {
+          "from": 9,
+          "to": 21,
+          "arc_id": 55
+        },
+        {
+          "from": 21,
+          "to": 8,
+          "arc_id": 84
+        },
+        {
+          "from": 47,
+          "to": 9,
+          "arc_id": 126
+        }
+      ]
+    },
+    {
+      "commodity_id": 489,
+      "origin": 1,
+      "destination": 28,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 490,
+      "origin": 28,
+      "destination": 1,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 3,
+          "arc_id": 0
+        },
+        {
+          "from": 3,
+          "to": 1,
+          "arc_id": 25
+        },
+        {
+          "from": 28,
+          "to": 0,
+          "arc_id": 96
+        }
+      ]
+    },
+    {
+      "commodity_id": 491,
+      "origin": 24,
+      "destination": 10,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 10,
+          "arc_id": 12
+        },
+        {
+          "from": 24,
+          "to": 1,
+          "arc_id": 88
+        }
+      ]
+    },
+    {
+      "commodity_id": 492,
+      "origin": 7,
+      "destination": 30,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 493,
+      "origin": 2,
+      "destination": 12,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 12,
+          "arc_id": 13
+        },
+        {
+          "from": 2,
+          "to": 1,
+          "arc_id": 17
+        }
+      ]
+    },
+    {
+      "commodity_id": 494,
+      "origin": 34,
+      "destination": 14,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 495,
+      "origin": 8,
+      "destination": 12,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 496,
+      "origin": 37,
+      "destination": 33,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 497,
+      "origin": 28,
+      "destination": 27,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 28,
+          "to": 27,
+          "arc_id": 97
+        }
+      ]
+    },
+    {
+      "commodity_id": 498,
+      "origin": 18,
+      "destination": 37,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 499,
+      "origin": 17,
+      "destination": 30,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 500,
+      "origin": 25,
+      "destination": 28,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 501,
+      "origin": 3,
+      "destination": 9,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 502,
+      "origin": 32,
+      "destination": 41,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 503,
+      "origin": 48,
+      "destination": 19,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 504,
+      "origin": 17,
+      "destination": 23,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 505,
+      "origin": 49,
+      "destination": 9,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 506,
+      "origin": 9,
+      "destination": 45,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 507,
+      "origin": 40,
+      "destination": 22,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 508,
+      "origin": 9,
+      "destination": 6,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 509,
+      "origin": 4,
+      "destination": 32,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 32,
+          "arc_id": 23
+        },
+        {
+          "from": 4,
+          "to": 9,
+          "arc_id": 33
+        },
+        {
+          "from": 9,
+          "to": 2,
+          "arc_id": 54
+        }
+      ]
+    },
+    {
+      "commodity_id": 510,
+      "origin": 7,
+      "destination": 8,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 511,
+      "origin": 2,
+      "destination": 11,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 11,
+          "arc_id": 4
+        },
+        {
+          "from": 2,
+          "to": 0,
+          "arc_id": 16
+        }
+      ]
+    },
+    {
+      "commodity_id": 512,
+      "origin": 26,
+      "destination": 27,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 28,
+          "arc_id": 34
+        },
+        {
+          "from": 26,
+          "to": 4,
+          "arc_id": 91
+        },
+        {
+          "from": 28,
+          "to": 27,
+          "arc_id": 97
+        }
+      ]
+    },
+    {
+      "commodity_id": 513,
+      "origin": 1,
+      "destination": 10,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 10,
+          "arc_id": 12
+        }
+      ]
+    },
+    {
+      "commodity_id": 514,
+      "origin": 39,
+      "destination": 49,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 515,
+      "origin": 22,
+      "destination": 41,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 516,
+      "origin": 43,
+      "destination": 9,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 10,
+          "to": 9,
+          "arc_id": 58
+        },
+        {
+          "from": 33,
+          "to": 37,
+          "arc_id": 106
+        },
+        {
+          "from": 37,
+          "to": 10,
+          "arc_id": 111
+        },
+        {
+          "from": 43,
+          "to": 33,
+          "arc_id": 120
+        }
+      ]
+    },
+    {
+      "commodity_id": 517,
+      "origin": 35,
+      "destination": 15,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 518,
+      "origin": 45,
+      "destination": 31,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 519,
+      "origin": 35,
+      "destination": 37,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 520,
+      "origin": 40,
+      "destination": 33,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 521,
+      "origin": 25,
+      "destination": 35,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 522,
+      "origin": 21,
+      "destination": 25,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 523,
+      "origin": 34,
+      "destination": 8,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 524,
+      "origin": 44,
+      "destination": 32,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 5,
+          "arc_id": 2
+        },
+        {
+          "from": 2,
+          "to": 32,
+          "arc_id": 23
+        },
+        {
+          "from": 5,
+          "to": 2,
+          "arc_id": 38
+        },
+        {
+          "from": 44,
+          "to": 0,
+          "arc_id": 121
+        }
+      ]
+    },
+    {
+      "commodity_id": 525,
+      "origin": 28,
+      "destination": 25,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 526,
+      "origin": 7,
+      "destination": 11,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 3,
+          "to": 11,
+          "arc_id": 27
+        },
+        {
+          "from": 6,
+          "to": 45,
+          "arc_id": 46
+        },
+        {
+          "from": 7,
+          "to": 6,
+          "arc_id": 48
+        },
+        {
+          "from": 45,
+          "to": 3,
+          "arc_id": 123
+        }
+      ]
+    },
+    {
+      "commodity_id": 527,
+      "origin": 2,
+      "destination": 47,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 5,
+          "arc_id": 18
+        },
+        {
+          "from": 5,
+          "to": 47,
+          "arc_id": 40
+        }
+      ]
+    },
+    {
+      "commodity_id": 528,
+      "origin": 2,
+      "destination": 45,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 529,
+      "origin": 14,
+      "destination": 3,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 530,
+      "origin": 2,
+      "destination": 37,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 531,
+      "origin": 43,
+      "destination": 2,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 532,
+      "origin": 12,
+      "destination": 22,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 533,
+      "origin": 15,
+      "destination": 40,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 534,
+      "origin": 8,
+      "destination": 15,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 535,
+      "origin": 13,
+      "destination": 21,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 536,
+      "origin": 38,
+      "destination": 14,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 537,
+      "origin": 8,
+      "destination": 49,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 538,
+      "origin": 23,
+      "destination": 1,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 539,
+      "origin": 48,
+      "destination": 18,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 540,
+      "origin": 40,
+      "destination": 39,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 541,
+      "origin": 27,
+      "destination": 33,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 5,
+          "to": 43,
+          "arc_id": 39
+        },
+        {
+          "from": 27,
+          "to": 5,
+          "arc_id": 95
+        },
+        {
+          "from": 43,
+          "to": 33,
+          "arc_id": 120
+        }
+      ]
+    },
+    {
+      "commodity_id": 542,
+      "origin": 43,
+      "destination": 49,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 543,
+      "origin": 14,
+      "destination": 7,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 544,
+      "origin": 41,
+      "destination": 49,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 545,
+      "origin": 21,
+      "destination": 7,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 8,
+          "to": 26,
+          "arc_id": 53
+        },
+        {
+          "from": 21,
+          "to": 8,
+          "arc_id": 84
+        },
+        {
+          "from": 26,
+          "to": 7,
+          "arc_id": 92
+        }
+      ]
+    },
+    {
+      "commodity_id": 546,
+      "origin": 12,
+      "destination": 1,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 1,
+          "arc_id": 17
+        },
+        {
+          "from": 12,
+          "to": 2,
+          "arc_id": 64
+        }
+      ]
+    },
+    {
+      "commodity_id": 547,
+      "origin": 20,
+      "destination": 45,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 548,
+      "origin": 27,
+      "destination": 12,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 549,
+      "origin": 21,
+      "destination": 11,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 550,
+      "origin": 49,
+      "destination": 2,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 551,
+      "origin": 40,
+      "destination": 28,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 552,
+      "origin": 24,
+      "destination": 36,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 553,
+      "origin": 7,
+      "destination": 14,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 554,
+      "origin": 30,
+      "destination": 28,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 555,
+      "origin": 34,
+      "destination": 20,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 24,
+          "to": 42,
+          "arc_id": 89
+        },
+        {
+          "from": 34,
+          "to": 24,
+          "arc_id": 107
+        },
+        {
+          "from": 42,
+          "to": 20,
+          "arc_id": 118
+        }
+      ]
+    },
+    {
+      "commodity_id": 556,
+      "origin": 22,
+      "destination": 15,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 557,
+      "origin": 46,
+      "destination": 19,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 558,
+      "origin": 15,
+      "destination": 24,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 559,
+      "origin": 2,
+      "destination": 13,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 560,
+      "origin": 14,
+      "destination": 8,
+      "demand": 2,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 4,
+          "to": 8,
+          "arc_id": 32
+        },
+        {
+          "from": 14,
+          "to": 4,
+          "arc_id": 73
+        }
+      ]
+    },
+    {
+      "commodity_id": 561,
+      "origin": 8,
+      "destination": 22,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 8,
+          "to": 9,
+          "arc_id": 51
+        },
+        {
+          "from": 9,
+          "to": 22,
+          "arc_id": 56
+        }
+      ]
+    },
+    {
+      "commodity_id": 562,
+      "origin": 17,
+      "destination": 18,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 563,
+      "origin": 1,
+      "destination": 44,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 32,
+          "arc_id": 15
+        },
+        {
+          "from": 4,
+          "to": 44,
+          "arc_id": 36
+        },
+        {
+          "from": 32,
+          "to": 4,
+          "arc_id": 104
+        }
+      ]
+    },
+    {
+      "commodity_id": 564,
+      "origin": 14,
+      "destination": 27,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 565,
+      "origin": 14,
+      "destination": 15,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 566,
+      "origin": 40,
+      "destination": 14,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 567,
+      "origin": 14,
+      "destination": 21,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 568,
+      "origin": 22,
+      "destination": 18,
+      "demand": 3,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 569,
+      "origin": 42,
+      "destination": 34,
+      "demand": 4,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 36,
+          "to": 34,
+          "arc_id": 110
+        },
+        {
+          "from": 42,
+          "to": 36,
+          "arc_id": 119
+        }
+      ]
+    },
+    {
+      "commodity_id": 570,
+      "origin": 47,
+      "destination": 11,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 571,
+      "origin": 26,
+      "destination": 34,
+      "demand": 5,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 572,
+      "origin": 0,
+      "destination": 46,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 0,
+          "to": 7,
+          "arc_id": 3
+        },
+        {
+          "from": 7,
+          "to": 19,
+          "arc_id": 49
+        },
+        {
+          "from": 19,
+          "to": 46,
+          "arc_id": 82
+        }
+      ]
+    },
+    {
+      "commodity_id": 573,
+      "origin": 15,
+      "destination": 13,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 574,
+      "origin": 40,
+      "destination": 16,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 575,
+      "origin": 19,
+      "destination": 14,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 576,
+      "origin": 45,
+      "destination": 32,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 32,
+          "arc_id": 23
+        },
+        {
+          "from": 12,
+          "to": 2,
+          "arc_id": 64
+        },
+        {
+          "from": 45,
+          "to": 12,
+          "arc_id": 124
+        }
+      ]
+    },
+    {
+      "commodity_id": 577,
+      "origin": 17,
+      "destination": 7,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 578,
+      "origin": 22,
+      "destination": 14,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 2,
+          "to": 31,
+          "arc_id": 22
+        },
+        {
+          "from": 22,
+          "to": 2,
+          "arc_id": 85
+        },
+        {
+          "from": 31,
+          "to": 14,
+          "arc_id": 102
+        }
+      ]
+    },
+    {
+      "commodity_id": 579,
+      "origin": 8,
+      "destination": 14,
+      "demand": 1,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 580,
+      "origin": 48,
+      "destination": 4,
+      "demand": 5,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 32,
+          "to": 4,
+          "arc_id": 104
+        },
+        {
+          "from": 48,
+          "to": 32,
+          "arc_id": 128
+        }
+      ]
+    },
+    {
+      "commodity_id": 581,
+      "origin": 20,
+      "destination": 4,
+      "demand": 2,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 582,
+      "origin": 5,
+      "destination": 32,
+      "demand": 3,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 1,
+          "to": 32,
+          "arc_id": 15
+        },
+        {
+          "from": 5,
+          "to": 1,
+          "arc_id": 37
+        }
+      ]
+    },
+    {
+      "commodity_id": 583,
+      "origin": 35,
+      "destination": 44,
+      "demand": 4,
+      "rejected": true,
+      "path_arcs": []
+    },
+    {
+      "commodity_id": 584,
+      "origin": 10,
+      "destination": 21,
+      "demand": 1,
+      "rejected": false,
+      "path_arcs": [
+        {
+          "from": 10,
+          "to": 21,
+          "arc_id": 60
+        }
+      ]
+    }
+  ],
+  "gap": 0.0,
+  "runtime": 1647.34
+}

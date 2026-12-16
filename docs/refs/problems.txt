@@ -1,0 +1,80 @@
+
+Problems | FrontierOR Challenge
+FrontierOR
+Challenge
+Leaderboard
+Getting Started
+Problems
+Docs
+About
+FAQ
+Sign in
+Register
+Problems
+Problems of the open stage and of stages that have ended.
+All problems
+All problems
+6
+Category
+Routing
+3
+Scheduling
+1
+Network Design & Location
+2
+Formulation
+Combinatorial
+4
+Mixed-integer
+1
+Stochastic
+1
+Testing stage
+Open until 27 Dec 2026
+Until registration closes on 27 December 2026, 23:59 EST, a testing stage runs with a few practice problems so you can register, try the submission format and get used to the flow. Its scores don't count towards the competition.
+Problem
+Index
+The problem's key: its folder name in a submission, and its name in URLs and the API.
+Time limit
+Dial-a-Ride Problem (DARP)
+Routing · Combinatorial
+cordeau2006
+60 s
+ per instance
+ · 
+2 test instances
+Orienteering Problem (OP)
+Routing · Combinatorial
+fischetti1998
+60 s
+ per instance
+ · 
+2 test instances
+Origin-Destination Integer Multicommodity Flow (ODIMCF)
+Network Design & Location · Combinatorial
+barnhart2000
+60 s
+ per instance
+ · 
+1 test instance
+Set Partitioning for Airline Crew Scheduling (SPP)
+Scheduling · Combinatorial
+hoffman1993
+60 s
+ per instance
+ · 
+1 test instance
+Stochastic Capacitated Facility Location Problem (SCFLP)
+Network Design & Location · Stochastic
+bodur2017
+60 s
+ per instance
+ · 
+2 test instances
+Vehicle Routing Problem with Divisible Deliveries and Pickups (VRPDDP)
+Routing · Mixed-integer
+nagy2015
+60 s
+ per instance
+ · 
+2 test instances

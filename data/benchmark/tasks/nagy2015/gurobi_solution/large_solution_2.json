@@ -1,0 +1,3265 @@
+{
+  "objective_value": 3652.0,
+  "routes": [
+    [
+      0,
+      8,
+      24,
+      154,
+      353,
+      40,
+      239,
+      16,
+      75,
+      274,
+      52,
+      251,
+      368,
+      0
+    ],
+    [
+      0,
+      14,
+      213,
+      116,
+      315,
+      189,
+      388,
+      125,
+      324,
+      0
+    ],
+    [
+      0,
+      17,
+      65,
+      166,
+      365,
+      43,
+      242,
+      157,
+      356,
+      144,
+      343,
+      264,
+      0
+    ],
+    [
+      0,
+      21,
+      220,
+      60,
+      259,
+      41,
+      240,
+      33,
+      232,
+      173,
+      372,
+      90,
+      289,
+      148,
+      347,
+      317,
+      53,
+      252,
+      0
+    ],
+    [
+      0,
+      25,
+      118,
+      66,
+      265,
+      32,
+      231,
+      91,
+      290,
+      187,
+      386,
+      92,
+      291,
+      266,
+      0
+    ],
+    [
+      0,
+      57,
+      375,
+      18,
+      217,
+      34,
+      233,
+      256,
+      0
+    ],
+    [
+      0,
+      64,
+      263,
+      100,
+      299,
+      140,
+      339,
+      143,
+      342,
+      174,
+      373,
+      198,
+      397,
+      78,
+      277,
+      129,
+      328,
+      0
+    ],
+    [
+      0,
+      67,
+      197,
+      396,
+      84,
+      283,
+      300,
+      30,
+      229,
+      101,
+      29,
+      228,
+      279,
+      0
+    ],
+    [
+      0,
+      77,
+      377,
+      19,
+      218,
+      86,
+      285,
+      165,
+      204,
+      151,
+      350,
+      5,
+      364,
+      0
+    ],
+    [
+      0,
+      80,
+      71,
+      270,
+      181,
+      380,
+      74,
+      273,
+      10,
+      209,
+      1,
+      200,
+      103,
+      302,
+      224,
+      0
+    ],
+    [
+      0,
+      98,
+      297,
+      185,
+      384,
+      49,
+      248,
+      171,
+      370,
+      190,
+      389,
+      175,
+      374,
+      59,
+      258,
+      216,
+      0
+    ],
+    [
+      0,
+      108,
+      391,
+      135,
+      334,
+      153,
+      81,
+      280,
+      83,
+      282,
+      170,
+      369,
+      193,
+      392,
+      136,
+      335,
+      137,
+      336,
+      0
+    ],
+    [
+      0,
+      117,
+      316,
+      195,
+      394,
+      105,
+      304,
+      133,
+      139,
+      338,
+      35,
+      234,
+      124,
+      147,
+      346,
+      0
+    ],
+    [
+      0,
+      131,
+      330,
+      45,
+      244,
+      186,
+      385,
+      308,
+      161,
+      120,
+      319,
+      199,
+      398,
+      0
+    ],
+    [
+      0,
+      134,
+      333,
+      191,
+      390,
+      6,
+      205,
+      68,
+      267,
+      179,
+      378,
+      22,
+      221,
+      44,
+      243,
+      111,
+      310,
+      0
+    ],
+    [
+      0,
+      138,
+      337,
+      76,
+      275,
+      237,
+      70,
+      269,
+      38,
+      354,
+      97,
+      296,
+      104,
+      303,
+      31,
+      230,
+      88,
+      287,
+      0
+    ],
+    [
+      0,
+      141,
+      340,
+      332,
+      260,
+      168,
+      367,
+      61,
+      51,
+      250,
+      89,
+      288,
+      123,
+      322,
+      0
+    ],
+    [
+      0,
+      145,
+      344,
+      26,
+      225,
+      160,
+      359,
+      39,
+      238,
+      94,
+      293,
+      126,
+      325,
+      0
+    ],
+    [
+      0,
+      152,
+      351,
+      4,
+      203,
+      50,
+      249,
+      159,
+      358,
+      112,
+      311,
+      182,
+      381,
+      0
+    ],
+    [
+      0,
+      158,
+      357,
+      63,
+      0
+    ],
+    [
+      0,
+      163,
+      362,
+      13,
+      212,
+      27,
+      226,
+      196,
+      395,
+      96,
+      295,
+      172,
+      371,
+      0
+    ],
+    [
+      0,
+      164,
+      115,
+      314,
+      47,
+      246,
+      93,
+      292,
+      132,
+      331,
+      122,
+      321,
+      23,
+      222,
+      155,
+      0
+    ],
+    [
+      0,
+      167,
+      366,
+      79,
+      278,
+      42,
+      241,
+      156,
+      355,
+      69,
+      268,
+      0
+    ],
+    [
+      0,
+      176,
+      56,
+      255,
+      106,
+      305,
+      119,
+      318,
+      121,
+      320,
+      130,
+      329,
+      0
+    ],
+    [
+      0,
+      184,
+      383,
+      9,
+      208,
+      146,
+      345,
+      3,
+      202,
+      36,
+      235,
+      245,
+      15,
+      214,
+      46,
+      142,
+      341,
+      169,
+      0
+    ],
+    [
+      0,
+      188,
+      387,
+      150,
+      349,
+      11,
+      210,
+      0
+    ],
+    [
+      0,
+      192,
+      95,
+      294,
+      85,
+      284,
+      55,
+      254,
+      360,
+      109,
+      12,
+      211,
+      87,
+      286,
+      113,
+      312,
+      276,
+      0
+    ],
+    [
+      0,
+      207,
+      223,
+      178,
+      215,
+      110,
+      309,
+      114,
+      313,
+      128,
+      327,
+      102,
+      301,
+      0
+    ],
+    [
+      0,
+      262,
+      20,
+      219,
+      2,
+      201,
+      73,
+      272,
+      82,
+      281,
+      72,
+      271,
+      28,
+      227,
+      363,
+      127,
+      326,
+      183,
+      382,
+      0
+    ],
+    [
+      0,
+      323,
+      7,
+      206,
+      180,
+      379,
+      48,
+      247,
+      58,
+      257,
+      54,
+      253,
+      177,
+      376,
+      62,
+      261,
+      0
+    ],
+    [
+      0,
+      352,
+      37,
+      236,
+      162,
+      361,
+      99,
+      298,
+      149,
+      348,
+      194,
+      393,
+      107,
+      306,
+      307,
+      0
+    ]
+  ],
+  "num_routes": 31,
+  "status": "time_limit",
+  "mip_gap": 0.2836801752464403,
+  "solve_time": 3600.0488290786743,
+  "routes_detailed": [
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 8,
+        "type": "linehaul",
+        "original_customer": 8,
+        "delivery_demand": 9
+      },
+      {
+        "node": 24,
+        "type": "linehaul",
+        "original_customer": 24,
+        "delivery_demand": 25
+      },
+      {
+        "node": 154,
+        "type": "linehaul",
+        "original_customer": 154,
+        "delivery_demand": 37
+      },
+      {
+        "node": 353,
+        "type": "backhaul",
+        "original_customer": 154,
+        "pickup_demand": 26
+      },
+      {
+        "node": 40,
+        "type": "linehaul",
+        "original_customer": 40,
+        "delivery_demand": 41
+      },
+      {
+        "node": 239,
+        "type": "backhaul",
+        "original_customer": 40,
+        "pickup_demand": 38
+      },
+      {
+        "node": 16,
+        "type": "linehaul",
+        "original_customer": 16,
+        "delivery_demand": 23
+      },
+      {
+        "node": 75,
+        "type": "linehaul",
+        "original_customer": 75,
+        "delivery_demand": 2
+      },
+      {
+        "node": 274,
+        "type": "backhaul",
+        "original_customer": 75,
+        "pickup_demand": 31
+      },
+      {
+        "node": 52,
+        "type": "linehaul",
+        "original_customer": 52,
+        "delivery_demand": 47
+      },
+      {
+        "node": 251,
+        "type": "backhaul",
+        "original_customer": 52,
+        "pickup_demand": 36
+      },
+      {
+        "node": 368,
+        "type": "backhaul",
+        "original_customer": 169,
+        "pickup_demand": 47
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 14,
+        "type": "linehaul",
+        "original_customer": 14,
+        "delivery_demand": 43
+      },
+      {
+        "node": 213,
+        "type": "backhaul",
+        "original_customer": 14,
+        "pickup_demand": 20
+      },
+      {
+        "node": 116,
+        "type": "linehaul",
+        "original_customer": 116,
+        "delivery_demand": 35
+      },
+      {
+        "node": 315,
+        "type": "backhaul",
+        "original_customer": 116,
+        "pickup_demand": 24
+      },
+      {
+        "node": 189,
+        "type": "linehaul",
+        "original_customer": 189,
+        "delivery_demand": 30
+      },
+      {
+        "node": 388,
+        "type": "backhaul",
+        "original_customer": 189,
+        "pickup_demand": 33
+      },
+      {
+        "node": 125,
+        "type": "linehaul",
+        "original_customer": 125,
+        "delivery_demand": 48
+      },
+      {
+        "node": 324,
+        "type": "backhaul",
+        "original_customer": 125,
+        "pickup_demand": 5
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 17,
+        "type": "linehaul",
+        "original_customer": 17,
+        "delivery_demand": 50
+      },
+      {
+        "node": 65,
+        "type": "linehaul",
+        "original_customer": 65,
+        "delivery_demand": 8
+      },
+      {
+        "node": 166,
+        "type": "linehaul",
+        "original_customer": 166,
+        "delivery_demand": 23
+      },
+      {
+        "node": 365,
+        "type": "backhaul",
+        "original_customer": 166,
+        "pickup_demand": 42
+      },
+      {
+        "node": 43,
+        "type": "linehaul",
+        "original_customer": 43,
+        "delivery_demand": 24
+      },
+      {
+        "node": 242,
+        "type": "backhaul",
+        "original_customer": 43,
+        "pickup_demand": 49
+      },
+      {
+        "node": 157,
+        "type": "linehaul",
+        "original_customer": 157,
+        "delivery_demand": 38
+      },
+      {
+        "node": 356,
+        "type": "backhaul",
+        "original_customer": 157,
+        "pickup_demand": 47
+      },
+      {
+        "node": 144,
+        "type": "linehaul",
+        "original_customer": 144,
+        "delivery_demand": 31
+      },
+      {
+        "node": 343,
+        "type": "backhaul",
+        "original_customer": 144,
+        "pickup_demand": 8
+      },
+      {
+        "node": 264,
+        "type": "backhaul",
+        "original_customer": 65,
+        "pickup_demand": 47
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 21,
+        "type": "linehaul",
+        "original_customer": 21,
+        "delivery_demand": 32
+      },
+      {
+        "node": 220,
+        "type": "backhaul",
+        "original_customer": 21,
+        "pickup_demand": 1
+      },
+      {
+        "node": 60,
+        "type": "linehaul",
+        "original_customer": 60,
+        "delivery_demand": 31
+      },
+      {
+        "node": 259,
+        "type": "backhaul",
+        "original_customer": 60,
+        "pickup_demand": 10
+      },
+      {
+        "node": 41,
+        "type": "linehaul",
+        "original_customer": 41,
+        "delivery_demand": 6
+      },
+      {
+        "node": 240,
+        "type": "backhaul",
+        "original_customer": 41,
+        "pickup_demand": 41
+      },
+      {
+        "node": 33,
+        "type": "linehaul",
+        "original_customer": 33,
+        "delivery_demand": 34
+      },
+      {
+        "node": 232,
+        "type": "backhaul",
+        "original_customer": 33,
+        "pickup_demand": 39
+      },
+      {
+        "node": 173,
+        "type": "linehaul",
+        "original_customer": 173,
+        "delivery_demand": 12
+      },
+      {
+        "node": 372,
+        "type": "backhaul",
+        "original_customer": 173,
+        "pickup_demand": 13
+      },
+      {
+        "node": 90,
+        "type": "linehaul",
+        "original_customer": 90,
+        "delivery_demand": 13
+      },
+      {
+        "node": 289,
+        "type": "backhaul",
+        "original_customer": 90,
+        "pickup_demand": 6
+      },
+      {
+        "node": 148,
+        "type": "linehaul",
+        "original_customer": 148,
+        "delivery_demand": 9
+      },
+      {
+        "node": 347,
+        "type": "backhaul",
+        "original_customer": 148,
+        "pickup_demand": 2
+      },
+      {
+        "node": 317,
+        "type": "backhaul",
+        "original_customer": 118,
+        "pickup_demand": 20
+      },
+      {
+        "node": 53,
+        "type": "linehaul",
+        "original_customer": 53,
+        "delivery_demand": 42
+      },
+      {
+        "node": 252,
+        "type": "backhaul",
+        "original_customer": 53,
+        "pickup_demand": 47
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 25,
+        "type": "linehaul",
+        "original_customer": 25,
+        "delivery_demand": 10
+      },
+      {
+        "node": 118,
+        "type": "linehaul",
+        "original_customer": 118,
+        "delivery_demand": 15
+      },
+      {
+        "node": 66,
+        "type": "linehaul",
+        "original_customer": 66,
+        "delivery_demand": 43
+      },
+      {
+        "node": 265,
+        "type": "backhaul",
+        "original_customer": 66,
+        "pickup_demand": 8
+      },
+      {
+        "node": 32,
+        "type": "linehaul",
+        "original_customer": 32,
+        "delivery_demand": 39
+      },
+      {
+        "node": 231,
+        "type": "backhaul",
+        "original_customer": 32,
+        "pickup_demand": 28
+      },
+      {
+        "node": 91,
+        "type": "linehaul",
+        "original_customer": 91,
+        "delivery_demand": 50
+      },
+      {
+        "node": 290,
+        "type": "backhaul",
+        "original_customer": 91,
+        "pickup_demand": 13
+      },
+      {
+        "node": 187,
+        "type": "linehaul",
+        "original_customer": 187,
+        "delivery_demand": 22
+      },
+      {
+        "node": 386,
+        "type": "backhaul",
+        "original_customer": 187,
+        "pickup_demand": 43
+      },
+      {
+        "node": 92,
+        "type": "linehaul",
+        "original_customer": 92,
+        "delivery_demand": 13
+      },
+      {
+        "node": 291,
+        "type": "backhaul",
+        "original_customer": 92,
+        "pickup_demand": 50
+      },
+      {
+        "node": 266,
+        "type": "backhaul",
+        "original_customer": 67,
+        "pickup_demand": 43
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 57,
+        "type": "linehaul",
+        "original_customer": 57,
+        "delivery_demand": 16
+      },
+      {
+        "node": 375,
+        "type": "backhaul",
+        "original_customer": 176,
+        "pickup_demand": 30
+      },
+      {
+        "node": 18,
+        "type": "linehaul",
+        "original_customer": 18,
+        "delivery_demand": 43
+      },
+      {
+        "node": 217,
+        "type": "backhaul",
+        "original_customer": 18,
+        "pickup_demand": 50
+      },
+      {
+        "node": 34,
+        "type": "linehaul",
+        "original_customer": 34,
+        "delivery_demand": 39
+      },
+      {
+        "node": 233,
+        "type": "backhaul",
+        "original_customer": 34,
+        "pickup_demand": 34
+      },
+      {
+        "node": 256,
+        "type": "backhaul",
+        "original_customer": 57,
+        "pickup_demand": 45
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 64,
+        "type": "linehaul",
+        "original_customer": 64,
+        "delivery_demand": 47
+      },
+      {
+        "node": 263,
+        "type": "backhaul",
+        "original_customer": 64,
+        "pickup_demand": 30
+      },
+      {
+        "node": 100,
+        "type": "linehaul",
+        "original_customer": 100,
+        "delivery_demand": 33
+      },
+      {
+        "node": 299,
+        "type": "backhaul",
+        "original_customer": 100,
+        "pickup_demand": 6
+      },
+      {
+        "node": 140,
+        "type": "linehaul",
+        "original_customer": 140,
+        "delivery_demand": 17
+      },
+      {
+        "node": 339,
+        "type": "backhaul",
+        "original_customer": 140,
+        "pickup_demand": 44
+      },
+      {
+        "node": 143,
+        "type": "linehaul",
+        "original_customer": 143,
+        "delivery_demand": 8
+      },
+      {
+        "node": 342,
+        "type": "backhaul",
+        "original_customer": 143,
+        "pickup_demand": 3
+      },
+      {
+        "node": 174,
+        "type": "linehaul",
+        "original_customer": 174,
+        "delivery_demand": 35
+      },
+      {
+        "node": 373,
+        "type": "backhaul",
+        "original_customer": 174,
+        "pickup_demand": 12
+      },
+      {
+        "node": 198,
+        "type": "linehaul",
+        "original_customer": 198,
+        "delivery_demand": 13
+      },
+      {
+        "node": 397,
+        "type": "backhaul",
+        "original_customer": 198,
+        "pickup_demand": 28
+      },
+      {
+        "node": 78,
+        "type": "linehaul",
+        "original_customer": 78,
+        "delivery_demand": 5
+      },
+      {
+        "node": 277,
+        "type": "backhaul",
+        "original_customer": 78,
+        "pickup_demand": 26
+      },
+      {
+        "node": 129,
+        "type": "linehaul",
+        "original_customer": 129,
+        "delivery_demand": 36
+      },
+      {
+        "node": 328,
+        "type": "backhaul",
+        "original_customer": 129,
+        "pickup_demand": 45
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 67,
+        "type": "linehaul",
+        "original_customer": 67,
+        "delivery_demand": 44
+      },
+      {
+        "node": 197,
+        "type": "linehaul",
+        "original_customer": 197,
+        "delivery_demand": 28
+      },
+      {
+        "node": 396,
+        "type": "backhaul",
+        "original_customer": 197,
+        "pickup_demand": 39
+      },
+      {
+        "node": 84,
+        "type": "linehaul",
+        "original_customer": 84,
+        "delivery_demand": 13
+      },
+      {
+        "node": 283,
+        "type": "backhaul",
+        "original_customer": 84,
+        "pickup_demand": 10
+      },
+      {
+        "node": 300,
+        "type": "backhaul",
+        "original_customer": 101,
+        "pickup_demand": 33
+      },
+      {
+        "node": 30,
+        "type": "linehaul",
+        "original_customer": 30,
+        "delivery_demand": 39
+      },
+      {
+        "node": 229,
+        "type": "backhaul",
+        "original_customer": 30,
+        "pickup_demand": 50
+      },
+      {
+        "node": 101,
+        "type": "linehaul",
+        "original_customer": 101,
+        "delivery_demand": 18
+      },
+      {
+        "node": 29,
+        "type": "linehaul",
+        "original_customer": 29,
+        "delivery_demand": 50
+      },
+      {
+        "node": 228,
+        "type": "backhaul",
+        "original_customer": 29,
+        "pickup_demand": 23
+      },
+      {
+        "node": 279,
+        "type": "backhaul",
+        "original_customer": 80,
+        "pickup_demand": 2
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 77,
+        "type": "linehaul",
+        "original_customer": 77,
+        "delivery_demand": 26
+      },
+      {
+        "node": 377,
+        "type": "backhaul",
+        "original_customer": 178,
+        "pickup_demand": 6
+      },
+      {
+        "node": 19,
+        "type": "linehaul",
+        "original_customer": 19,
+        "delivery_demand": 16
+      },
+      {
+        "node": 218,
+        "type": "backhaul",
+        "original_customer": 19,
+        "pickup_demand": 43
+      },
+      {
+        "node": 86,
+        "type": "linehaul",
+        "original_customer": 86,
+        "delivery_demand": 43
+      },
+      {
+        "node": 285,
+        "type": "backhaul",
+        "original_customer": 86,
+        "pickup_demand": 14
+      },
+      {
+        "node": 165,
+        "type": "linehaul",
+        "original_customer": 165,
+        "delivery_demand": 42
+      },
+      {
+        "node": 204,
+        "type": "backhaul",
+        "original_customer": 5,
+        "pickup_demand": 47
+      },
+      {
+        "node": 151,
+        "type": "linehaul",
+        "original_customer": 151,
+        "delivery_demand": 10
+      },
+      {
+        "node": 350,
+        "type": "backhaul",
+        "original_customer": 151,
+        "pickup_demand": 47
+      },
+      {
+        "node": 5,
+        "type": "linehaul",
+        "original_customer": 5,
+        "delivery_demand": 14
+      },
+      {
+        "node": 364,
+        "type": "backhaul",
+        "original_customer": 165,
+        "pickup_demand": 3
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 80,
+        "type": "linehaul",
+        "original_customer": 80,
+        "delivery_demand": 31
+      },
+      {
+        "node": 71,
+        "type": "linehaul",
+        "original_customer": 71,
+        "delivery_demand": 14
+      },
+      {
+        "node": 270,
+        "type": "backhaul",
+        "original_customer": 71,
+        "pickup_demand": 35
+      },
+      {
+        "node": 181,
+        "type": "linehaul",
+        "original_customer": 181,
+        "delivery_demand": 30
+      },
+      {
+        "node": 380,
+        "type": "backhaul",
+        "original_customer": 181,
+        "pickup_demand": 37
+      },
+      {
+        "node": 74,
+        "type": "linehaul",
+        "original_customer": 74,
+        "delivery_demand": 31
+      },
+      {
+        "node": 273,
+        "type": "backhaul",
+        "original_customer": 74,
+        "pickup_demand": 50
+      },
+      {
+        "node": 10,
+        "type": "linehaul",
+        "original_customer": 10,
+        "delivery_demand": 31
+      },
+      {
+        "node": 209,
+        "type": "backhaul",
+        "original_customer": 10,
+        "pickup_demand": 14
+      },
+      {
+        "node": 1,
+        "type": "linehaul",
+        "original_customer": 1,
+        "delivery_demand": 16
+      },
+      {
+        "node": 200,
+        "type": "backhaul",
+        "original_customer": 1,
+        "pickup_demand": 6
+      },
+      {
+        "node": 103,
+        "type": "linehaul",
+        "original_customer": 103,
+        "delivery_demand": 26
+      },
+      {
+        "node": 302,
+        "type": "backhaul",
+        "original_customer": 103,
+        "pickup_demand": 29
+      },
+      {
+        "node": 224,
+        "type": "backhaul",
+        "original_customer": 25,
+        "pickup_demand": 25
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 98,
+        "type": "linehaul",
+        "original_customer": 98,
+        "delivery_demand": 45
+      },
+      {
+        "node": 297,
+        "type": "backhaul",
+        "original_customer": 98,
+        "pickup_demand": 6
+      },
+      {
+        "node": 185,
+        "type": "linehaul",
+        "original_customer": 185,
+        "delivery_demand": 38
+      },
+      {
+        "node": 384,
+        "type": "backhaul",
+        "original_customer": 185,
+        "pickup_demand": 45
+      },
+      {
+        "node": 49,
+        "type": "linehaul",
+        "original_customer": 49,
+        "delivery_demand": 22
+      },
+      {
+        "node": 248,
+        "type": "backhaul",
+        "original_customer": 49,
+        "pickup_demand": 3
+      },
+      {
+        "node": 171,
+        "type": "linehaul",
+        "original_customer": 171,
+        "delivery_demand": 16
+      },
+      {
+        "node": 370,
+        "type": "backhaul",
+        "original_customer": 171,
+        "pickup_demand": 15
+      },
+      {
+        "node": 190,
+        "type": "linehaul",
+        "original_customer": 190,
+        "delivery_demand": 5
+      },
+      {
+        "node": 389,
+        "type": "backhaul",
+        "original_customer": 190,
+        "pickup_demand": 30
+      },
+      {
+        "node": 175,
+        "type": "linehaul",
+        "original_customer": 175,
+        "delivery_demand": 30
+      },
+      {
+        "node": 374,
+        "type": "backhaul",
+        "original_customer": 175,
+        "pickup_demand": 35
+      },
+      {
+        "node": 59,
+        "type": "linehaul",
+        "original_customer": 59,
+        "delivery_demand": 10
+      },
+      {
+        "node": 258,
+        "type": "backhaul",
+        "original_customer": 59,
+        "pickup_demand": 25
+      },
+      {
+        "node": 216,
+        "type": "backhaul",
+        "original_customer": 17,
+        "pickup_demand": 23
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 108,
+        "type": "linehaul",
+        "original_customer": 108,
+        "delivery_demand": 33
+      },
+      {
+        "node": 391,
+        "type": "backhaul",
+        "original_customer": 192,
+        "pickup_demand": 10
+      },
+      {
+        "node": 135,
+        "type": "linehaul",
+        "original_customer": 135,
+        "delivery_demand": 26
+      },
+      {
+        "node": 334,
+        "type": "backhaul",
+        "original_customer": 135,
+        "pickup_demand": 49
+      },
+      {
+        "node": 153,
+        "type": "linehaul",
+        "original_customer": 153,
+        "delivery_demand": 26
+      },
+      {
+        "node": 81,
+        "type": "linehaul",
+        "original_customer": 81,
+        "delivery_demand": 10
+      },
+      {
+        "node": 280,
+        "type": "backhaul",
+        "original_customer": 81,
+        "pickup_demand": 31
+      },
+      {
+        "node": 83,
+        "type": "linehaul",
+        "original_customer": 83,
+        "delivery_demand": 10
+      },
+      {
+        "node": 282,
+        "type": "backhaul",
+        "original_customer": 83,
+        "pickup_demand": 25
+      },
+      {
+        "node": 170,
+        "type": "linehaul",
+        "original_customer": 170,
+        "delivery_demand": 15
+      },
+      {
+        "node": 369,
+        "type": "backhaul",
+        "original_customer": 170,
+        "pickup_demand": 4
+      },
+      {
+        "node": 193,
+        "type": "linehaul",
+        "original_customer": 193,
+        "delivery_demand": 16
+      },
+      {
+        "node": 392,
+        "type": "backhaul",
+        "original_customer": 193,
+        "pickup_demand": 11
+      },
+      {
+        "node": 136,
+        "type": "linehaul",
+        "original_customer": 136,
+        "delivery_demand": 19
+      },
+      {
+        "node": 335,
+        "type": "backhaul",
+        "original_customer": 136,
+        "pickup_demand": 26
+      },
+      {
+        "node": 137,
+        "type": "linehaul",
+        "original_customer": 137,
+        "delivery_demand": 22
+      },
+      {
+        "node": 336,
+        "type": "backhaul",
+        "original_customer": 137,
+        "pickup_demand": 19
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 117,
+        "type": "linehaul",
+        "original_customer": 117,
+        "delivery_demand": 20
+      },
+      {
+        "node": 316,
+        "type": "backhaul",
+        "original_customer": 117,
+        "pickup_demand": 35
+      },
+      {
+        "node": 195,
+        "type": "linehaul",
+        "original_customer": 195,
+        "delivery_demand": 36
+      },
+      {
+        "node": 394,
+        "type": "backhaul",
+        "original_customer": 195,
+        "pickup_demand": 11
+      },
+      {
+        "node": 105,
+        "type": "linehaul",
+        "original_customer": 105,
+        "delivery_demand": 36
+      },
+      {
+        "node": 304,
+        "type": "backhaul",
+        "original_customer": 105,
+        "pickup_demand": 21
+      },
+      {
+        "node": 133,
+        "type": "linehaul",
+        "original_customer": 133,
+        "delivery_demand": 36
+      },
+      {
+        "node": 139,
+        "type": "linehaul",
+        "original_customer": 139,
+        "delivery_demand": 44
+      },
+      {
+        "node": 338,
+        "type": "backhaul",
+        "original_customer": 139,
+        "pickup_demand": 47
+      },
+      {
+        "node": 35,
+        "type": "linehaul",
+        "original_customer": 35,
+        "delivery_demand": 2
+      },
+      {
+        "node": 234,
+        "type": "backhaul",
+        "original_customer": 35,
+        "pickup_demand": 39
+      },
+      {
+        "node": 124,
+        "type": "linehaul",
+        "original_customer": 124,
+        "delivery_demand": 5
+      },
+      {
+        "node": 147,
+        "type": "linehaul",
+        "original_customer": 147,
+        "delivery_demand": 2
+      },
+      {
+        "node": 346,
+        "type": "backhaul",
+        "original_customer": 147,
+        "pickup_demand": 27
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 131,
+        "type": "linehaul",
+        "original_customer": 131,
+        "delivery_demand": 48
+      },
+      {
+        "node": 330,
+        "type": "backhaul",
+        "original_customer": 131,
+        "pickup_demand": 19
+      },
+      {
+        "node": 45,
+        "type": "linehaul",
+        "original_customer": 45,
+        "delivery_demand": 14
+      },
+      {
+        "node": 244,
+        "type": "backhaul",
+        "original_customer": 45,
+        "pickup_demand": 25
+      },
+      {
+        "node": 186,
+        "type": "linehaul",
+        "original_customer": 186,
+        "delivery_demand": 43
+      },
+      {
+        "node": 385,
+        "type": "backhaul",
+        "original_customer": 186,
+        "pickup_demand": 38
+      },
+      {
+        "node": 308,
+        "type": "backhaul",
+        "original_customer": 109,
+        "pickup_demand": 33
+      },
+      {
+        "node": 161,
+        "type": "linehaul",
+        "original_customer": 161,
+        "delivery_demand": 22
+      },
+      {
+        "node": 120,
+        "type": "linehaul",
+        "original_customer": 120,
+        "delivery_demand": 41
+      },
+      {
+        "node": 319,
+        "type": "backhaul",
+        "original_customer": 120,
+        "pickup_demand": 44
+      },
+      {
+        "node": 199,
+        "type": "linehaul",
+        "original_customer": 199,
+        "delivery_demand": 6
+      },
+      {
+        "node": 398,
+        "type": "backhaul",
+        "original_customer": 199,
+        "pickup_demand": 13
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 134,
+        "type": "linehaul",
+        "original_customer": 134,
+        "delivery_demand": 49
+      },
+      {
+        "node": 333,
+        "type": "backhaul",
+        "original_customer": 134,
+        "pickup_demand": 36
+      },
+      {
+        "node": 191,
+        "type": "linehaul",
+        "original_customer": 191,
+        "delivery_demand": 10
+      },
+      {
+        "node": 390,
+        "type": "backhaul",
+        "original_customer": 191,
+        "pickup_demand": 5
+      },
+      {
+        "node": 6,
+        "type": "linehaul",
+        "original_customer": 6,
+        "delivery_demand": 49
+      },
+      {
+        "node": 205,
+        "type": "backhaul",
+        "original_customer": 6,
+        "pickup_demand": 14
+      },
+      {
+        "node": 68,
+        "type": "linehaul",
+        "original_customer": 68,
+        "delivery_demand": 43
+      },
+      {
+        "node": 267,
+        "type": "backhaul",
+        "original_customer": 68,
+        "pickup_demand": 44
+      },
+      {
+        "node": 179,
+        "type": "linehaul",
+        "original_customer": 179,
+        "delivery_demand": 10
+      },
+      {
+        "node": 378,
+        "type": "backhaul",
+        "original_customer": 179,
+        "pickup_demand": 5
+      },
+      {
+        "node": 22,
+        "type": "linehaul",
+        "original_customer": 22,
+        "delivery_demand": 1
+      },
+      {
+        "node": 221,
+        "type": "backhaul",
+        "original_customer": 22,
+        "pickup_demand": 32
+      },
+      {
+        "node": 44,
+        "type": "linehaul",
+        "original_customer": 44,
+        "delivery_demand": 25
+      },
+      {
+        "node": 243,
+        "type": "backhaul",
+        "original_customer": 44,
+        "pickup_demand": 24
+      },
+      {
+        "node": 111,
+        "type": "linehaul",
+        "original_customer": 111,
+        "delivery_demand": 4
+      },
+      {
+        "node": 310,
+        "type": "backhaul",
+        "original_customer": 111,
+        "pickup_demand": 21
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 138,
+        "type": "linehaul",
+        "original_customer": 138,
+        "delivery_demand": 47
+      },
+      {
+        "node": 337,
+        "type": "backhaul",
+        "original_customer": 138,
+        "pickup_demand": 22
+      },
+      {
+        "node": 76,
+        "type": "linehaul",
+        "original_customer": 76,
+        "delivery_demand": 41
+      },
+      {
+        "node": 275,
+        "type": "backhaul",
+        "original_customer": 76,
+        "pickup_demand": 2
+      },
+      {
+        "node": 237,
+        "type": "backhaul",
+        "original_customer": 38,
+        "pickup_demand": 36
+      },
+      {
+        "node": 70,
+        "type": "linehaul",
+        "original_customer": 70,
+        "delivery_demand": 35
+      },
+      {
+        "node": 269,
+        "type": "backhaul",
+        "original_customer": 70,
+        "pickup_demand": 14
+      },
+      {
+        "node": 38,
+        "type": "linehaul",
+        "original_customer": 38,
+        "delivery_demand": 7
+      },
+      {
+        "node": 354,
+        "type": "backhaul",
+        "original_customer": 155,
+        "pickup_demand": 37
+      },
+      {
+        "node": 97,
+        "type": "linehaul",
+        "original_customer": 97,
+        "delivery_demand": 6
+      },
+      {
+        "node": 296,
+        "type": "backhaul",
+        "original_customer": 97,
+        "pickup_demand": 1
+      },
+      {
+        "node": 104,
+        "type": "linehaul",
+        "original_customer": 104,
+        "delivery_demand": 21
+      },
+      {
+        "node": 303,
+        "type": "backhaul",
+        "original_customer": 104,
+        "pickup_demand": 26
+      },
+      {
+        "node": 31,
+        "type": "linehaul",
+        "original_customer": 31,
+        "delivery_demand": 28
+      },
+      {
+        "node": 230,
+        "type": "backhaul",
+        "original_customer": 31,
+        "pickup_demand": 39
+      },
+      {
+        "node": 88,
+        "type": "linehaul",
+        "original_customer": 88,
+        "delivery_demand": 7
+      },
+      {
+        "node": 287,
+        "type": "backhaul",
+        "original_customer": 88,
+        "pickup_demand": 12
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 141,
+        "type": "linehaul",
+        "original_customer": 141,
+        "delivery_demand": 50
+      },
+      {
+        "node": 340,
+        "type": "backhaul",
+        "original_customer": 141,
+        "pickup_demand": 17
+      },
+      {
+        "node": 332,
+        "type": "backhaul",
+        "original_customer": 133,
+        "pickup_demand": 19
+      },
+      {
+        "node": 260,
+        "type": "backhaul",
+        "original_customer": 61,
+        "pickup_demand": 31
+      },
+      {
+        "node": 168,
+        "type": "linehaul",
+        "original_customer": 168,
+        "delivery_demand": 47
+      },
+      {
+        "node": 367,
+        "type": "backhaul",
+        "original_customer": 168,
+        "pickup_demand": 44
+      },
+      {
+        "node": 61,
+        "type": "linehaul",
+        "original_customer": 61,
+        "delivery_demand": 28
+      },
+      {
+        "node": 51,
+        "type": "linehaul",
+        "original_customer": 51,
+        "delivery_demand": 36
+      },
+      {
+        "node": 250,
+        "type": "backhaul",
+        "original_customer": 51,
+        "pickup_demand": 13
+      },
+      {
+        "node": 89,
+        "type": "linehaul",
+        "original_customer": 89,
+        "delivery_demand": 6
+      },
+      {
+        "node": 288,
+        "type": "backhaul",
+        "original_customer": 89,
+        "pickup_demand": 7
+      },
+      {
+        "node": 123,
+        "type": "linehaul",
+        "original_customer": 123,
+        "delivery_demand": 6
+      },
+      {
+        "node": 322,
+        "type": "backhaul",
+        "original_customer": 123,
+        "pickup_demand": 31
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 145,
+        "type": "linehaul",
+        "original_customer": 145,
+        "delivery_demand": 48
+      },
+      {
+        "node": 344,
+        "type": "backhaul",
+        "original_customer": 145,
+        "pickup_demand": 31
+      },
+      {
+        "node": 26,
+        "type": "linehaul",
+        "original_customer": 26,
+        "delivery_demand": 47
+      },
+      {
+        "node": 225,
+        "type": "backhaul",
+        "original_customer": 26,
+        "pickup_demand": 10
+      },
+      {
+        "node": 160,
+        "type": "linehaul",
+        "original_customer": 160,
+        "delivery_demand": 25
+      },
+      {
+        "node": 359,
+        "type": "backhaul",
+        "original_customer": 160,
+        "pickup_demand": 24
+      },
+      {
+        "node": 39,
+        "type": "linehaul",
+        "original_customer": 39,
+        "delivery_demand": 38
+      },
+      {
+        "node": 238,
+        "type": "backhaul",
+        "original_customer": 39,
+        "pickup_demand": 7
+      },
+      {
+        "node": 94,
+        "type": "linehaul",
+        "original_customer": 94,
+        "delivery_demand": 31
+      },
+      {
+        "node": 293,
+        "type": "backhaul",
+        "original_customer": 94,
+        "pickup_demand": 36
+      },
+      {
+        "node": 126,
+        "type": "linehaul",
+        "original_customer": 126,
+        "delivery_demand": 7
+      },
+      {
+        "node": 325,
+        "type": "backhaul",
+        "original_customer": 126,
+        "pickup_demand": 48
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 152,
+        "type": "linehaul",
+        "original_customer": 152,
+        "delivery_demand": 7
+      },
+      {
+        "node": 351,
+        "type": "backhaul",
+        "original_customer": 152,
+        "pickup_demand": 10
+      },
+      {
+        "node": 4,
+        "type": "linehaul",
+        "original_customer": 4,
+        "delivery_demand": 47
+      },
+      {
+        "node": 203,
+        "type": "backhaul",
+        "original_customer": 4,
+        "pickup_demand": 20
+      },
+      {
+        "node": 50,
+        "type": "linehaul",
+        "original_customer": 50,
+        "delivery_demand": 13
+      },
+      {
+        "node": 249,
+        "type": "backhaul",
+        "original_customer": 50,
+        "pickup_demand": 22
+      },
+      {
+        "node": 159,
+        "type": "linehaul",
+        "original_customer": 159,
+        "delivery_demand": 24
+      },
+      {
+        "node": 358,
+        "type": "backhaul",
+        "original_customer": 159,
+        "pickup_demand": 27
+      },
+      {
+        "node": 112,
+        "type": "linehaul",
+        "original_customer": 112,
+        "delivery_demand": 25
+      },
+      {
+        "node": 311,
+        "type": "backhaul",
+        "original_customer": 112,
+        "pickup_demand": 4
+      },
+      {
+        "node": 182,
+        "type": "linehaul",
+        "original_customer": 182,
+        "delivery_demand": 27
+      },
+      {
+        "node": 381,
+        "type": "backhaul",
+        "original_customer": 182,
+        "pickup_demand": 30
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 158,
+        "type": "linehaul",
+        "original_customer": 158,
+        "delivery_demand": 27
+      },
+      {
+        "node": 357,
+        "type": "backhaul",
+        "original_customer": 158,
+        "pickup_demand": 38
+      },
+      {
+        "node": 63,
+        "type": "linehaul",
+        "original_customer": 63,
+        "delivery_demand": 30
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 163,
+        "type": "linehaul",
+        "original_customer": 163,
+        "delivery_demand": 14
+      },
+      {
+        "node": 362,
+        "type": "backhaul",
+        "original_customer": 163,
+        "pickup_demand": 37
+      },
+      {
+        "node": 13,
+        "type": "linehaul",
+        "original_customer": 13,
+        "delivery_demand": 20
+      },
+      {
+        "node": 212,
+        "type": "backhaul",
+        "original_customer": 13,
+        "pickup_demand": 31
+      },
+      {
+        "node": 27,
+        "type": "linehaul",
+        "original_customer": 27,
+        "delivery_demand": 48
+      },
+      {
+        "node": 226,
+        "type": "backhaul",
+        "original_customer": 27,
+        "pickup_demand": 47
+      },
+      {
+        "node": 196,
+        "type": "linehaul",
+        "original_customer": 196,
+        "delivery_demand": 39
+      },
+      {
+        "node": 395,
+        "type": "backhaul",
+        "original_customer": 196,
+        "pickup_demand": 36
+      },
+      {
+        "node": 96,
+        "type": "linehaul",
+        "original_customer": 96,
+        "delivery_demand": 1
+      },
+      {
+        "node": 295,
+        "type": "backhaul",
+        "original_customer": 96,
+        "pickup_demand": 12
+      },
+      {
+        "node": 172,
+        "type": "linehaul",
+        "original_customer": 172,
+        "delivery_demand": 13
+      },
+      {
+        "node": 371,
+        "type": "backhaul",
+        "original_customer": 172,
+        "pickup_demand": 16
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 164,
+        "type": "linehaul",
+        "original_customer": 164,
+        "delivery_demand": 3
+      },
+      {
+        "node": 115,
+        "type": "linehaul",
+        "original_customer": 115,
+        "delivery_demand": 24
+      },
+      {
+        "node": 314,
+        "type": "backhaul",
+        "original_customer": 115,
+        "pickup_demand": 5
+      },
+      {
+        "node": 47,
+        "type": "linehaul",
+        "original_customer": 47,
+        "delivery_demand": 20
+      },
+      {
+        "node": 246,
+        "type": "backhaul",
+        "original_customer": 47,
+        "pickup_demand": 41
+      },
+      {
+        "node": 93,
+        "type": "linehaul",
+        "original_customer": 93,
+        "delivery_demand": 36
+      },
+      {
+        "node": 292,
+        "type": "backhaul",
+        "original_customer": 93,
+        "pickup_demand": 13
+      },
+      {
+        "node": 132,
+        "type": "linehaul",
+        "original_customer": 132,
+        "delivery_demand": 19
+      },
+      {
+        "node": 331,
+        "type": "backhaul",
+        "original_customer": 132,
+        "pickup_demand": 48
+      },
+      {
+        "node": 122,
+        "type": "linehaul",
+        "original_customer": 122,
+        "delivery_demand": 31
+      },
+      {
+        "node": 321,
+        "type": "backhaul",
+        "original_customer": 122,
+        "pickup_demand": 34
+      },
+      {
+        "node": 23,
+        "type": "linehaul",
+        "original_customer": 23,
+        "delivery_demand": 30
+      },
+      {
+        "node": 222,
+        "type": "backhaul",
+        "original_customer": 23,
+        "pickup_demand": 1
+      },
+      {
+        "node": 155,
+        "type": "linehaul",
+        "original_customer": 155,
+        "delivery_demand": 6
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 167,
+        "type": "linehaul",
+        "original_customer": 167,
+        "delivery_demand": 44
+      },
+      {
+        "node": 366,
+        "type": "backhaul",
+        "original_customer": 167,
+        "pickup_demand": 23
+      },
+      {
+        "node": 79,
+        "type": "linehaul",
+        "original_customer": 79,
+        "delivery_demand": 2
+      },
+      {
+        "node": 278,
+        "type": "backhaul",
+        "original_customer": 79,
+        "pickup_demand": 5
+      },
+      {
+        "node": 42,
+        "type": "linehaul",
+        "original_customer": 42,
+        "delivery_demand": 49
+      },
+      {
+        "node": 241,
+        "type": "backhaul",
+        "original_customer": 42,
+        "pickup_demand": 6
+      },
+      {
+        "node": 156,
+        "type": "linehaul",
+        "original_customer": 156,
+        "delivery_demand": 47
+      },
+      {
+        "node": 355,
+        "type": "backhaul",
+        "original_customer": 156,
+        "pickup_demand": 6
+      },
+      {
+        "node": 69,
+        "type": "linehaul",
+        "original_customer": 69,
+        "delivery_demand": 14
+      },
+      {
+        "node": 268,
+        "type": "backhaul",
+        "original_customer": 69,
+        "pickup_demand": 43
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 176,
+        "type": "linehaul",
+        "original_customer": 176,
+        "delivery_demand": 27
+      },
+      {
+        "node": 56,
+        "type": "linehaul",
+        "original_customer": 56,
+        "delivery_demand": 45
+      },
+      {
+        "node": 255,
+        "type": "backhaul",
+        "original_customer": 56,
+        "pickup_demand": 32
+      },
+      {
+        "node": 106,
+        "type": "linehaul",
+        "original_customer": 106,
+        "delivery_demand": 15
+      },
+      {
+        "node": 305,
+        "type": "backhaul",
+        "original_customer": 106,
+        "pickup_demand": 36
+      },
+      {
+        "node": 119,
+        "type": "linehaul",
+        "original_customer": 119,
+        "delivery_demand": 44
+      },
+      {
+        "node": 318,
+        "type": "backhaul",
+        "original_customer": 119,
+        "pickup_demand": 15
+      },
+      {
+        "node": 121,
+        "type": "linehaul",
+        "original_customer": 121,
+        "delivery_demand": 34
+      },
+      {
+        "node": 320,
+        "type": "backhaul",
+        "original_customer": 121,
+        "pickup_demand": 41
+      },
+      {
+        "node": 130,
+        "type": "linehaul",
+        "original_customer": 130,
+        "delivery_demand": 19
+      },
+      {
+        "node": 329,
+        "type": "backhaul",
+        "original_customer": 130,
+        "pickup_demand": 36
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 184,
+        "type": "linehaul",
+        "original_customer": 184,
+        "delivery_demand": 45
+      },
+      {
+        "node": 383,
+        "type": "backhaul",
+        "original_customer": 184,
+        "pickup_demand": 16
+      },
+      {
+        "node": 9,
+        "type": "linehaul",
+        "original_customer": 9,
+        "delivery_demand": 14
+      },
+      {
+        "node": 208,
+        "type": "backhaul",
+        "original_customer": 9,
+        "pickup_demand": 9
+      },
+      {
+        "node": 146,
+        "type": "linehaul",
+        "original_customer": 146,
+        "delivery_demand": 27
+      },
+      {
+        "node": 345,
+        "type": "backhaul",
+        "original_customer": 146,
+        "pickup_demand": 48
+      },
+      {
+        "node": 3,
+        "type": "linehaul",
+        "original_customer": 3,
+        "delivery_demand": 20
+      },
+      {
+        "node": 202,
+        "type": "backhaul",
+        "original_customer": 3,
+        "pickup_demand": 11
+      },
+      {
+        "node": 36,
+        "type": "linehaul",
+        "original_customer": 36,
+        "delivery_demand": 11
+      },
+      {
+        "node": 235,
+        "type": "backhaul",
+        "original_customer": 36,
+        "pickup_demand": 2
+      },
+      {
+        "node": 245,
+        "type": "backhaul",
+        "original_customer": 46,
+        "pickup_demand": 14
+      },
+      {
+        "node": 15,
+        "type": "linehaul",
+        "original_customer": 15,
+        "delivery_demand": 24
+      },
+      {
+        "node": 214,
+        "type": "backhaul",
+        "original_customer": 15,
+        "pickup_demand": 43
+      },
+      {
+        "node": 46,
+        "type": "linehaul",
+        "original_customer": 46,
+        "delivery_demand": 41
+      },
+      {
+        "node": 142,
+        "type": "linehaul",
+        "original_customer": 142,
+        "delivery_demand": 3
+      },
+      {
+        "node": 341,
+        "type": "backhaul",
+        "original_customer": 142,
+        "pickup_demand": 50
+      },
+      {
+        "node": 169,
+        "type": "linehaul",
+        "original_customer": 169,
+        "delivery_demand": 4
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 188,
+        "type": "linehaul",
+        "original_customer": 188,
+        "delivery_demand": 33
+      },
+      {
+        "node": 387,
+        "type": "backhaul",
+        "original_customer": 188,
+        "pickup_demand": 22
+      },
+      {
+        "node": 150,
+        "type": "linehaul",
+        "original_customer": 150,
+        "delivery_demand": 47
+      },
+      {
+        "node": 349,
+        "type": "backhaul",
+        "original_customer": 150,
+        "pickup_demand": 50
+      },
+      {
+        "node": 11,
+        "type": "linehaul",
+        "original_customer": 11,
+        "delivery_demand": 18
+      },
+      {
+        "node": 210,
+        "type": "backhaul",
+        "original_customer": 11,
+        "pickup_demand": 31
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 192,
+        "type": "linehaul",
+        "original_customer": 192,
+        "delivery_demand": 11
+      },
+      {
+        "node": 95,
+        "type": "linehaul",
+        "original_customer": 95,
+        "delivery_demand": 12
+      },
+      {
+        "node": 294,
+        "type": "backhaul",
+        "original_customer": 95,
+        "pickup_demand": 31
+      },
+      {
+        "node": 85,
+        "type": "linehaul",
+        "original_customer": 85,
+        "delivery_demand": 14
+      },
+      {
+        "node": 284,
+        "type": "backhaul",
+        "original_customer": 85,
+        "pickup_demand": 13
+      },
+      {
+        "node": 55,
+        "type": "linehaul",
+        "original_customer": 55,
+        "delivery_demand": 32
+      },
+      {
+        "node": 254,
+        "type": "backhaul",
+        "original_customer": 55,
+        "pickup_demand": 3
+      },
+      {
+        "node": 360,
+        "type": "backhaul",
+        "original_customer": 161,
+        "pickup_demand": 25
+      },
+      {
+        "node": 109,
+        "type": "linehaul",
+        "original_customer": 109,
+        "delivery_demand": 4
+      },
+      {
+        "node": 12,
+        "type": "linehaul",
+        "original_customer": 12,
+        "delivery_demand": 31
+      },
+      {
+        "node": 211,
+        "type": "backhaul",
+        "original_customer": 12,
+        "pickup_demand": 18
+      },
+      {
+        "node": 87,
+        "type": "linehaul",
+        "original_customer": 87,
+        "delivery_demand": 12
+      },
+      {
+        "node": 286,
+        "type": "backhaul",
+        "original_customer": 87,
+        "pickup_demand": 43
+      },
+      {
+        "node": 113,
+        "type": "linehaul",
+        "original_customer": 113,
+        "delivery_demand": 22
+      },
+      {
+        "node": 312,
+        "type": "backhaul",
+        "original_customer": 113,
+        "pickup_demand": 25
+      },
+      {
+        "node": 276,
+        "type": "backhaul",
+        "original_customer": 77,
+        "pickup_demand": 41
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 207,
+        "type": "backhaul",
+        "original_customer": 8,
+        "pickup_demand": 8
+      },
+      {
+        "node": 223,
+        "type": "backhaul",
+        "original_customer": 24,
+        "pickup_demand": 30
+      },
+      {
+        "node": 178,
+        "type": "linehaul",
+        "original_customer": 178,
+        "delivery_demand": 5
+      },
+      {
+        "node": 215,
+        "type": "backhaul",
+        "original_customer": 16,
+        "pickup_demand": 24
+      },
+      {
+        "node": 110,
+        "type": "linehaul",
+        "original_customer": 110,
+        "delivery_demand": 21
+      },
+      {
+        "node": 309,
+        "type": "backhaul",
+        "original_customer": 110,
+        "pickup_demand": 4
+      },
+      {
+        "node": 114,
+        "type": "linehaul",
+        "original_customer": 114,
+        "delivery_demand": 5
+      },
+      {
+        "node": 313,
+        "type": "backhaul",
+        "original_customer": 114,
+        "pickup_demand": 22
+      },
+      {
+        "node": 128,
+        "type": "linehaul",
+        "original_customer": 128,
+        "delivery_demand": 45
+      },
+      {
+        "node": 327,
+        "type": "backhaul",
+        "original_customer": 128,
+        "pickup_demand": 12
+      },
+      {
+        "node": 102,
+        "type": "linehaul",
+        "original_customer": 102,
+        "delivery_demand": 29
+      },
+      {
+        "node": 301,
+        "type": "backhaul",
+        "original_customer": 102,
+        "pickup_demand": 18
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 262,
+        "type": "backhaul",
+        "original_customer": 63,
+        "pickup_demand": 1
+      },
+      {
+        "node": 20,
+        "type": "linehaul",
+        "original_customer": 20,
+        "delivery_demand": 1
+      },
+      {
+        "node": 219,
+        "type": "backhaul",
+        "original_customer": 20,
+        "pickup_demand": 16
+      },
+      {
+        "node": 2,
+        "type": "linehaul",
+        "original_customer": 2,
+        "delivery_demand": 11
+      },
+      {
+        "node": 201,
+        "type": "backhaul",
+        "original_customer": 2,
+        "pickup_demand": 16
+      },
+      {
+        "node": 73,
+        "type": "linehaul",
+        "original_customer": 73,
+        "delivery_demand": 50
+      },
+      {
+        "node": 272,
+        "type": "backhaul",
+        "original_customer": 73,
+        "pickup_demand": 27
+      },
+      {
+        "node": 82,
+        "type": "linehaul",
+        "original_customer": 82,
+        "delivery_demand": 25
+      },
+      {
+        "node": 281,
+        "type": "backhaul",
+        "original_customer": 82,
+        "pickup_demand": 10
+      },
+      {
+        "node": 72,
+        "type": "linehaul",
+        "original_customer": 72,
+        "delivery_demand": 27
+      },
+      {
+        "node": 271,
+        "type": "backhaul",
+        "original_customer": 72,
+        "pickup_demand": 14
+      },
+      {
+        "node": 28,
+        "type": "linehaul",
+        "original_customer": 28,
+        "delivery_demand": 23
+      },
+      {
+        "node": 227,
+        "type": "backhaul",
+        "original_customer": 28,
+        "pickup_demand": 48
+      },
+      {
+        "node": 363,
+        "type": "backhaul",
+        "original_customer": 164,
+        "pickup_demand": 14
+      },
+      {
+        "node": 127,
+        "type": "linehaul",
+        "original_customer": 127,
+        "delivery_demand": 12
+      },
+      {
+        "node": 326,
+        "type": "backhaul",
+        "original_customer": 127,
+        "pickup_demand": 7
+      },
+      {
+        "node": 183,
+        "type": "linehaul",
+        "original_customer": 183,
+        "delivery_demand": 16
+      },
+      {
+        "node": 382,
+        "type": "backhaul",
+        "original_customer": 183,
+        "pickup_demand": 27
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 323,
+        "type": "backhaul",
+        "original_customer": 124,
+        "pickup_demand": 6
+      },
+      {
+        "node": 7,
+        "type": "linehaul",
+        "original_customer": 7,
+        "delivery_demand": 8
+      },
+      {
+        "node": 206,
+        "type": "backhaul",
+        "original_customer": 7,
+        "pickup_demand": 49
+      },
+      {
+        "node": 180,
+        "type": "linehaul",
+        "original_customer": 180,
+        "delivery_demand": 37
+      },
+      {
+        "node": 379,
+        "type": "backhaul",
+        "original_customer": 180,
+        "pickup_demand": 10
+      },
+      {
+        "node": 48,
+        "type": "linehaul",
+        "original_customer": 48,
+        "delivery_demand": 3
+      },
+      {
+        "node": 247,
+        "type": "backhaul",
+        "original_customer": 48,
+        "pickup_demand": 20
+      },
+      {
+        "node": 58,
+        "type": "linehaul",
+        "original_customer": 58,
+        "delivery_demand": 25
+      },
+      {
+        "node": 257,
+        "type": "backhaul",
+        "original_customer": 58,
+        "pickup_demand": 16
+      },
+      {
+        "node": 54,
+        "type": "linehaul",
+        "original_customer": 54,
+        "delivery_demand": 3
+      },
+      {
+        "node": 253,
+        "type": "backhaul",
+        "original_customer": 54,
+        "pickup_demand": 42
+      },
+      {
+        "node": 177,
+        "type": "linehaul",
+        "original_customer": 177,
+        "delivery_demand": 6
+      },
+      {
+        "node": 376,
+        "type": "backhaul",
+        "original_customer": 177,
+        "pickup_demand": 27
+      },
+      {
+        "node": 62,
+        "type": "linehaul",
+        "original_customer": 62,
+        "delivery_demand": 1
+      },
+      {
+        "node": 261,
+        "type": "backhaul",
+        "original_customer": 62,
+        "pickup_demand": 28
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ],
+    [
+      {
+        "node": 0,
+        "type": "depot"
+      },
+      {
+        "node": 352,
+        "type": "backhaul",
+        "original_customer": 153,
+        "pickup_demand": 7
+      },
+      {
+        "node": 37,
+        "type": "linehaul",
+        "original_customer": 37,
+        "delivery_demand": 36
+      },
+      {
+        "node": 236,
+        "type": "backhaul",
+        "original_customer": 37,
+        "pickup_demand": 11
+      },
+      {
+        "node": 162,
+        "type": "linehaul",
+        "original_customer": 162,
+        "delivery_demand": 37
+      },
+      {
+        "node": 361,
+        "type": "backhaul",
+        "original_customer": 162,
+        "pickup_demand": 22
+      },
+      {
+        "node": 99,
+        "type": "linehaul",
+        "original_customer": 99,
+        "delivery_demand": 6
+      },
+      {
+        "node": 298,
+        "type": "backhaul",
+        "original_customer": 99,
+        "pickup_demand": 45
+      },
+      {
+        "node": 149,
+        "type": "linehaul",
+        "original_customer": 149,
+        "delivery_demand": 50
+      },
+      {
+        "node": 348,
+        "type": "backhaul",
+        "original_customer": 149,
+        "pickup_demand": 9
+      },
+      {
+        "node": 194,
+        "type": "linehaul",
+        "original_customer": 194,
+        "delivery_demand": 11
+      },
+      {
+        "node": 393,
+        "type": "backhaul",
+        "original_customer": 194,
+        "pickup_demand": 16
+      },
+      {
+        "node": 107,
+        "type": "linehaul",
+        "original_customer": 107,
+        "delivery_demand": 48
+      },
+      {
+        "node": 306,
+        "type": "backhaul",
+        "original_customer": 107,
+        "pickup_demand": 15
+      },
+      {
+        "node": 307,
+        "type": "backhaul",
+        "original_customer": 108,
+        "pickup_demand": 48
+      },
+      {
+        "node": 0,
+        "type": "depot"
+      }
+    ]
+  ],
+  "route_distances": [
+    162,
+    103,
+    83,
+    150,
+    139,
+    67,
+    138,
+    115,
+    125,
+    96,
+    100,
+    138,
+    132,
+    121,
+    98,
+    158,
+    127,
+    135,
+    68,
+    60,
+    86,
+    152,
+    84,
+    88,
+    178,
+    48,
+    137,
+    146,
+    162,
+    113,
+    143
+  ],
+  "runtime": 3604.89
+}

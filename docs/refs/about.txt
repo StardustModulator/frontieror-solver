@@ -1,0 +1,40 @@
+
+About | FrontierOR Challenge
+FrontierOR
+Challenge
+Leaderboard
+Getting Started
+Problems
+Docs
+About
+FAQ
+Sign in
+Register
+About
+The competition and the people behind it.
+The FrontierOR Challenge is an operations research competition organized by
+FrontierOR
+, MIT and
+Alpha Z
+. Instead of hand-tuning a single algorithm, teams build agentic workflows that design, test and improve algorithms for optimization problems. Algorithms are scored on private instances over two stages, a qualification and a final, in a Main track run in our sandbox and a Self-hosted track open to any software.
+Alpha Z
+Alpha Z builds AI for decision-making. Its system turns decisions with many goals, constraints and pieces of evidence into answers that can be checked: a language model formulates the problem, optimization algorithms solve it, and a library of past problems improves each new decision. Alpha Z runs this portal.
+alpha-z.io
+Executive committee
+Hai Wang (chair)
+Chonghe Jiang
+Minwei Kong
+Ao Qu
+Bretislav Hajek
+Huatian Gong
+Bo Dong
+Advisory committee
+Cynthia Barnhart
+MIT
+Jinhua Zhao
+MIT
+Contact
+frontieror.competition@gmail.com
+contact@frontieror.org
+frontieror.org
+alpha-z.io
