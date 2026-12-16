@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install Python 3.12 and the sandbox-like environment
+        run: |
+          uv python install 3.12
+          uv sync --frozen
+      - name: Ruff (forlab, tests)
+        run: uv run ruff check .
+      - name: Syntax check of solver folders
+        run: uv run ruff check --no-force-exclude --isolated --select E9,F63,F7,F82 baselines fallbacks $(test -d algorithms && echo algorithms)
+      - name: Pytest (fast tests; slow ones are marked and skipped)
+        run: uv run pytest -q
+      - name: Smoke bench (baselines, tiny instances, 10 s)
+        run: |
+          uv run forlab bench --algo-root baselines --instance tiny_instance --time-limit 10 --jobs 2 --out runs/ci-smoke --title "CI smoke bench"
+          cat runs/ci-smoke.md >> "$GITHUB_STEP_SUMMARY"
+          uv run python - <<'PY'
+          import json
+          s = json.load(open("runs/ci-smoke.json"))["summary"]
+          bad = [p for p, v in s["problems"].items() if not v["all_feasible"]]
+          assert not bad, f"infeasible tiny instances: {bad}"
+          print("smoke bench ok:", s["overall_mean_score"])
+          PY
+      - name: Pack smoke test
+        run: uv run forlab pack baselines -o runs/baselines-smoke.zip
