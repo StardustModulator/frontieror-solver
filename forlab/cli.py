@@ -17,11 +17,30 @@ def _progress(r):
           f"score={score} t={r.runtime_s:.1f}s rss={r.peak_rss_mb:.0f}MB {r.message[:120]}", flush=True)
 
 
+def _budgets(a, problems):
+    """Print and return each problem's watchdog and solver seconds; None if the reserve does not fit one of them."""
+    from forlab.sandbox import solver_budget
+
+    budgets = {}
+    for p in problems:
+        limit = a.time_limit or p.time_limit_s
+        try:
+            budgets[p.slug] = {"watchdog": limit, "solver": solver_budget(limit, a.reserve_seconds)}
+        except ValueError as e:
+            print(f"{a.cmd} failed: {p.slug}: {e}", file=sys.stderr)
+            return None
+    for slug, b in budgets.items():
+        print(f"budget {slug}: watchdog {b['watchdog']} s, solver {b['solver']} s", flush=True)
+    return budgets
+
+
 def cmd_run(a):
     from forlab.evaluate import evaluate_problem, summarize
     from forlab.problems import generated_instances, load_problem
 
     problem = load_problem(a.slug)
+    if _budgets(a, [problem]) is None:
+        return 2
     insts = problem.instances
     if a.instance:
         insts = [problem.instance(n) for n in a.instance]
@@ -32,7 +51,7 @@ def cmd_run(a):
         algo = algo / a.slug
     rs = evaluate_problem(algo, problem, insts, time_limit=a.time_limit, public=a.public, jobs=a.jobs,
                           skip_after_public_failure=not a.no_skip, keep_work=a.keep, mem_mode=a.mem_mode,
-                          progress=_progress)
+                          progress=_progress, reserve_seconds=a.reserve_seconds)
     s = summarize(rs)
     print(json.dumps(s["problems"], indent=2))
     if a.json:
@@ -42,14 +61,18 @@ def cmd_run(a):
 
 def cmd_bench(a):
     from forlab.evaluate import bench, write_reports
-    from forlab.problems import available_slugs
+    from forlab.problems import available_slugs, load_problem
 
     slugs = a.slugs or (paths.TESTING_SLUGS if not a.all else available_slugs())
+    budgets = _budgets(a, [load_problem(s) for s in slugs])
+    if budgets is None:
+        return 2
     t0 = time.time()
     rs = bench(Path(a.algo_root), slugs, instance_filter=a.instance, time_limit=a.time_limit, jobs=a.jobs,
                include_generated=a.generated, public=a.public, skip_after_public_failure=not a.no_skip,
-               mem_mode=a.mem_mode, progress=_progress)
-    meta = {"algo_root": a.algo_root, "time_limit_s": a.time_limit or 60, "jobs": a.jobs,
+               mem_mode=a.mem_mode, progress=_progress, reserve_seconds=a.reserve_seconds)
+    meta = {"algo_root": a.algo_root, "time_limit_s": a.time_limit or 60,
+            "reserve_seconds": a.reserve_seconds, "budgets_s": budgets, "jobs": a.jobs,
             "mem_mode": a.mem_mode, "wall_s": round(time.time() - t0, 1),
             "date": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "python": sys.version.split()[0]}
     s = write_reports(rs, Path(a.out), a.title, meta)
@@ -123,6 +146,8 @@ def main(argv=None):
 
     def common_eval(sp):
         sp.add_argument("--time-limit", type=int, default=None, help="seconds (default: problem's, 60)")
+        sp.add_argument("--reserve-seconds", type=int, default=0, metavar="N",
+                        help="local experiment: tell the solver N seconds less; the kill and scoring keep the full limit")
         sp.add_argument("--instance", nargs="*", help="instance names (default: all)")
         sp.add_argument("--public", nargs="*", default=None, help="instances treated as public (default tiny_instance)")
         sp.add_argument("--no-skip", action="store_true", help="run private instances even after a public failure")

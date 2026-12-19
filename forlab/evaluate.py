@@ -12,7 +12,7 @@ from pathlib import Path
 
 from forlab import paths
 from forlab.problems import Instance, Problem, generated_instances, load_problem
-from forlab.sandbox import rmtree, run_algorithm, run_checker
+from forlab.sandbox import rmtree, run_algorithm, run_checker, solver_budget
 from forlab.scoring import instance_score, mean
 
 # Which benchmark instances stand in for the site's public instances. The site lists 1-2 "test instances" per
@@ -70,11 +70,11 @@ class CpuSlots:
 
 def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_limit: int, public: bool,
                       work_root: Path | None = None, cpus=None, keep_work: bool = False,
-                      mem_mode: str = "both", python: str | None = None) -> InstanceEval:
+                      mem_mode: str = "both", python: str | None = None, reserve_seconds: int = 0) -> InstanceEval:
     safe = inst.name.replace(":", "_")
     work = (work_root or paths.RUNS / "eval") / problem.slug / f"{safe}-{os.getpid()}-{time.time_ns()}"
     run = run_algorithm(algo_dir, problem.slug, inst.path, time_limit=time_limit, workdir=work, cpus=cpus,
-                        mem_mode=mem_mode, python=python)
+                        mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds)
     base = dict(problem=problem.slug, instance=inst.name, public=public, reference=inst.reference,
                 reference_status=inst.reference_status, runtime_s=round(run.wall_s, 3),
                 peak_rss_mb=round(run.peak_rss_mb, 1))
@@ -97,11 +97,13 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
 def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance] | None = None,
                      time_limit: int | None = None, public: list[str] | None = None, jobs: int = 1,
                      skip_after_public_failure: bool = True, keep_work: bool = False, mem_mode: str = "both",
-                     progress=None, slots: CpuSlots | None = None, python: str | None = None) -> list[InstanceEval]:
+                     progress=None, slots: CpuSlots | None = None, python: str | None = None,
+                     reserve_seconds: int = 0) -> list[InstanceEval]:
     """Evaluate one algorithm folder on a problem. Public instances run first; if one fails, the remaining
     instances are skipped and score 0 (the official rule) unless skip_after_public_failure is False."""
     instances = instances if instances is not None else problem.instances
     time_limit = time_limit or problem.time_limit_s
+    solver_budget(time_limit, reserve_seconds)  # reject a bad reserve before any run
     public_names = set(DEFAULT_PUBLIC if public is None else public)
     pub = [i for i in instances if i.name in public_names]
     priv = [i for i in instances if i.name not in public_names]
@@ -112,7 +114,7 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
         slot = slots.acquire()
         try:
             r = evaluate_instance(algo_dir, problem, inst, time_limit, is_public, cpus=slot, keep_work=keep_work,
-                                  mem_mode=mem_mode, python=python)
+                                  mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds)
         finally:
             slots.release(slot)
         if progress:
@@ -187,15 +189,19 @@ def markdown_report(results: list[InstanceEval], summary: dict, title: str = "Be
 
 def bench(algo_root: Path, slugs: list[str], instance_filter: list[str] | None = None, time_limit: int | None = None,
           jobs: int = 1, include_generated: bool = False, public: list[str] | None = None,
-          skip_after_public_failure: bool = True, mem_mode: str = "both", progress=None) -> list[InstanceEval]:
+          skip_after_public_failure: bool = True, mem_mode: str = "both", progress=None,
+          reserve_seconds: int = 0) -> list[InstanceEval]:
     """Run <algo_root>/<slug>/solve.py for each slug. jobs <= 3 runs at once across all problems."""
+    problems = [load_problem(slug) for slug in slugs]
+    for problem in problems:  # limits can differ: check them all before the first run
+        solver_budget(time_limit or problem.time_limit_s, reserve_seconds)
     jobs = max(1, min(jobs, MAX_PARALLEL))
     slots = CpuSlots(jobs)
     results: list[InstanceEval] = []
     lock = threading.Lock()
 
-    def per_problem(slug: str) -> list[InstanceEval]:
-        problem = load_problem(slug)
+    def per_problem(problem: Problem) -> list[InstanceEval]:
+        slug = problem.slug
         insts = list(problem.instances)
         if instance_filter:
             insts = [i for i in insts if i.name in instance_filter or i.name.split("_")[0] in instance_filter]
@@ -204,10 +210,10 @@ def bench(algo_root: Path, slugs: list[str], instance_filter: list[str] | None =
         algo = Path(algo_root) / slug
         return evaluate_problem(algo, problem, insts, time_limit=time_limit, public=public, jobs=jobs,
                                 skip_after_public_failure=skip_after_public_failure, mem_mode=mem_mode,
-                                progress=progress, slots=slots)
+                                progress=progress, slots=slots, reserve_seconds=reserve_seconds)
 
     with ThreadPoolExecutor(max_workers=jobs) as ex:
-        for rs in ex.map(per_problem, slugs):
+        for rs in ex.map(per_problem, problems):
             with lock:
                 results += rs
     return results
