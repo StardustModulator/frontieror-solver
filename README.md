@@ -43,6 +43,17 @@ uv run forlab bench --algo-root algorithms cordeau2006 nagy2015 --out runs/agent
 Writes `<out>.json` and `<out>.md`: per-instance objective, reference, score, status, runtime, peak RSS;
 per-problem means, overall mean (problems weighted equally), pass counts, mean time share. `--jobs` is capped at 3.
 
+### Headroom experiment (local only)
+```sh
+uv run forlab bench --algo-root algorithms --reserve-seconds 5 --out runs/reserve-5   # also on `forlab run`
+```
+Tells the solver it has N seconds less (`--time-limit` and `SANDBOX_TIMEOUT_S`), to measure what finishing earlier costs
+in score. The kill and the time share still use the full limit. The default is 0; a negative N, or one that does not fit
+below every selected problem's limit, exits 2 before anything runs. The console shows both budgets, and bench reports add
+`reserve_seconds` and `budgets_s` to their metadata (`time_limit_s` stays the full limit, so deadline stress still works).
+**The competition has no such reserve:** its sandbox tells the solver the full limit and kills it there, and `forlab pack`
+does not carry the setting. To get the headroom in a submission, the algorithm itself must stop early.
+
 ### Deadline stress
 ```sh
 uv run python -m forlab.stress results/agent.json --factor 1.1

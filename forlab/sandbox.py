@@ -120,6 +120,13 @@ def _dir_bytes(path: Path) -> int:
     return total
 
 
+def solver_budget(time_limit: int, reserve_seconds: int) -> int:
+    """The seconds a solver is told it has. Local experiment only: the competition tells it the full limit."""
+    if reserve_seconds < 0 or (reserve_seconds and reserve_seconds >= time_limit):
+        raise ValueError(f"reserve must be >= 0 and below the {time_limit} s time limit, got {reserve_seconds}")
+    return time_limit - reserve_seconds
+
+
 def sandbox_env(slug: str, time_limit: int, home: Path, python: str) -> dict[str, str]:
     bindir = str(Path(python).parent)
     env = {
@@ -153,8 +160,11 @@ def run_algorithm(
     mem_mode: str = "both",  # both | rss | as | none
     cpus: list[int] | None = None,
     keep: bool = True,
+    reserve_seconds: int = 0,
 ) -> RunResult:
-    """Run <algo_dir>/solve.py on one instance. The workdir keeps algorithm/, in/, out/, tmp/, log.txt."""
+    """Run <algo_dir>/solve.py on one instance. The workdir keeps algorithm/, in/, out/, tmp/, log.txt.
+    reserve_seconds shortens only the limit the solver is told; the kill stays at time_limit."""
+    solver_limit = solver_budget(time_limit, reserve_seconds)
     python = python or sys.executable
     algo_dir = Path(algo_dir).resolve()
     if not (algo_dir / "solve.py").exists():
@@ -176,8 +186,8 @@ def run_algorithm(
     log_path = work / "log.txt"
 
     cmd = [python, "solve.py", "--problem", slug, "--instance", str(inst), "--output", str(out),
-           "--time-limit", str(int(time_limit))]
-    env = sandbox_env(slug, time_limit, work / "tmp", python)
+           "--time-limit", str(int(solver_limit))]
+    env = sandbox_env(slug, solver_limit, work / "tmp", python)
     as_bytes = memory_mb * 1024 * 1024 if mem_mode in ("both", "as") else None
 
     def preexec():  # runs in the child between fork and exec
