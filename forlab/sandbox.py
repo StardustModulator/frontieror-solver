@@ -22,6 +22,7 @@ Limits (see docs/refs/docs_main_submission-format.md, "Sandbox limits"):
 from __future__ import annotations
 
 import json
+import math
 import os
 import resource
 import shutil
@@ -273,9 +274,37 @@ class CheckResult:
         return asdict(self)
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate checker result field")
+    return fields
+
+
+def _read_verdict(raw: str, objective: float) -> CheckResult:
+    res = json.loads(raw, object_pairs_hook=_unique_fields)
+    if not isinstance(res, dict) or not isinstance(res.get("feasible"), bool):
+        raise ValueError("expected a boolean feasibility verdict")
+    diagnostics = ("violations", "violated_constraints", "violation_magnitudes")
+    if any(not isinstance(res.get(key, []), list) for key in diagnostics):
+        raise ValueError("expected lists of violations")
+    if not res["feasible"]:
+        violations = [str(v) for v in res.get("violations", [])]
+        return CheckResult(
+            "infeasible", False, violations, objective, "Infeasible: " + "; ".join(violations[:5])[:1000]
+        )
+    if any(res.get(key) for key in diagnostics):
+        raise ValueError("positive verdict conflicts with violations")
+    # Benchmark checkers validate the reported objective; official checkers provide a computed one.
+    computed = res.get("computed_objective_value", objective)
+    if type(computed) not in (int, float) or not math.isfinite(computed):
+        raise ValueError("invalid computed objective")
+    return CheckResult("feasible", True, [], float(computed), "")
+
+
 def run_checker(checker: Path, instance_path: Path, solution_path: Path, python: str | None = None,
                 timeout: float = 600, result_path: Path | None = None) -> CheckResult:
-    """Run the problem's feasibility_check.py like the evaluation does and read its result."""
+    """Run feasibility_check.py. An explicit result_path must be new, never an old verdict."""
     python = python or sys.executable
     try:
         solution = json.loads(Path(solution_path).read_text())
@@ -287,7 +316,16 @@ def run_checker(checker: Path, instance_path: Path, solution_path: Path, python:
         return CheckResult("no_objective", False, ["objective_value missing or not a finite number"], None,
                            "The solution has no numeric objective_value")
     own_tmp = result_path is None
-    rp = Path(result_path) if result_path else Path(tempfile.mkstemp(suffix=".json", prefix="check-")[1])
+    if result_path is None:
+        fd, name = tempfile.mkstemp(suffix=".json", prefix="check-")
+        os.close(fd)
+        rp = Path(name)
+    else:
+        rp = Path(result_path)
+        try:
+            rp.touch(mode=0o600, exist_ok=False)
+        except OSError as exc:
+            return CheckResult("checker_error", False, [str(exc)], None, "Need a fresh checker result path")
     try:
         proc = subprocess.run(
             [python, str(Path(checker).name), "--instance_path", str(Path(instance_path).resolve()),
@@ -295,22 +333,15 @@ def run_checker(checker: Path, instance_path: Path, solution_path: Path, python:
             cwd=Path(checker).parent, capture_output=True, text=True, timeout=timeout,
             env={**os.environ, "OMP_NUM_THREADS": "2", "PYTHONDONTWRITEBYTECODE": "1"},
         )
-        try:
-            res = json.loads(rp.read_text())
-        except Exception:
+        if proc.returncode != 0:
             tail = (proc.stdout + proc.stderr).strip().splitlines()[-3:]
             return CheckResult("checker_error", False, tail, None, f"Checker exited with code {proc.returncode}")
+        try:
+            return _read_verdict(rp.read_text(), float(obj))
+        except (OSError, ValueError, OverflowError, RecursionError) as exc:
+            return CheckResult("checker_error", False, [str(exc)], None, "Invalid checker result")
     except subprocess.TimeoutExpired:
         return CheckResult("checker_error", False, ["checker timed out"], None, "Checker timed out")
     finally:
         if own_tmp:
             rp.unlink(missing_ok=True)
-    feasible = bool(res.get("feasible"))
-    violations = [str(v) for v in res.get("violations", [])]
-    # The official checker adds computed_objective_value; the benchmark copies don't, but every one of them
-    # rejects a reported objective that disagrees with the recomputed one, so the reported value is the score basis.
-    computed = res.get("computed_objective_value", obj)
-    if not feasible:
-        return CheckResult("infeasible", False, violations, float(obj),
-                           "Infeasible: " + "; ".join(violations[:5])[:1000])
-    return CheckResult("feasible", True, [], float(computed), "")
