@@ -1,4 +1,4 @@
-"""forlab command line: run, bench, pack, fetch, gen, agent."""
+"""forlab command line: run, bench, pack, audit-zip, fetch, gen, agent."""
 
 from __future__ import annotations
 
@@ -70,6 +70,14 @@ def cmd_pack(a):
     info["verify"] = probs or "ok"
     print(json.dumps(info, indent=2))
     return 0 if not probs else 2
+
+
+def cmd_audit_zip(a):
+    from forlab.audit import audit_zip
+
+    report = audit_zip(Path(a.archive), a.expected)
+    print(json.dumps(report, indent=2))
+    return 0 if report["passed"] else 1
 
 
 def cmd_fetch(a):
@@ -144,6 +152,11 @@ def main(argv=None):
     sp.add_argument("-o", "--output", default="submission.zip")
     sp.add_argument("--slugs", nargs="*", help="required slugs (the open round's problems)")
     sp.set_defaults(fn=cmd_pack)
+
+    sp = sub.add_parser("audit-zip", help="offline check of a packed archive (no extraction, no execution); JSON")
+    sp.add_argument("archive")
+    sp.add_argument("--expected", nargs="+", required=True, metavar="SLUG", help="exact set of problem slugs")
+    sp.set_defaults(fn=cmd_audit_zip)
 
     sp = sub.add_parser("fetch", help="download benchmark tasks from Hugging Face (optional)")
     sp.add_argument("slugs", nargs="+")
