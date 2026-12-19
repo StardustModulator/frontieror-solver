@@ -73,6 +73,16 @@ Checks the official layout (one standalone folder per slug with `solve.py`), ≤
 re-reads the archive. `provenance.json` is left out of the archive (kept in the repo). **We never upload without
 Shiva's yes.**
 
+### Audit the packed ZIP
+```sh
+uv run forlab audit-zip submission.zip --expected cordeau2006 fischetti1998 barnhart2000 hoffman1993 bodur2017 nagy2015
+```
+Offline preflight that never extracts or runs anything. Prints JSON (`sha256` of the exact bytes checked,
+`python_files` per slug, `problems` with file and line, `passed`); exits 1 on any problem, 2 on bad usage. Checks pack
+limits, the exact slug set, names, file types, every member's CRC, and that every `.py` compiles.
+Limits: compiling does not catch missing imports, runtime errors or bad solutions (use `forlab run`), and syntax is
+checked against the Python running `forlab`. It is for our own archives, not a sandbox for hostile ones.
+
 ## Fetch more benchmark tasks (Stage 1)
 ```sh
 uv run forlab fetch adulyasak2015 --dry-run     # lists files; without --dry-run downloads to data/fetched/ (gitignored)
