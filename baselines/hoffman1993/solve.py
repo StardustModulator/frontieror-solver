@@ -3,8 +3,9 @@
 Phases (best solution always on disk, written atomically on every improvement):
   1. construction: index-order greedy (finds a planted/prefix partition), randomized cost-ratio greedy,
      bitmask exact-cover DFS (Algorithm X, min-branching row) with a node budget.
-  2. short full MIP (HiGHS) warm-started with the incumbent; improving solutions are written from the callback.
-     If no feasible partition is known yet, the MIP runs until one is found.
+  2. LP duals -> reduced costs and a Lagrangian bound; exact MIPs on a growing core of low-reduced-cost columns,
+     with reduced-cost fixing (stops as proven optimal once the core holds every column that could still improve).
+     Full MIP only as a fallback (no LP duals, or no feasible partition yet: then it runs until one is found).
   3. LNS: free the rows of a few incumbent columns (chosen around a promising non-incumbent column), solve the
      sub set-partitioning MIP over all columns contained in the freed rows exactly (HiGHS, small time limit),
      accept improvements; neighbourhood size adapts.
@@ -258,7 +259,7 @@ def solve_spp(inst, cols_idx, rows_idx, time_limit, start=None, cb_offer=None, d
         if st != highspy.HighsModelStatus.kOptimal:
             return None
         s = h.getSolution()
-        return np.array(s.col_value), np.array(s.row_dual)[:nr]
+        return np.array(s.col_value), np.array(s.row_dual)  # duals: nr partition rows, then the base rows
     info = h.getInfo()
     if info.primal_solution_status < 2:
         return None, None, st == highspy.HighsModelStatus.kInfeasible
@@ -267,13 +268,122 @@ def solve_spp(inst, cols_idx, rows_idx, time_limit, start=None, cb_offer=None, d
     return sel, info.objective_function_value, st == highspy.HighsModelStatus.kOptimal
 
 
+# ----------------------------------------------------------------------------- LP core search
+def _base_bounds(inst):
+    return (inst.d1, inst.d2) if inst.D is not None else (None, None)
+
+
+def lagrangian(inst, time_limit):
+    """LP duals (y, w) -> (reduced costs rc, lower bound lb), or None if the LP did not solve.
+    Every feasible x has cost = y.1 + w.Dx + rc.x, so lb = y.1 + min(w.Dx) + sum(min(rc, 0)) is valid for
+    ANY duals (no reliance on LP exactness), and a solution using column k costs at least lb + max(rc_k, 0)."""
+    m = inst.m
+    d_lo, d_hi = _base_bounds(inst)
+    r = solve_spp(inst, np.nonzero(inst.len > 0)[0], np.arange(m), time_limit, want_lp=True, d_lo=d_lo, d_hi=d_hi)
+    if r is None:
+        return None
+    y = r[1]
+    rc = inst.c - inst.AT @ y[:m]
+    lb = float(y[:m].sum())
+    if inst.D is not None:
+        w = y[m:]
+        rc = rc - inst.D.T @ w
+        with np.errstate(invalid="ignore"):
+            lb += float(np.where(w > 0, w * inst.d1, np.where(w < 0, w * inst.d2, 0.0)).sum())
+    return rc, lb + float(np.minimum(rc, 0.0)[inst.len > 0].sum())
+
+
+def live_mask(inst, rc, lb, best):
+    """Columns that can appear in a solution strictly better than the incumbent (reduced-cost fixing)."""
+    live = inst.len > 0
+    if lb is not None and best.sel is not None:
+        step = 1.0 if np.all(inst.c == np.round(inst.c)) else 0.0  # integer costs: improve by >= 1
+        live = live & (lb + np.maximum(rc, 0.0) <= best.obj - step + 1e-6)
+        live[best.sel] = True
+    return live
+
+
+def seed_cover(inst, best, rc, deadline, restarts=400):
+    """Find cheap exact covers before MIP. Each bit represents a column in price order."""
+    import random
+
+    if inst.D is not None or inst.m > 400 or inst.n > 50000:
+        return
+    rng = random.Random(SEED)
+    order = np.argsort(rc / np.maximum(inst.len, 1), kind="stable").tolist()
+    rows = [0] * inst.m
+    for k, j in enumerate(order):
+        for i in inst.cols[j]:
+            rows[i] |= 1 << k
+    for attempt in range(restarts):
+        if time.time() >= deadline:
+            break
+        uncovered = inst.full
+        available = (1 << inst.n) - 1
+        sel = []
+        while uncovered:
+            todo = uncovered
+            count = inst.n + 1
+            while todo:
+                bit = todo & -todo
+                todo ^= bit
+                choices = rows[bit.bit_length() - 1] & available
+                n = choices.bit_count()
+                if n < count:
+                    count, candidates = n, choices
+                    if not n:
+                        break
+            if not count:
+                break
+            # Vary just the first few cheapest alternatives on each restart.
+            if attempt:
+                for _ in range(rng.randrange(min(count, 1 + attempt % 6))):
+                    candidates &= candidates - 1
+            j = order[(candidates & -candidates).bit_length() - 1]
+            sel.append(j)
+            uncovered ^= inst.mask[j]
+            for i in inst.cols[j]:
+                available &= ~rows[i]
+        if not uncovered:
+            best.offer(sel, "priced-cover")
+
+
+def core_search(inst, best, deadline, rc, lb):
+    """Exact MIPs on a growing core of the smallest-reduced-cost columns (plus the incumbent). Once the core
+    holds every live column, its optimum is the global optimum. Returns True iff optimality is proven."""
+    usable = inst.len > 0
+    order = np.argsort(np.where(usable, rc, np.inf), kind="stable")
+    n_us = int(usable.sum())
+    k = min(n_us, max(10 * inst.m, 200))
+    d_lo, d_hi = _base_bounds(inst)
+    while time.time() < deadline - 0.2:
+        live = live_mask(inst, rc, lb, best)
+        core = order[:k]
+        core = core[live[core]]
+        if best.sel is not None:
+            core = np.union1d(core, best.sel)
+        exact = k >= n_us or len(core) >= int(live.sum())
+        res, _, opt = solve_spp(inst, core, np.arange(inst.m), deadline - time.time(), start=best.sel,
+                                cb_offer=lambda s: best.offer(s, "core-cb"), d_lo=d_lo, d_hi=d_hi)
+        if res is not None:
+            best.offer(res, f"core |C|={len(core)}")
+        log(f"core |C|={len(core)}/{n_us} live={int(live.sum())} opt={opt} exact={exact} best={best.obj}")
+        if not opt:
+            return False
+        if exact:
+            return best.sel is not None
+        k = min(n_us, 2 * k)
+    return False
+
+
 # ----------------------------------------------------------------------------- LNS
-def lns(inst, best, deadline, rng, rc=None):
+def lns(inst, best, deadline, rng, rc=None, lb=None):
     m, n = inst.m, inst.n
     AT = inst.AT
     target = max(6, min(m, int(round(m * 0.25))))
     it = 0
     fails = 0
+    fix_rc = rc
     if rc is None:
         rc = inst.c / np.maximum(1, inst.len)
     # candidate "insertion" columns: low reduced cost first (biased sampling)
@@ -308,7 +418,7 @@ def lns(inst, best, deadline, rng, rc=None):
         if len(rows_idx) == 0:
             continue
         outside = AT @ (~R).astype(np.float64)
-        cand = np.nonzero((outside == 0) & (inst.len > 0))[0]
+        cand = np.nonzero((outside == 0) & live_mask(inst, fix_rc, lb if fix_rc is not None else None, best))[0]
         old_cost = sum(inst.c[j] for j in freed_cols)
         d_lo = d_hi = None
         if inst.D is not None:
@@ -388,42 +498,43 @@ def main():
     except Exception as e:
         log("construction failed:", repr(e))
 
-    # --- full MIP (warm-started); runs until a first solution if none is known
-    all_cols = np.nonzero(inst.len > 0)[0]
-    all_rows = np.arange(inst.m)
-    d_lo = inst.d1 if inst.D is not None else None
-    d_hi = inst.d2 if inst.D is not None else None
+    # --- LP duals, then exact core search with reduced-cost fixing (also guides and prunes the LNS)
+    rc = lb = None
     try:
-        budget = 0.25 * remaining() if best.sel is not None else remaining()
-        res, obj, opt = solve_spp(inst, all_cols, all_rows, budget, start=best.sel,
-                                  cb_offer=lambda s: best.offer(s, "mip-cb"), d_lo=d_lo, d_hi=d_hi)
-        if res is not None:
-            best.offer(res, "mip")
-        log(f"full MIP done opt={opt}")
-        if opt and res is not None:
-            log("proven optimal")
-            return
+        r = lagrangian(inst, max(0.5, min(5.0, 0.1 * remaining())))
+        if r is not None:
+            rc, lb = r
+            log(f"LP bound {lb:.2f}")
+            if inst.n > 5 * inst.m:
+                seed_cover(inst, best, rc, time.time() + min(1.5, 0.18 * remaining()))
+            if core_search(inst, best, time.time() + 0.4 * remaining(), rc, lb):
+                log("proven optimal (core)")
+                return
     except Exception as e:
-        log("MIP failed:", repr(e))
+        log("core search failed:", repr(e))
+
+    # --- full MIP fallback (no LP duals or still no incumbent); runs until a first solution if none is known
+    if rc is None or best.sel is None:
+        try:
+            d_lo, d_hi = _base_bounds(inst)
+            budget = 0.25 * remaining() if best.sel is not None else remaining()
+            res, obj, opt = solve_spp(inst, np.nonzero(inst.len > 0)[0], np.arange(inst.m), budget, start=best.sel,
+                                      cb_offer=lambda s: best.offer(s, "mip-cb"), d_lo=d_lo, d_hi=d_hi)
+            if res is not None:
+                best.offer(res, "mip")
+            log(f"full MIP done opt={opt}")
+            if opt and res is not None:
+                log("proven optimal")
+                return
+        except Exception as e:
+            log("MIP failed:", repr(e))
 
     if best.sel is None:
         log("no feasible solution found")
         return
 
-    # --- LP reduced costs (guide LNS)
-    rc = None
     try:
-        if inst.D is None and remaining() > 5:
-            r = solve_spp(inst, all_cols, all_rows, min(5.0, 0.2 * remaining()), want_lp=True)
-            if r is not None:
-                _, duals = r
-                rc_all = inst.c - inst.AT @ duals
-                rc = rc_all
-    except Exception as e:
-        log("LP failed:", repr(e))
-
-    try:
-        it = lns(inst, best, deadline, rng, rc=rc)
+        it = lns(inst, best, deadline, rng, rc=rc, lb=lb)
         log(f"LNS iterations {it}")
     except Exception as e:
         log("LNS failed:", repr(e))
