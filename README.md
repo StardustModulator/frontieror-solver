@@ -43,6 +43,15 @@ uv run forlab bench --algo-root algorithms cordeau2006 nagy2015 --out runs/agent
 Writes `<out>.json` and `<out>.md`: per-instance objective, reference, score, status, runtime, peak RSS;
 per-problem means, overall mean (problems weighted equally), pass counts, mean time share. `--jobs` is capped at 3.
 
+### Deadline stress
+```sh
+uv run python -m forlab.stress results/agent.json --factor 1.1
+```
+Offline projection of a saved bench report onto a slower machine: multiplies the recorded runtimes, turns runs that
+reach the limit into timeouts, applies the public-failure rule, and prints private proxy scores before/after and the
+loss per problem. It runs no solver and keeps the recorded objectives, so it can overstate timeouts for solvers that
+stop on their own clock and does not show any loss of solution quality.
+
 ## Agent loop (Claude Code writes the algorithms)
 ```sh
 uv run forlab agent fischetti1998 --iterations 3                  # real Claude Code (claude CLI must be signed in)
