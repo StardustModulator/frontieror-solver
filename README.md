@@ -103,6 +103,18 @@ Checks the official layout (one standalone folder per slug with `solve.py`), ≤
 re-reads the archive. `provenance.json` is left out of the archive (kept in the repo). **We never upload without
 Shiva's yes.**
 
+### Pack the per-problem choice
+```sh
+uv run python -m forlab.blend results/baselines.json results/agent.json \
+    --first-root baselines --second-root algorithms --factor 1.1 -o new.zip
+```
+Builds the ZIP that `forlab.portfolio` recommends: each problem's whole folder from the chosen root. Each root must match
+its report's `algo_root`. The archive is audited in memory before `new.zip` is created; an existing file is never replaced.
+Prints JSON with the choices, warnings and SHA256 of every member and of the ZIP; the same inputs give the same bytes (with
+the same zlib). Exits 2 on any problem, and a ZIP without that JSON (e.g. disk full) is not usable. Reports hold no solver
+hashes, so nothing shows that the benchmarked runs used these bytes: bench the result again. `baselines/` folders may not
+be submitted without Shiva's explicit decision (`docs/RULES.md`).
+
 ### Audit the packed ZIP
 ```sh
 uv run forlab audit-zip submission.zip --expected cordeau2006 fischetti1998 barnhart2000 hoffman1993 bodur2017 nagy2015
