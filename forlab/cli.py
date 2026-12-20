@@ -98,7 +98,7 @@ def cmd_pack(a):
 def cmd_audit_zip(a):
     from forlab.audit import audit_zip
 
-    report = audit_zip(Path(a.archive), a.expected)
+    report = audit_zip(Path(a.archive), a.expected, a.provenance_root)
     print(json.dumps(report, indent=2))
     return 0 if report["passed"] else 1
 
@@ -181,6 +181,8 @@ def main(argv=None):
     sp = sub.add_parser("audit-zip", help="offline check of a packed archive (no extraction, no execution); JSON")
     sp.add_argument("archive")
     sp.add_argument("--expected", nargs="+", required=True, metavar="SLUG", help="exact set of problem slugs")
+    sp.add_argument("--provenance-root", type=Path, metavar="DIR",
+                    help="also require every packed file to match DIR/<slug>/provenance.json (local consistency only)")
     sp.set_defaults(fn=cmd_audit_zip)
 
     sp = sub.add_parser("fetch", help="download benchmark tasks from Hugging Face (optional)")
