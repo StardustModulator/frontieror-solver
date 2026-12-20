@@ -94,6 +94,7 @@ uv run forlab gen nagy2015 --n 3 --seed 1 --size large     # exact benchmark sch
 uv run forlab gen cvrp --n 2 --size small                   # generic classes: cvrp vrptw knapsack binpacking
                                                             # assignment pmedian setcover jobshop maxcut netdesign
 uv run python -m forlab.cvrp_duel --size medium --seed 1 --n 5   # greedy vs savings + 2-opt: JSON routes, practice only
+uv run python -m forlab.jobshop_duel --size medium --seeds 50    # greedy vs critical path swaps: JSON starts, practice only
 ```
 
 ## Pack a submission
