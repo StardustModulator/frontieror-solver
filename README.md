@@ -103,6 +103,11 @@ limits, the exact slug set, names, file types, every member's CRC, and that ever
 Limits: compiling does not catch missing imports, runtime errors or bad solutions (use `forlab run`), and syntax is
 checked against the Python running `forlab`. It is for our own archives, not a sandbox for hostile ones.
 
+Add `--provenance-root algorithms` to catch a stale or wrong solver that still compiles: every packed file must match the
+`files` SHA256 list in `algorithms/<slug>/provenance.json`. Changed, missing and extra files, unusable records, and
+repeated or unsafe slugs are listed in `problems`; `provenance` has recorded and matched file counts per slug.
+This only checks consistency with trusted local records. It does not prove authorship, official compliance or feasibility.
+
 ## Fetch more benchmark tasks (Stage 1)
 ```sh
 uv run forlab fetch adulyasak2015 --dry-run     # lists files; without --dry-run downloads to data/fetched/ (gitignored)
