@@ -97,6 +97,7 @@ uv run python -m forlab.cvrp_duel --size medium --seed 1 --n 5   # greedy vs sav
 uv run python -m forlab.jobshop_duel --size medium --seeds 50    # greedy vs critical path swaps: JSON starts, practice only
 uv run python -m forlab.pmedian_duel --size medium --seed 1 --n 20   # greedy vs best one-for-one swaps: JSON placements
 uv run python -m forlab.gap_duel --size medium --seeds 50        # greedy vs price-guided assignment + lower bound (seeds 0..49)
+uv run python -m forlab.cover_duel --size medium --seeds 50      # greedy set cover vs small exchanges, not proven optimal
 ```
 `pmedian_duel` stops when no single swap of an open and a closed site cuts the weighted distance. That is a local optimum,
 not a proven best placement, and the generated practice instances say nothing about the competition score.
