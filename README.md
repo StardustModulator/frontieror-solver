@@ -100,6 +100,7 @@ uv run python -m forlab.gap_duel --size medium --seeds 50        # greedy vs pri
 uv run python -m forlab.cover_duel --size medium --seeds 50      # greedy set cover vs small exchanges, not proven optimal
 uv run python -m forlab.cut_duel --size large --seed 0           # one-flip max-cut vs pair flips + restarts, practice only
 uv run forlab knapsack-duel --size medium --seeds 50             # greedy vs price-guided knapsack + upper bound (seeds 0..49)
+uv run forlab netdesign-duel --size medium --seeds 50            # one-pass vs slope-scaled network design + lower bound
 ```
 `pmedian_duel` stops when no single swap of an open and a closed site cuts the weighted distance. That is a local optimum,
 not a proven best placement, and the generated practice instances say nothing about the competition score.
@@ -113,6 +114,13 @@ assignment costs less. An over-capacity greedy result has `valid: false`, no cos
 `floor((sum_k prices[k]*capacities[k] + sum_j max(0, scale*profits[j] - sum_k prices[k]*weights[k][j])) / scale)`.
 No feasible selection earns more. The candidate is the best priced greedy fill, or the baseline if none beats it. There is
 no exchange step, so a gap can come from the selection, the bound or both; only `proven_optimal` rows are known to be best.
+
+`netdesign-duel` reprices each used arc at its real load, reroutes, and stops when a flow repeats or after 50 rounds. It
+keeps the cheapest true cost, baseline included. Each row has both full flows and the `gap` (candidate cost minus `bound`).
+Recompute `bound` from `potentials` p and `scale` in exact integers, with `u = min(capacity, total supply)` and
+`w = scale*unit_cost + floor(scale*fixed_cost / max(1, u))` per arc:
+`ceil((sum_i p[i]*supply[i] - sum_arcs u*max(0, p[from] - p[to] - w)) / scale)`. No feasible flow costs less. The bound
+spreads fixed costs over `u`, so it is loose when arcs run part full: a large gap does not mean a bad design.
 
 ## Pack a submission
 ```sh
