@@ -63,6 +63,12 @@ reach the limit into timeouts, applies the public-failure rule, and prints priva
 loss per problem. It runs no solver and keeps the recorded objectives, so it can overstate timeouts for solvers that
 stop on their own clock and does not show any loss of solution quality.
 
+### Choose a solver per problem
+```sh
+uv run python -m forlab.portfolio results/baselines.json results/agent.json --factor 1.1
+```
+Prints JSON naming the report to use for each problem. In-sample projection, not a measured score.
+
 ## Agent loop (Claude Code writes the algorithms)
 ```sh
 uv run forlab agent fischetti1998 --iterations 3                  # real Claude Code (claude CLI must be signed in)
