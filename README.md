@@ -96,9 +96,15 @@ uv run forlab gen cvrp --n 2 --size small                   # generic classes: c
 uv run python -m forlab.cvrp_duel --size medium --seed 1 --n 5   # greedy vs savings + 2-opt: JSON routes, practice only
 uv run python -m forlab.jobshop_duel --size medium --seeds 50    # greedy vs critical path swaps: JSON starts, practice only
 uv run python -m forlab.pmedian_duel --size medium --seed 1 --n 20   # greedy vs best one-for-one swaps: JSON placements
+uv run python -m forlab.gap_duel --size medium --seeds 50        # greedy vs price-guided assignment + lower bound (seeds 0..49)
 ```
 `pmedian_duel` stops when no single swap of an open and a closed site cuts the weighted distance. That is a local optimum,
 not a proven best placement, and the generated practice instances say nothing about the competition score.
+
+`gap_duel` emits integer `prices` and a `scale` so anyone can recompute `bound` without trusting the search:
+`ceil((sum_j min_i(scale*cost[i][j] + prices[i]*resource[i][j]) - sum_i prices[i]*capacity[i]) / scale)`. No feasible
+assignment costs less. An over-capacity greedy result has `valid: false`, no cost, and is left out of the savings.
+`no_solution_found` means the search failed, not that the instance is proven infeasible.
 
 ## Pack a submission
 ```sh
