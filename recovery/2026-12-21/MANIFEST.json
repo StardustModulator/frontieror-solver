@@ -1,0 +1,16 @@
+{
+  "archive_parent": "761921ac17811d8ba3f50e886f7603eeade6e910",
+  "branch": "backup/workspace-2026-12-21",
+  "breakdown": {
+    "project file": 168,
+    "solver output": 20
+  },
+  "bytes": 2678889,
+  "captured": "2026-12-21T00:45:25+05:30",
+  "checksums_sha256": "d7b5b2fb96b13cde20d17c4cfe5e43660997cfb4771912056500ebb59de4e355",
+  "paths": 188,
+  "paths_tsv_sha256": "5dd9e36782be1b078582ddc48e4c732cfc7fdbfe52166e0a91c17e8f2bdd6724",
+  "repository": "StardustModulator/frontieror-solver",
+  "schema": 1,
+  "worktrees": []
+}

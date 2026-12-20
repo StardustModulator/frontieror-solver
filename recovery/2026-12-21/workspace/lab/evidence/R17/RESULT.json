@@ -1,0 +1,26 @@
+{
+  "scope": "FrontierOR offline practice; synthetic in-memory contradictions only; no solver execution, packaging or official scores",
+  "authorship": {"model":"claude-opus-5-5", "effort":"medium", "files":["test_guard.py", "guard.py", "LEARN.md"]},
+  "cwd": "~/sylvie",
+  "commit": "50539ef1749bfef4c4e6ae08251acf986ca9386e",
+  "python": "3.14.9",
+  "ruff": "0.15.19",
+  "sha256": {
+    "lab/evidence/R14/card.py":"d0a8d56335661aaf0f905e1c2259166202f5b6a792eac7357c8f815f7c885e48",
+    "lab/parallel/qa/R14/probe.py":"1c513b54d053010b3d77423c332465d7de12271639b5dfcd2a0fb4dc438647e8",
+    "lab/evidence/R17/guard.py":"5ad51f6aea31dfa89fd27c4b6d586d699ddedd7efb4797f1e91676f0c65f6e88",
+    "lab/evidence/R17/test_guard.py":"fcdfab946e2ceae430734762ca5bc95d28e3ae99394d3b57987fba2dad0e91ab"
+  },
+  "commands": [
+    "python3 -IB lab/parallel/qa/R14/probe.py lab/evidence/R14/card.py repos/frontieror-solver/algorithms tiny_instance large_instance_ gen:s cordeau2006 nagy2015 barnhart2000 bodur2017 fischetti1998 hoffman1993",
+    "python3 -IB lab/evidence/R17/test_guard.py lab/evidence/R14/card.py repos/frontieror-solver/algorithms tiny_instance large_instance_ gen:s cordeau2006 nagy2015 barnhart2000 bodur2017 fischetti1998 hoffman1993",
+    "python3 -IB lab/evidence/R17/test_guard.py lab/evidence/R17/guard.py repos/frontieror-solver/algorithms tiny_instance large_instance_ gen:s cordeau2006 nagy2015 barnhart2000 bodur2017 fischetti1998 hoffman1993",
+    "python3 -IB lab/parallel/qa/R14/probe.py lab/evidence/R17/guard.py repos/frontieror-solver/algorithms tiny_instance large_instance_ gen:s cordeau2006 nagy2015 barnhart2000 bodur2017 fischetti1998 hoffman1993",
+    "ruff check --isolated --no-cache lab/evidence/R17",
+    "ruff format --isolated --no-cache --check lab/evidence/R17"
+  ],
+  "exit_codes": [1,1,0,0,0,0],
+  "red": {"scored":{"pass":0,"fail":252},"unscored":{"pass":0,"fail":84},"probe_not_rejected":6,"negative_control_ok":6,"replay_ok":6},
+  "green": {"scored":{"pass":252,"fail":0},"unscored":{"pass":84,"fail":0},"skipped":0,"probe_rejected":6,"observed":"MATCH FAIL null","negative_control_ok":6,"replay_ok":6},
+  "clean_means_both_runs":{"cordeau2006":"1.0108","nagy2015":"1.0833","barnhart2000":"0.9997","bodur2017":"1.0006","fischetti1998":"1.0000","hoffman1993":"1.0351"}
+}

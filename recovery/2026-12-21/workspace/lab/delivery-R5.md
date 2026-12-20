@@ -1,0 +1,26 @@
+# R5 · FrontierOR — BLOCKED (private; 2026-12-18 IST)
+
+**No commit, push, PR or merge.** Preserve `lab/delivery-R5` on `feat/sylvie-R5` at `50539ef1749bfef4c4e6ae08251acf986ca9386e` with only `forlab/sandbox.py` and `tests/test_verdict.py` staged. Original checkout clean on main before and after. No solver, data, evidence or CI files staged. No automatic retry.
+
+## Authority and source
+
+- Matched precheck and gate twice; no HOLD, active claims or queue conflict at claim. R5 QA DONE; supplemental check tested pin handling only. A different local item started in the build lane later, outside the isolated tree.
+- Existing scoped gh auth, login StardustModulator; StardustModulator/frontieror-solver PRIVATE ADMIN, default main, no fork/archive, merge commits allowed, auto-delete false. Both origin URLs exactly https://github.com/StardustModulator/frontieror-solver.git. ls-remote main matched local origin/main above and remote feature absent. No duplicate in PR history or search.
+- One active workflow `.github/workflows/ci.yml`: PR and main push, `test` on ubuntu-latest (15 min timeout), no release/deploy. No zero-cost confirmation: both authorized read-only usage queries returned HTTP 404 with a scope notice. No permission or settings changes. No remote writes.
+
+## Measured evidence
+
+- `lab/evidence/R5/preflight.py` SHA-256 `093316bb43796b85cce734b8c2f4b614616a5368f2dd9155729c022b834acec9`. Checker `2b177d20faa563eec61abe23a069a8fd5b0b5af72459fca17e1ee5390f338d94`; tiny instance `3e9d4ea8891848e9d987e3c402814820d6b603b3d7c586a6a3c37cb60c470b62`. Verified `lab/evidence/E/run-hm0b45gc` control `8a1cfd97a164c20c07dd50a2dca6831ed4ea8a98ae915f47a7d3f83766984045` and early `d645c47db9949a62fc240298f842dfaf3be4b02b09183b11c737e03441462b06` (SHA-256).
+- Python 3.12.3 `-ISB -m unittest discover -s lab/evidence/R5 -v`: 10 passed, 0 failed/skipped. Preflight early + control exited 1 and ranked only control. Worktree `run_checker` on same pair independently returned feasible vs infeasible, same objective 313.1849434640531, vehicle 0 leaving at 88.883841 before 89.883841 (constraint 11). No live or competition score.
+- Narrow adaptation only: require boolean, unambiguous and consistent checker results, finite computed objective, fresh output and successful process. No lab paths, checker execution via exec, ranking tool, third-party fixtures or logs copied. Does not implement adversarial snapshot integrity or full saved-file preflight.
+- Baseline `tests/test_checkers.py`: 37 passed. New regression red: 10 failed / 2 passed (including string false incorrectly feasible), then 12 passed. Fresh-path and exit tests red: 2 failed / 12 passed. After fixes: `tests/test_verdict.py tests/test_checkers.py tests/test_scoring.py` 82 passed, 0 failed/skipped, 13.07 s; followed by a whitespace-only return wrap. Python 3.12.3 with pytest 9.2.0 appended from the local tendarm venv, system NumPy and psutil, no frozen env. Heavy batches used headroom and bounded scope, verified cpu.max 26000 40000, memory.max 3221225472, pids.max 64. Next preflight read 90.375 and 91.625 °C and deferred before scratch dependency provisioning. Full suite, smoke bench and pack NOT verified. System interpreter lacked networkx and ortools. Review process constraints before a future full suite: existing algorithm timeout tests exercise `os.killpg`; no group kill authorized in this job.
+- Ruff 0.15.19 check and solver syntax passed. New tests and added helper range format passed; whole sandbox.py already nonconforming on base. `git diff --cached --check`, added-line scan and gitleaks 8.30.1 stdin --redact clean. Sylvie reviewed every staged line. Final SHA-256: staged diff `1b5984d492c3a3c4ace1b6cb0d47d2722daa78c6d298ae391c114e38f50f9b80`, sandbox.py `b24dc2cb55d5d107ee3e1082e52055443d668c56213489ee2127fb66a37fe478`, test_verdict.py `230c2d1dc2519034a134bed2003ffa96d7b8b0392946c7e84aad545b773b5845`.
+
+## Independent review: NOT APPROVED
+
+Subscription confirmed; foreground Claude Code `claude-opus-5-5` medium, one turn, tools disabled, empty MCP, diff only. First response not parseable, one strict retry returned passed=false, no security concerns, two compatibility concerns. Retry response text SHA-256 `6c80ce02b42293b72e525b25dc8eddcb1dfaa037adc5646eed1a6ca36ccbb79a`. Neither reviewer remains running.
+
+1. Nonzero checker exits currently become checker_error, potentially losing negative verdict diagnostics. Local starter toolkit `docs/starter-kit/toolkit/src/frontieror/checker.py:115–123` classifies nonzero as infeasible. Align status and test both positive and negative output with nonzero exit, never score either.
+2. Existing explicit result destinations now rejected, even on legitimate path reuse. No existing first-party production caller passing result_path found, but the public helper contract changed. Separate fresh checker output from caller destination; cover repeat use, an actual silent checker on a fresh path, and preservation of prior results. Also test bool and overflowing computed objectives and objective retention on infeasible output.
+
+Require a new review of corrected scope, full local verification under permitted conditions and verified no-cost CI before any delivery. No branch or queue cleanup.

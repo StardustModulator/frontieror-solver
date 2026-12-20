@@ -1,0 +1,304 @@
+{
+  "reports": {
+    "first": "results/baselines.json",
+    "second": "results/agent.json"
+  },
+  "label": "private proxy, leave-one-private-instance-out, projected from saved runs: not measured",
+  "caveat": "This backtests the selection rule on a proxy from saved runs; it is not fresh benchmark evidence. Folds share most of their instances and the solvers may have been tuned on all of them. full_data chooses and scores on the same instances, so it is optimistic.",
+  "warnings": [
+    "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+  ],
+  "factor": 1.0,
+  "time_limit_s": 60,
+  "problems": {
+    "barnhart2000": {
+      "full_data_choice": "second",
+      "flips": 1,
+      "scores": {
+        "holdout": 0.9993597990889892,
+        "full_data": 0.9995615747144937,
+        "first": 0.9994054222026616,
+        "second": 0.9995615747144937
+      },
+      "folds": [
+        {
+          "id": "barnhart2000/large_instance_1",
+          "choice": "first",
+          "decided_by": "projected",
+          "held_out_score": 0.9989911218724778,
+          "flipped": true
+        },
+        {
+          "id": "barnhart2000/large_instance_2",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 0.9988566201692202,
+          "flipped": false
+        },
+        {
+          "id": "barnhart2000/large_instance_3",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 0.9995809763251624,
+          "flipped": false
+        },
+        {
+          "id": "barnhart2000/large_instance_4",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "barnhart2000/large_instance_5",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 0.9993702770780857,
+          "flipped": false
+        }
+      ]
+    },
+    "bodur2017": {
+      "full_data_choice": "second",
+      "flips": 1,
+      "scores": {
+        "holdout": 1.00061050586354,
+        "full_data": 1.0007158170011032,
+        "first": 1.0006105058635444,
+        "second": 1.0007158170011032
+      },
+      "folds": [
+        {
+          "id": "bodur2017/large_instance_1",
+          "choice": "first",
+          "decided_by": "projected",
+          "held_out_score": 0.9994878899681023,
+          "flipped": true
+        },
+        {
+          "id": "bodur2017/large_instance_2",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0035646015334814,
+          "flipped": false
+        },
+        {
+          "id": "bodur2017/large_instance_3",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 0.999999999999995,
+          "flipped": false
+        },
+        {
+          "id": "bodur2017/large_instance_4",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.000000037816121,
+          "flipped": false
+        },
+        {
+          "id": "bodur2017/large_instance_5",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0000000000000004,
+          "flipped": false
+        }
+      ]
+    },
+    "cordeau2006": {
+      "full_data_choice": "second",
+      "flips": 1,
+      "scores": {
+        "holdout": 1.0125503934710967,
+        "full_data": 1.0129138337410555,
+        "first": 1.0126147327809372,
+        "second": 1.0129138337410555
+      },
+      "folds": [
+        {
+          "id": "cordeau2006/large_instance_1",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0459263888823367,
+          "flipped": false
+        },
+        {
+          "id": "cordeau2006/large_instance_2",
+          "choice": "first",
+          "decided_by": "projected",
+          "held_out_score": 1.0128856876097878,
+          "flipped": true
+        },
+        {
+          "id": "cordeau2006/large_instance_3",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "cordeau2006/large_instance_4",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0039398908633586,
+          "flipped": false
+        },
+        {
+          "id": "cordeau2006/large_instance_5",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0,
+          "flipped": false
+        }
+      ]
+    },
+    "fischetti1998": {
+      "full_data_choice": "first",
+      "flips": 0,
+      "scores": {
+        "holdout": 1.0,
+        "full_data": 1.0,
+        "first": 1.0,
+        "second": 1.0
+      },
+      "folds": [
+        {
+          "id": "fischetti1998/large_instance_1",
+          "choice": "first",
+          "decided_by": "input order",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "fischetti1998/large_instance_2",
+          "choice": "first",
+          "decided_by": "input order",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "fischetti1998/large_instance_3",
+          "choice": "first",
+          "decided_by": "input order",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "fischetti1998/large_instance_4",
+          "choice": "first",
+          "decided_by": "input order",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "fischetti1998/large_instance_5",
+          "choice": "first",
+          "decided_by": "input order",
+          "held_out_score": 1.0,
+          "flipped": false
+        }
+      ]
+    },
+    "hoffman1993": {
+      "full_data_choice": "second",
+      "flips": 1,
+      "scores": {
+        "holdout": 0.8926174496644295,
+        "full_data": 1.015625,
+        "first": 0.8926174496644295,
+        "second": 1.015625
+      },
+      "folds": [
+        {
+          "id": "hoffman1993/large_instance_1",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "hoffman1993/large_instance_2",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "hoffman1993/large_instance_3",
+          "choice": "first",
+          "decided_by": "input order",
+          "held_out_score": 0.46308724832214765,
+          "flipped": true
+        },
+        {
+          "id": "hoffman1993/large_instance_4",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0,
+          "flipped": false
+        },
+        {
+          "id": "hoffman1993/large_instance_5",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.0,
+          "flipped": false
+        }
+      ]
+    },
+    "nagy2015": {
+      "full_data_choice": "first",
+      "flips": 1,
+      "scores": {
+        "holdout": 1.0930892335724551,
+        "full_data": 1.095591524806948,
+        "first": 1.095591524806948,
+        "second": 1.0948734522003818
+      },
+      "folds": [
+        {
+          "id": "nagy2015/large_instance_1",
+          "choice": "first",
+          "decided_by": "projected",
+          "held_out_score": 1.0589838721889906,
+          "flipped": false
+        },
+        {
+          "id": "nagy2015/large_instance_2",
+          "choice": "first",
+          "decided_by": "projected",
+          "held_out_score": 1.1857142857142857,
+          "flipped": false
+        },
+        {
+          "id": "nagy2015/large_instance_3",
+          "choice": "first",
+          "decided_by": "projected",
+          "held_out_score": 1.0768920770532764,
+          "flipped": false
+        },
+        {
+          "id": "nagy2015/large_instance_4",
+          "choice": "second",
+          "decided_by": "projected",
+          "held_out_score": 1.099935732647815,
+          "flipped": true
+        },
+        {
+          "id": "nagy2015/large_instance_5",
+          "choice": "first",
+          "decided_by": "projected",
+          "held_out_score": 1.043920200257908,
+          "flipped": false
+        }
+      ]
+    }
+  },
+  "flips": 5,
+  "aggregate": {
+    "holdout": 0.9997045636100851,
+    "full_data": 1.0207346250439333,
+    "first": 1.0001399392197534,
+    "second": 1.0206149462761724
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "scope": "FrontierOR private practice regression; R28 suite and adapter, R26 gate, R17 validated saved records, R21 priorities and forlab scoring. SmartOR/FrontierOR authors, CC BY 4.0, local derivative. Synthetic nested stream and duplicate injections. No solver, algorithm change, feasibility rerun, submission or official score.",
+  "author": "Claude Code: replay.py, LEARN.md excerpts, results template. Sylvie: review, local execution and verification fields.",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "cwd": "~/sylvie",
+  "repo_sha": "50539ef1749bfef4c4e6ae08251acf986ca9386e",
+  "python": "3.14.9",
+  "ruff": "0.15.19",
+  "files": {
+    "replay.py": "6be859b6380a11dd129f95f8f38ae41f790cc934d490267826f1d48021269f22",
+    "LEARN.md": "ba1d6da32f8007c502805d9b126a3de7af8e3b8c53daadd7652674e702bff237",
+    "lab/evidence/R28/test_stream.py": "797c51944778e469b99f358d01fbf7c88819e4c456edac81b111120fbbf76497",
+    "lab/evidence/R28/stream.py": "f17028902e4cedb643783aed46b71783336135000513d2cbcd7ad953a06b4a39",
+    "lab/evidence/R26/guard.py": "24e90601917eae392889975733b842dfea9b0c024e4d834091d348b265189d59",
+    "lab/evidence/R17/guard.py": "5ad51f6aea31dfa89fd27c4b6d586d699ddedd7efb4797f1e91676f0c65f6e88",
+    "lab/evidence/R21/RESULT.json": "b656a63ce0a9753ca5b5ca2f71aaed82ec7ee4976510398a7a6fbeda912a7dfd"
+  },
+  "commands": [
+    {"cmd":"OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 python3 -IB lab/parallel/qa/R28/probe.py lab/evidence/R28/test_stream.py lab/evidence/R28/stream.py check_rows rank rank", "exit_code":1, "control":"prebound sink: AssertionError({}); one call, three rows; fresh adapter control passed"},
+    {"cmd":"env -u FORLAB_ROOT python3 -IB lab/evidence/R28/test_stream.py lab/evidence/R28/stream.py repos/frontieror-solver forlab lab/evidence/R17/guard.py tiny_instance large_instance_ gen:s lab/evidence/R21/RESULT.json", "exit_code":0, "control":"real original suite: rows equal 3; duplicate cases passed: 8"},
+    {"cmd":"env -u FORLAB_ROOT python3 -IB lab/evidence/R45/replay.py lab/evidence/R28/test_stream.py lab/evidence/R28/stream.py repos/frontieror-solver forlab lab/evidence/R17/guard.py tiny_instance large_instance_ gen:s lab/evidence/R21/RESULT.json barnhart2000 large_instance_5 large_instance_3", "exit_code":0},
+    {"cmd":"env -u FORLAB_ROOT python3 -IBO lab/evidence/R45/replay.py lab/evidence/R28/test_stream.py lab/evidence/R28/stream.py repos/frontieror-solver forlab lab/evidence/R17/guard.py tiny_instance large_instance_ gen:s lab/evidence/R21/RESULT.json barnhart2000 large_instance_5 large_instance_3", "exit_code":1, "control":"refused stripped assertions"},
+    {"cmd":"ruff check --no-cache --config repos/frontieror-solver/pyproject.toml lab/evidence/R45", "exit_code":0},
+    {"cmd":"ruff format --check --isolated --no-cache --line-length 100 lab/evidence/R45", "exit_code":0}
+  ],
+  "measurements": {
+    "python_lines":129,
+    "original_synthetic_loader_at_R26_guard_line_18":"check_rows.<locals>.<lambda>",
+    "direct_batches":[{"g":[{"k":0,"m":[[0],[0,0]]},{"k":1,"m":[[1],[0,0,1]]},{"k":2,"m":[[2],[0,0,1,2]]}]}],
+    "live_after_drain":{"k":3,"m":[[3],[0,0,1,2,3]]},
+    "distinct_mutable_objects":12,
+    "shared_with_live":0,
+    "rejected_duplicate_errors":8,
+    "duplicate_loader_or_scorer_calls":0,
+    "successful_mode_calls":4,
+    "modes":["fresh normal","fresh reversed","shared normal","shared reversed"],
+    "per_mode":{"groups":6,"rows":48,"null":12,"recomputed":36,"incumbent":12,"cutoff":22,"ranked":2,"exact_objective_score_sequence":true,"priorities":[["barnhart2000","large_instance_5",4768.0],["barnhart2000","large_instance_3",4773.0]]},
+    "stdout_excerpt":"duplicate cases passed: 8\nfresh normal 6 36 {'rows': 48, 'null': 12, 'incumbent': 12, 'cutoff': 22, 'ranked': 2} [('large_instance_5', 4768.0), ('large_instance_3', 4773.0)]",
+    "wall_seconds":1.303,
+    "replay_script":{"passed":1,"failed":0,"skipped":0}
+  },
+  "outcome":"PASS. Only the isolated prebound sink bypassed capture. The real R26 delegate performs a second dynamic load, intercepted by the old fixture. The full original suite reached duplicate checks. No scoring defect demonstrated."
+}

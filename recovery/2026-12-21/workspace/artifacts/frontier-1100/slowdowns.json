@@ -1,0 +1,810 @@
+[
+  {
+    "reports": {
+      "first": "results/baselines.json",
+      "second": "results/agent.json"
+    },
+    "label": "private proxy, in-sample, projected from saved runs: not measured",
+    "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+    "warnings": [
+      "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+    ],
+    "factor": 1.0,
+    "time_limit_s": 60,
+    "problems": {
+      "barnhart2000": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.9994054222026616,
+          "projected": 0.9994054222026616
+        },
+        "second": {
+          "nominal": 0.9995615747144937,
+          "projected": 0.9995615747144937
+        }
+      },
+      "bodur2017": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0006105058635444,
+          "projected": 1.0006105058635444
+        },
+        "second": {
+          "nominal": 1.0007158170011032,
+          "projected": 1.0007158170011032
+        }
+      },
+      "cordeau2006": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0126147327809372,
+          "projected": 1.0126147327809372
+        },
+        "second": {
+          "nominal": 1.0129138337410555,
+          "projected": 1.0129138337410555
+        }
+      },
+      "fischetti1998": {
+        "choice": "first",
+        "decided_by": "input order",
+        "first": {
+          "nominal": 1.0,
+          "projected": 1.0
+        },
+        "second": {
+          "nominal": 1.0,
+          "projected": 1.0
+        }
+      },
+      "hoffman1993": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.8926174496644295,
+          "projected": 0.8926174496644295
+        },
+        "second": {
+          "nominal": 1.015625,
+          "projected": 1.015625
+        }
+      },
+      "nagy2015": {
+        "choice": "first",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.095591524806948,
+          "projected": 1.095591524806948
+        },
+        "second": {
+          "nominal": 1.0948734522003818,
+          "projected": 1.0948734522003818
+        }
+      }
+    },
+    "aggregate": {
+      "first": {
+        "nominal": 1.0001399392197534,
+        "projected": 1.0001399392197534
+      },
+      "second": {
+        "nominal": 1.0206149462761724,
+        "projected": 1.0206149462761724
+      },
+      "mixed": {
+        "nominal": 1.0207346250439333,
+        "projected": 1.0207346250439333
+      }
+    }
+  },
+  {
+    "reports": {
+      "first": "results/baselines.json",
+      "second": "results/agent.json"
+    },
+    "label": "private proxy, in-sample, projected from saved runs: not measured",
+    "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+    "warnings": [
+      "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+    ],
+    "factor": 1.03,
+    "time_limit_s": 60,
+    "problems": {
+      "barnhart2000": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.9994054222026616,
+          "projected": 0.9994054222026616
+        },
+        "second": {
+          "nominal": 0.9995615747144937,
+          "projected": 0.9995615747144937
+        }
+      },
+      "bodur2017": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0006105058635444,
+          "projected": 1.0006105058635444
+        },
+        "second": {
+          "nominal": 1.0007158170011032,
+          "projected": 1.0007158170011032
+        }
+      },
+      "cordeau2006": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0126147327809372,
+          "projected": 1.0126147327809372
+        },
+        "second": {
+          "nominal": 1.0129138337410555,
+          "projected": 1.0129138337410555
+        }
+      },
+      "fischetti1998": {
+        "choice": "first",
+        "decided_by": "input order",
+        "first": {
+          "nominal": 1.0,
+          "projected": 1.0
+        },
+        "second": {
+          "nominal": 1.0,
+          "projected": 1.0
+        }
+      },
+      "hoffman1993": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.8926174496644295,
+          "projected": 0.8926174496644295
+        },
+        "second": {
+          "nominal": 1.015625,
+          "projected": 1.015625
+        }
+      },
+      "nagy2015": {
+        "choice": "first",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.095591524806948,
+          "projected": 1.095591524806948
+        },
+        "second": {
+          "nominal": 1.0948734522003818,
+          "projected": 1.0948734522003818
+        }
+      }
+    },
+    "aggregate": {
+      "first": {
+        "nominal": 1.0001399392197534,
+        "projected": 1.0001399392197534
+      },
+      "second": {
+        "nominal": 1.0206149462761724,
+        "projected": 1.0206149462761724
+      },
+      "mixed": {
+        "nominal": 1.0207346250439333,
+        "projected": 1.0207346250439333
+      }
+    }
+  },
+  {
+    "reports": {
+      "first": "results/baselines.json",
+      "second": "results/agent.json"
+    },
+    "label": "private proxy, in-sample, projected from saved runs: not measured",
+    "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+    "warnings": [
+      "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+    ],
+    "factor": 1.05,
+    "time_limit_s": 60,
+    "problems": {
+      "barnhart2000": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.9994054222026616,
+          "projected": 0.9994054222026616
+        },
+        "second": {
+          "nominal": 0.9995615747144937,
+          "projected": 0.9995615747144937
+        }
+      },
+      "bodur2017": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0006105058635444,
+          "projected": 1.0006105058635444
+        },
+        "second": {
+          "nominal": 1.0007158170011032,
+          "projected": 1.0007158170011032
+        }
+      },
+      "cordeau2006": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0126147327809372,
+          "projected": 1.0126147327809372
+        },
+        "second": {
+          "nominal": 1.0129138337410555,
+          "projected": 1.0129138337410555
+        }
+      },
+      "fischetti1998": {
+        "choice": "first",
+        "decided_by": "input order",
+        "first": {
+          "nominal": 1.0,
+          "projected": 1.0
+        },
+        "second": {
+          "nominal": 1.0,
+          "projected": 1.0
+        }
+      },
+      "hoffman1993": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.8926174496644295,
+          "projected": 0.6926174496644295
+        },
+        "second": {
+          "nominal": 1.015625,
+          "projected": 1.015625
+        }
+      },
+      "nagy2015": {
+        "choice": "first",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.095591524806948,
+          "projected": 1.095591524806948
+        },
+        "second": {
+          "nominal": 1.0948734522003818,
+          "projected": 1.0948734522003818
+        }
+      }
+    },
+    "aggregate": {
+      "first": {
+        "nominal": 1.0001399392197534,
+        "projected": 0.9668066058864202
+      },
+      "second": {
+        "nominal": 1.0206149462761724,
+        "projected": 1.0206149462761724
+      },
+      "mixed": {
+        "nominal": 1.0207346250439333,
+        "projected": 1.0207346250439333
+      }
+    }
+  },
+  {
+    "reports": {
+      "first": "results/baselines.json",
+      "second": "results/agent.json"
+    },
+    "label": "private proxy, in-sample, projected from saved runs: not measured",
+    "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+    "warnings": [
+      "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+    ],
+    "factor": 1.07,
+    "time_limit_s": 60,
+    "problems": {
+      "barnhart2000": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.9994054222026616,
+          "projected": 0.9994054222026616
+        },
+        "second": {
+          "nominal": 0.9995615747144937,
+          "projected": 0.9995615747144937
+        }
+      },
+      "bodur2017": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0006105058635444,
+          "projected": 1.0006105058635444
+        },
+        "second": {
+          "nominal": 1.0007158170011032,
+          "projected": 1.0007158170011032
+        }
+      },
+      "cordeau2006": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0126147327809372,
+          "projected": 1.0126147327809372
+        },
+        "second": {
+          "nominal": 1.0129138337410555,
+          "projected": 1.0129138337410555
+        }
+      },
+      "fischetti1998": {
+        "choice": "first",
+        "decided_by": "input order",
+        "first": {
+          "nominal": 1.0,
+          "projected": 1.0
+        },
+        "second": {
+          "nominal": 1.0,
+          "projected": 1.0
+        }
+      },
+      "hoffman1993": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.8926174496644295,
+          "projected": 0.6926174496644295
+        },
+        "second": {
+          "nominal": 1.015625,
+          "projected": 0.815625
+        }
+      },
+      "nagy2015": {
+        "choice": "first",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.095591524806948,
+          "projected": 1.095591524806948
+        },
+        "second": {
+          "nominal": 1.0948734522003818,
+          "projected": 1.0948734522003818
+        }
+      }
+    },
+    "aggregate": {
+      "first": {
+        "nominal": 1.0001399392197534,
+        "projected": 0.9668066058864202
+      },
+      "second": {
+        "nominal": 1.0206149462761724,
+        "projected": 0.987281612942839
+      },
+      "mixed": {
+        "nominal": 1.0207346250439333,
+        "projected": 0.9874012917106002
+      }
+    }
+  },
+  {
+    "reports": {
+      "first": "results/baselines.json",
+      "second": "results/agent.json"
+    },
+    "label": "private proxy, in-sample, projected from saved runs: not measured",
+    "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+    "warnings": [
+      "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+    ],
+    "factor": 1.075,
+    "time_limit_s": 60,
+    "problems": {
+      "barnhart2000": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.9994054222026616,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 0.9995615747144937,
+          "projected": 0.9995615747144937
+        }
+      },
+      "bodur2017": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0006105058635444,
+          "projected": 1.0006105058635444
+        },
+        "second": {
+          "nominal": 1.0007158170011032,
+          "projected": 1.0007158170011032
+        }
+      },
+      "cordeau2006": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0126147327809372,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0129138337410555,
+          "projected": 1.0129138337410555
+        }
+      },
+      "fischetti1998": {
+        "choice": "first",
+        "decided_by": "input order",
+        "first": {
+          "nominal": 1.0,
+          "projected": 1.0
+        },
+        "second": {
+          "nominal": 1.0,
+          "projected": 1.0
+        }
+      },
+      "hoffman1993": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.8926174496644295,
+          "projected": 0.6926174496644295
+        },
+        "second": {
+          "nominal": 1.015625,
+          "projected": 0.815625
+        }
+      },
+      "nagy2015": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.095591524806948,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0948734522003818,
+          "projected": 1.0948734522003818
+        }
+      }
+    },
+    "aggregate": {
+      "first": {
+        "nominal": 1.0001399392197534,
+        "projected": 0.448871325921329
+      },
+      "second": {
+        "nominal": 1.0206149462761724,
+        "projected": 0.987281612942839
+      },
+      "mixed": {
+        "nominal": 1.0206149462761724,
+        "projected": 0.987281612942839
+      }
+    }
+  },
+  {
+    "reports": {
+      "first": "results/baselines.json",
+      "second": "results/agent.json"
+    },
+    "label": "private proxy, in-sample, projected from saved runs: not measured",
+    "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+    "warnings": [
+      "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+    ],
+    "factor": 1.08,
+    "time_limit_s": 60,
+    "problems": {
+      "barnhart2000": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.9994054222026616,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 0.9995615747144937,
+          "projected": 0.9995615747144937
+        }
+      },
+      "bodur2017": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0006105058635444,
+          "projected": 1.0006105058635444
+        },
+        "second": {
+          "nominal": 1.0007158170011032,
+          "projected": 1.0007158170011032
+        }
+      },
+      "cordeau2006": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0126147327809372,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0129138337410555,
+          "projected": 1.0129138337410555
+        }
+      },
+      "fischetti1998": {
+        "choice": "first",
+        "decided_by": "input order",
+        "first": {
+          "nominal": 1.0,
+          "projected": 1.0
+        },
+        "second": {
+          "nominal": 1.0,
+          "projected": 1.0
+        }
+      },
+      "hoffman1993": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.8926174496644295,
+          "projected": 0.6926174496644295
+        },
+        "second": {
+          "nominal": 1.015625,
+          "projected": 0.815625
+        }
+      },
+      "nagy2015": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.095591524806948,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0948734522003818,
+          "projected": 1.0948734522003818
+        }
+      }
+    },
+    "aggregate": {
+      "first": {
+        "nominal": 1.0001399392197534,
+        "projected": 0.448871325921329
+      },
+      "second": {
+        "nominal": 1.0206149462761724,
+        "projected": 0.987281612942839
+      },
+      "mixed": {
+        "nominal": 1.0206149462761724,
+        "projected": 0.987281612942839
+      }
+    }
+  },
+  {
+    "reports": {
+      "first": "results/baselines.json",
+      "second": "results/agent.json"
+    },
+    "label": "private proxy, in-sample, projected from saved runs: not measured",
+    "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+    "warnings": [
+      "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+    ],
+    "factor": 1.1,
+    "time_limit_s": 60,
+    "problems": {
+      "barnhart2000": {
+        "choice": "second",
+        "decided_by": "nominal",
+        "first": {
+          "nominal": 0.9994054222026616,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 0.9995615747144937,
+          "projected": 0.0
+        }
+      },
+      "bodur2017": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0006105058635444,
+          "projected": 0.8006105058635455
+        },
+        "second": {
+          "nominal": 1.0007158170011032,
+          "projected": 1.0007158170011032
+        }
+      },
+      "cordeau2006": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0126147327809372,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0129138337410555,
+          "projected": 0.2
+        }
+      },
+      "fischetti1998": {
+        "choice": "first",
+        "decided_by": "input order",
+        "first": {
+          "nominal": 1.0,
+          "projected": 1.0
+        },
+        "second": {
+          "nominal": 1.0,
+          "projected": 1.0
+        }
+      },
+      "hoffman1993": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.8926174496644295,
+          "projected": 0.4
+        },
+        "second": {
+          "nominal": 1.015625,
+          "projected": 0.6
+        }
+      },
+      "nagy2015": {
+        "choice": "first",
+        "decided_by": "nominal",
+        "first": {
+          "nominal": 1.095591524806948,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0948734522003818,
+          "projected": 0.0
+        }
+      }
+    },
+    "aggregate": {
+      "first": {
+        "nominal": 1.0001399392197534,
+        "projected": 0.36676841764392426
+      },
+      "second": {
+        "nominal": 1.0206149462761724,
+        "projected": 0.46678596950018386
+      },
+      "mixed": {
+        "nominal": 1.0207346250439333,
+        "projected": 0.46678596950018386
+      }
+    }
+  },
+  {
+    "reports": {
+      "first": "results/baselines.json",
+      "second": "results/agent.json"
+    },
+    "label": "private proxy, in-sample, projected from saved runs: not measured",
+    "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+    "warnings": [
+      "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+    ],
+    "factor": 1.2,
+    "time_limit_s": 60,
+    "problems": {
+      "barnhart2000": {
+        "choice": "second",
+        "decided_by": "nominal",
+        "first": {
+          "nominal": 0.9994054222026616,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 0.9995615747144937,
+          "projected": 0.0
+        }
+      },
+      "bodur2017": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0006105058635444,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0007158170011032,
+          "projected": 1.0007158170011032
+        }
+      },
+      "cordeau2006": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 1.0126147327809372,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0129138337410555,
+          "projected": 0.2
+        }
+      },
+      "fischetti1998": {
+        "choice": "first",
+        "decided_by": "input order",
+        "first": {
+          "nominal": 1.0,
+          "projected": 1.0
+        },
+        "second": {
+          "nominal": 1.0,
+          "projected": 1.0
+        }
+      },
+      "hoffman1993": {
+        "choice": "second",
+        "decided_by": "projected",
+        "first": {
+          "nominal": 0.8926174496644295,
+          "projected": 0.2
+        },
+        "second": {
+          "nominal": 1.015625,
+          "projected": 0.6
+        }
+      },
+      "nagy2015": {
+        "choice": "first",
+        "decided_by": "nominal",
+        "first": {
+          "nominal": 1.095591524806948,
+          "projected": 0.0
+        },
+        "second": {
+          "nominal": 1.0948734522003818,
+          "projected": 0.0
+        }
+      }
+    },
+    "aggregate": {
+      "first": {
+        "nominal": 1.0001399392197534,
+        "projected": 0.19999999999999998
+      },
+      "second": {
+        "nominal": 1.0206149462761724,
+        "projected": 0.46678596950018386
+      },
+      "mixed": {
+        "nominal": 1.0207346250439333,
+        "projected": 0.46678596950018386
+      }
+    }
+  }
+]

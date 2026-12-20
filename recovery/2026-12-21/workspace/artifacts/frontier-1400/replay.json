@@ -1,0 +1,125 @@
+{
+  "reports": {
+    "first": "results/baselines.json",
+    "second": "results/agent.json"
+  },
+  "output": "/home/stellarmodulator/sylvie/artifacts/frontier-1400/replay.zip",
+  "sha256": "5a9ad8b943faa82f6df004ff8c0e272e5eb381172d998d25e30ec07d9b1cb669",
+  "bytes": 43712,
+  "python_files": {
+    "barnhart2000": 1,
+    "bodur2017": 1,
+    "cordeau2006": 1,
+    "fischetti1998": 1,
+    "hoffman1993": 1,
+    "nagy2015": 1
+  },
+  "members": {
+    "barnhart2000/solve.py": "f93e03103e0d9f448c99fab98983aa2da5bef68342c5f75af24b163e51694b45",
+    "bodur2017/solve.py": "403d6144e7d71fc9c21e74c28bb43932a614f898944cb4e117a947b916c64571",
+    "cordeau2006/solve.py": "27aa1467f3e039bb8e5e4998291e37c4a5cfebad4bcd452ddf585d99da42cffe",
+    "fischetti1998/solve.py": "f80808798c9d9523158c65b60a871840f57e5e305cd69444f0084f481a1d720b",
+    "hoffman1993/solve.py": "bebce69554b1e41f1feb636aac9d662189f785318933338bc6b50f24562759c1",
+    "nagy2015/solve.py": "53393e9eab6c611a04e76505727372677c3545b8f6fdf1a7d183e7c93434d63c"
+  },
+  "evidence": "Bench reports do not record solver hashes, so there is no evidence that the benchmarked runs used the bytes packed here. The scores describe the saved runs, not this archive.",
+  "roots": {
+    "first": "baselines",
+    "second": "algorithms"
+  },
+  "label": "private proxy, in-sample, projected from saved runs: not measured",
+  "caveat": "The choice is made and scored on the same instances, so the mixed score is optimistic: its projection can never be below either report's. Bench the chosen solvers together on held-out instances before relying on it, and check that each may be submitted (docs/RULES.md).",
+  "warnings": [
+    "bench job counts differ (3 vs 1): CPU contention may bias runtimes and scores"
+  ],
+  "factor": 1.1,
+  "time_limit_s": 60,
+  "problems": {
+    "barnhart2000": {
+      "choice": "second",
+      "decided_by": "nominal",
+      "first": {
+        "nominal": 0.9994054222026616,
+        "projected": 0.0
+      },
+      "second": {
+        "nominal": 0.9995615747144937,
+        "projected": 0.0
+      }
+    },
+    "bodur2017": {
+      "choice": "second",
+      "decided_by": "projected",
+      "first": {
+        "nominal": 1.0006105058635444,
+        "projected": 0.8006105058635455
+      },
+      "second": {
+        "nominal": 1.0007158170011032,
+        "projected": 1.0007158170011032
+      }
+    },
+    "cordeau2006": {
+      "choice": "second",
+      "decided_by": "projected",
+      "first": {
+        "nominal": 1.0126147327809372,
+        "projected": 0.0
+      },
+      "second": {
+        "nominal": 1.0129138337410555,
+        "projected": 0.2
+      }
+    },
+    "fischetti1998": {
+      "choice": "first",
+      "decided_by": "input order",
+      "first": {
+        "nominal": 1.0,
+        "projected": 1.0
+      },
+      "second": {
+        "nominal": 1.0,
+        "projected": 1.0
+      }
+    },
+    "hoffman1993": {
+      "choice": "second",
+      "decided_by": "projected",
+      "first": {
+        "nominal": 0.8926174496644295,
+        "projected": 0.4
+      },
+      "second": {
+        "nominal": 1.015625,
+        "projected": 0.6
+      }
+    },
+    "nagy2015": {
+      "choice": "first",
+      "decided_by": "nominal",
+      "first": {
+        "nominal": 1.095591524806948,
+        "projected": 0.0
+      },
+      "second": {
+        "nominal": 1.0948734522003818,
+        "projected": 0.0
+      }
+    }
+  },
+  "aggregate": {
+    "first": {
+      "nominal": 1.0001399392197534,
+      "projected": 0.36676841764392426
+    },
+    "second": {
+      "nominal": 1.0206149462761724,
+      "projected": 0.46678596950018386
+    },
+    "mixed": {
+      "nominal": 1.0207346250439333,
+      "projected": 0.46678596950018386
+    }
+  }
+}

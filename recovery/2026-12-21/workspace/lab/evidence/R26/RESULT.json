@@ -1,0 +1,26 @@
+{
+  "scope": "FrontierOR offline practice; exact instance strings within each problem after R17 acceptance. Saved data only, no solver, feasibility recheck, packaging or official score. Not a check for missing or renamed instances.",
+  "data": "SmartOR/FrontierOR authors, CC BY 4.0; local benchmark derivative and R21 priorities",
+  "repo_sha": "50539ef1749bfef4c4e6ae08251acf986ca9386e",
+  "authorship": {"model":"claude-opus-5-5","effort":"medium","files":["test_guard.py","guard.py","LEARN.md (excerpts)"]},
+  "cwd":"~/sylvie",
+  "python":"3.14.9",
+  "ruff":"0.15.19",
+  "red": [
+    {"command":"python3 -IB lab/parallel/qa/R21/test.py lab/evidence/R21/rank.py lab/evidence/R21/RESULT.json", "exit":1, "accepted":["large_instance_3","large_instance_3"]},
+    {"command":"python3 -IB lab/parallel/qa/R21/test.py lab/evidence/R21/rank.py lab/evidence/R21/RESULT.json reverse", "exit":1, "accepted":["large_instance_5","large_instance_5"]},
+    {"command":"first green command before guard.py existed (fallback R21)", "exit":1, "error":"accepted duplicate None/None"}
+  ],
+  "green": [
+    {"command":"env -u FORLAB_ROOT python3 -IB lab/evidence/R26/test_guard.py repos/frontieror-solver forlab lab/evidence/R17/guard.py tiny_instance large_instance_ gen:s lab/evidence/R21/RESULT.json", "exit":0, "accepted_problems":6, "recomputed":36, "cross_problem_shared_ids_allowed":true, "exact_R21_counts_and_priorities":true, "counts":{"rows":48,"null":12,"incumbent":12,"cutoff":22,"ranked":2}, "scorer_calls_per_rejected_mutation":[0,0,0,0], "mutations":["null/null","scored/scored","null/scored","scored/null"]},
+    {"command":"python3 -IB lab/parallel/qa/R21/test.py lab/evidence/R26/guard.py lab/evidence/R21/RESULT.json", "exit":0, "rejected":"duplicate id 'large_instance_3' in group 'barnhart2000'"},
+    {"command":"python3 -IB lab/parallel/qa/R21/test.py lab/evidence/R26/guard.py lab/evidence/R21/RESULT.json reverse", "exit":0, "rejected":"duplicate id 'large_instance_5' in group 'barnhart2000'"}
+  ],
+  "clean_order":[["barnhart2000","large_instance_5"],["barnhart2000","large_instance_3"]],
+  "green_scripts":{"passed":3,"failed":0,"skipped":0},
+  "checks":[
+    {"command":"ruff check --no-cache --config repos/frontieror-solver/pyproject.toml lab/evidence/R26", "exit":0},
+    {"command":"ruff format --no-cache --check --isolated --line-length 100 lab/evidence/R26", "exit":0},
+    {"command":"~/.local/share/sylvie/gitleaks-8.30.1/gitleaks dir --redact --no-banner lab/evidence/R26", "scope":"source, tests and lesson", "exit":0}
+  ]
+}

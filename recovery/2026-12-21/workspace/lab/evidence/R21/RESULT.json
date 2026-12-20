@@ -1,0 +1,27 @@
+{
+  "scope": "FrontierOR offline practice only; saved evaluations, no solver or feasibility rerun, no official score or ranking",
+  "data": "SmartOR/FrontierOR authors, CC BY 4.0; audited derivative in repos/frontieror-solver/data/benchmark; derived deficits",
+  "commit": "50539ef1749bfef4c4e6ae08251acf986ca9386e",
+  "authorship": {"model":"claude-opus-5-5", "effort":"medium", "files":["test_rank.py","test_rank_cutoff.py","rank.py","LEARN.md"]},
+  "verification": {"python":"3.14.9", "ruff":"0.15.19", "cwd":"~/sylvie", "scripts_passed":2, "scripts_failed":0, "scripts_skipped":0},
+  "commands": [
+    "python3 -IB lab/evidence/R21/test_rank.py repos/frontieror-solver forlab lab/evidence/R17/guard.py tiny_instance large_instance_ gen:s barnhart2000",
+    "python3 -IB lab/evidence/R21/test_rank_cutoff.py",
+    "ruff check --config repos/frontieror-solver/pyproject.toml --no-cache lab/evidence/R21",
+    "ruff format --isolated --no-cache --line-length 100 --check lab/evidence/R21"
+  ],
+  "exit_codes": [0,0,0,0],
+  "test_first": {"first_command_before_rank_py_exit":1,"assertion":"RED baseline: card accepts stale score; add rank.py"},
+  "in_memory_control": {"case":"barnhart2000/large_instance_5", "objective_changed_to":4761.0, "R17":"MATCH PASS", "R17_mean":"0.9997", "R21":"ValueError: barnhart2000/large_instance_5: stale score 0.9985318791946308 != 1.0", "ranking":null},
+  "accepted_problems":6,
+  "recomputed":36,
+  "max_abs_difference":0.0,
+  "score_tolerance":1e-12,
+  "minimum_exclusive_deficit":0.000001,
+  "excluded_noise":{"case":"bodur2017/large_instance_3", "deficit":4.9960036108132044e-15},
+  "counts":{"rows":48,"null":12,"incumbent":12,"cutoff":22,"ranked":2},
+  "priorities":[
+    {"name":"barnhart2000","instance":"large_instance_5","objective":4768.0,"reference":4761.0,"score":0.9985318791946308,"deficit":0.0014681208053691774},
+    {"name":"barnhart2000","instance":"large_instance_3","objective":4773.0,"reference":4771.0,"score":0.9995809763251624,"deficit":0.00041902367483759306}
+  ]
+}

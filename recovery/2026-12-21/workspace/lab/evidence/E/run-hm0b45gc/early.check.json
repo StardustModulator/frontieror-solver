@@ -1,0 +1,19 @@
+{
+  "feasible": false,
+  "violated_constraints": [
+    11
+  ],
+  "violations": [
+    "Constraint (11): Vehicle 0 origin depot: B=88.883841 < earliest=89.883841"
+  ],
+  "violation_magnitudes": [
+    {
+      "constraint": 11,
+      "lhs": 88.883841,
+      "rhs": 89.883841,
+      "raw_excess": 1.0,
+      "normalizer": 89.883841,
+      "ratio": 0.011125470261111783
+    }
+  ]
+}

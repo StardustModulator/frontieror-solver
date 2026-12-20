@@ -1,0 +1,244 @@
+{
+  "meta": {
+    "algo_root": "/home/stellarmodulator/sylvie/artifacts/frontier-1400/unpacked",
+    "time_limit_s": 60,
+    "reserve_seconds": 0,
+    "budgets_s": {
+      "cordeau2006": {
+        "watchdog": 60,
+        "solver": 60
+      },
+      "fischetti1998": {
+        "watchdog": 60,
+        "solver": 60
+      },
+      "barnhart2000": {
+        "watchdog": 60,
+        "solver": 60
+      },
+      "hoffman1993": {
+        "watchdog": 60,
+        "solver": 60
+      },
+      "bodur2017": {
+        "watchdog": 60,
+        "solver": 60
+      },
+      "nagy2015": {
+        "watchdog": 60,
+        "solver": 60
+      }
+    },
+    "jobs": 1,
+    "mem_mode": "both",
+    "wall_s": 103.6,
+    "date": "2026-12-20 14:10:07 IST",
+    "python": "3.12.3"
+  },
+  "summary": {
+    "problems": {
+      "cordeau2006": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.4123,
+        "mean_runtime_s": 24.74
+      },
+      "fischetti1998": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.2333,
+        "mean_runtime_s": 14.0
+      },
+      "barnhart2000": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.0327,
+        "mean_runtime_s": 1.96
+      },
+      "hoffman1993": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.0188,
+        "mean_runtime_s": 1.13
+      },
+      "bodur2017": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.0835,
+        "mean_runtime_s": 5.01
+      },
+      "nagy2015": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.9315,
+        "mean_runtime_s": 55.89
+      }
+    },
+    "overall_mean_score": 1.0,
+    "overall_time_share": 0.2853,
+    "passed_problems": 6,
+    "num_problems": 6,
+    "private_only": false
+  },
+  "summary_private_only": {
+    "problems": {
+      "cordeau2006": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.4123,
+        "mean_runtime_s": 24.74
+      },
+      "fischetti1998": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.2333,
+        "mean_runtime_s": 14.0
+      },
+      "barnhart2000": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.0327,
+        "mean_runtime_s": 1.96
+      },
+      "hoffman1993": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.0188,
+        "mean_runtime_s": 1.13
+      },
+      "bodur2017": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.0835,
+        "mean_runtime_s": 5.01
+      },
+      "nagy2015": {
+        "mean_score": 1.0,
+        "feasible": 1,
+        "instances": 1,
+        "all_feasible": true,
+        "mean_time_share": 0.9315,
+        "mean_runtime_s": 55.89
+      }
+    },
+    "overall_mean_score": 1.0,
+    "overall_time_share": 0.2853,
+    "passed_problems": 6,
+    "num_problems": 6,
+    "private_only": true
+  },
+  "results": [
+    {
+      "problem": "cordeau2006",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0000000000000002,
+      "objective": 313.1849434640531,
+      "reference": 313.18494346405316,
+      "reference_status": "optimal",
+      "runtime_s": 24.736,
+      "time_share": 0.41226860291693207,
+      "peak_rss_mb": 42.4,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "fischetti1998",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 287.0,
+      "reference": 287.0,
+      "reference_status": "optimal",
+      "runtime_s": 14.0,
+      "time_share": 0.2333393090166889,
+      "peak_rss_mb": 167.7,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "barnhart2000",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 64.0,
+      "reference": 64.0,
+      "reference_status": "optimal",
+      "runtime_s": 1.963,
+      "time_share": 0.032721454833032716,
+      "peak_rss_mb": 84.9,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 16.0,
+      "reference": 16.0,
+      "reference_status": "optimal",
+      "runtime_s": 1.128,
+      "time_share": 0.018807485933454396,
+      "peak_rss_mb": 77.5,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "bodur2017",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0000000000000007,
+      "objective": 74706.08988139464,
+      "reference": 74706.08988139468,
+      "reference_status": "optimal",
+      "runtime_s": 5.011,
+      "time_share": 0.0835220017999139,
+      "peak_rss_mb": 68.7,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "nagy2015",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 948.0,
+      "reference": 948.0,
+      "reference_status": "optimal",
+      "runtime_s": 55.888,
+      "time_share": 0.9314676126668928,
+      "peak_rss_mb": 13.2,
+      "message": "",
+      "violations": []
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+[
+  {
+    "case": "original",
+    "structural_pass": true,
+    "provenance_pass": true,
+    "matched": 6,
+    "recorded": 6,
+    "issues": []
+  },
+  {
+    "case": "different-build",
+    "structural_pass": true,
+    "provenance_pass": false,
+    "matched": 0,
+    "recorded": 6,
+    "issues": [
+      {
+        "file": "barnhart2000/solve.py",
+        "line": null,
+        "error": "SHA256 differs from the provenance record"
+      },
+      {
+        "file": "bodur2017/solve.py",
+        "line": null,
+        "error": "SHA256 differs from the provenance record"
+      },
+      {
+        "file": "cordeau2006/solve.py",
+        "line": null,
+        "error": "SHA256 differs from the provenance record"
+      },
+      {
+        "file": "fischetti1998/solve.py",
+        "line": null,
+        "error": "SHA256 differs from the provenance record"
+      },
+      {
+        "file": "hoffman1993/solve.py",
+        "line": null,
+        "error": "SHA256 differs from the provenance record"
+      },
+      {
+        "file": "nagy2015/solve.py",
+        "line": null,
+        "error": "SHA256 differs from the provenance record"
+      }
+    ]
+  },
+  {
+    "case": "extra-file",
+    "structural_pass": true,
+    "provenance_pass": false,
+    "matched": 6,
+    "recorded": 6,
+    "issues": [
+      {
+        "file": "barnhart2000/stale.txt",
+        "line": null,
+        "error": "extra: not listed in the provenance record"
+      }
+    ]
+  },
+  {
+    "case": "swapped",
+    "structural_pass": true,
+    "provenance_pass": false,
+    "matched": 4,
+    "recorded": 6,
+    "issues": [
+      {
+        "file": "barnhart2000/solve.py",
+        "line": null,
+        "error": "SHA256 differs from the provenance record"
+      },
+      {
+        "file": "bodur2017/solve.py",
+        "line": null,
+        "error": "SHA256 differs from the provenance record"
+      }
+    ]
+  },
+  {
+    "case": "missing",
+    "structural_pass": false,
+    "provenance_pass": false,
+    "matched": 5,
+    "recorded": 6,
+    "issues": [
+      {
+        "file": "barnhart2000/solve.py",
+        "line": null,
+        "error": "missing (the problem scores 0)"
+      },
+      {
+        "file": "barnhart2000/solve.py",
+        "line": null,
+        "error": "missing: listed in the provenance record"
+      }
+    ]
+  }
+]

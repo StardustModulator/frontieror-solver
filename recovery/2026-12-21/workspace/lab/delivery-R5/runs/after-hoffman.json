@@ -1,0 +1,137 @@
+{
+  "meta": {
+    "algo_root": "../../worktrees/frontieror-solver-feat-validated-improvement/baselines",
+    "time_limit_s": 10,
+    "jobs": 1,
+    "mem_mode": "both",
+    "wall_s": 30.2,
+    "date": "2026-12-19 18:54:11 IST",
+    "python": "3.12.3"
+  },
+  "summary": {
+    "problems": {
+      "hoffman1993": {
+        "mean_score": 0.8687,
+        "feasible": 6,
+        "instances": 6,
+        "all_feasible": true,
+        "mean_time_share": 0.4876,
+        "mean_runtime_s": 4.88
+      }
+    },
+    "overall_mean_score": 0.8687,
+    "overall_time_share": 0.4876,
+    "passed_problems": 1,
+    "num_problems": 1,
+    "private_only": false
+  },
+  "summary_private_only": {
+    "problems": {
+      "hoffman1993": {
+        "mean_score": 0.8424,
+        "feasible": 5,
+        "instances": 5,
+        "all_feasible": true,
+        "mean_time_share": 0.5749,
+        "mean_runtime_s": 5.75
+      }
+    },
+    "overall_mean_score": 0.8424,
+    "overall_time_share": 0.5749,
+    "passed_problems": 1,
+    "num_problems": 1,
+    "private_only": true
+  },
+  "results": [
+    {
+      "problem": "hoffman1993",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 16.0,
+      "reference": 16.0,
+      "reference_status": "optimal",
+      "runtime_s": 0.508,
+      "time_share": 0.05075736180006061,
+      "peak_rss_mb": 53.4,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_1",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 657.0,
+      "reference": 657.0,
+      "reference_status": "incumbent",
+      "runtime_s": 6.805,
+      "time_share": 0.6804652106016874,
+      "peak_rss_mb": 106.0,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_2",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 229.0,
+      "reference": 229.0,
+      "reference_status": "optimal",
+      "runtime_s": 0.372,
+      "time_share": 0.03716513670224231,
+      "peak_rss_mb": 64.9,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_3",
+      "public": false,
+      "status": "feasible",
+      "score": 0.21209016393442623,
+      "objective": 976.0,
+      "reference": 207.0,
+      "reference_status": "incumbent",
+      "runtime_s": 6.446,
+      "time_share": 0.6445649525994668,
+      "peak_rss_mb": 131.6,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_4",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 331.0,
+      "reference": 331.0,
+      "reference_status": "incumbent",
+      "runtime_s": 7.554,
+      "time_share": 0.7553543450019788,
+      "peak_rss_mb": 107.1,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_5",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 180.0,
+      "reference": 180.0,
+      "reference_status": "optimal",
+      "runtime_s": 7.571,
+      "time_share": 0.7571199690981303,
+      "peak_rss_mb": 153.2,
+      "message": "",
+      "violations": []
+    }
+  ]
+}

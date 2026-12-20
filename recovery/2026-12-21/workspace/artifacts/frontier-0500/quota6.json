@@ -1,0 +1,32 @@
+[
+  {
+    "problem": "nagy2015",
+    "instance": "large_instance_1",
+    "public": false,
+    "status": "feasible",
+    "score": 1.0638168403438046,
+    "objective": 13147.0,
+    "reference": 13986.0,
+    "reference_status": "incumbent",
+    "runtime_s": 49.723,
+    "time_share": 0.8287149915500777,
+    "peak_rss_mb": 39.9,
+    "message": "",
+    "violations": []
+  },
+  {
+    "problem": "nagy2015",
+    "instance": "large_instance_2",
+    "public": false,
+    "status": "feasible",
+    "score": 1.1578947368421053,
+    "objective": 3154.0,
+    "reference": 3652.0,
+    "reference_status": "incumbent",
+    "runtime_s": 49.684,
+    "time_share": 0.8280660814998555,
+    "peak_rss_mb": 46.7,
+    "message": "",
+    "violations": []
+  }
+]

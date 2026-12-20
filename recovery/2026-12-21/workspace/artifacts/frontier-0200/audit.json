@@ -1,0 +1,157 @@
+[
+  {
+    "archive": "clean.zip",
+    "sha256": "90de2e6cd93edefbe68cf7444165c5b0858c4e2be7b529df3e935a89bd822d55",
+    "bytes": 48981,
+    "python_files": {
+      "barnhart2000": 1,
+      "bodur2017": 1,
+      "cordeau2006": 1,
+      "fischetti1998": 1,
+      "hoffman1993": 1,
+      "nagy2015": 1
+    },
+    "problems": [],
+    "passed": true,
+    "exit": 0,
+    "legacy_problems": []
+  },
+  {
+    "archive": "corrupt.zip",
+    "sha256": "b46d668cd4891cb29a1ddc6e436679d889733765c3fbe9ca3fd62246e6b46f38",
+    "bytes": 177042,
+    "python_files": {
+      "barnhart2000": 1,
+      "bodur2017": 1,
+      "cordeau2006": 1,
+      "fischetti1998": 1,
+      "hoffman1993": 1,
+      "nagy2015": 1
+    },
+    "problems": [
+      {
+        "file": "barnhart2000/solve.py",
+        "line": null,
+        "error": "unreadable member: BadZipFile: Bad CRC-32 for file 'barnhart2000/solve.py'"
+      }
+    ],
+    "passed": false,
+    "exit": 1,
+    "legacy_problems": []
+  },
+  {
+    "archive": "duplicate.zip",
+    "sha256": "711515fb751a1a153c76ec76b113315e1df5762292c4274c3c7448e78043bfda",
+    "bytes": 199630,
+    "python_files": {
+      "barnhart2000": 1,
+      "bodur2017": 1,
+      "cordeau2006": 1,
+      "fischetti1998": 1,
+      "hoffman1993": 1,
+      "nagy2015": 2
+    },
+    "problems": [
+      {
+        "file": "nagy2015/solve.py",
+        "line": null,
+        "error": "duplicate name"
+      }
+    ],
+    "passed": false,
+    "exit": 1,
+    "legacy_problems": []
+  },
+  {
+    "archive": "encoding.zip",
+    "sha256": "09d394d4420b86dd3140c49705fb90b78a14d91b7bf6da57437f4a3684e65b1d",
+    "bytes": 177168,
+    "python_files": {
+      "barnhart2000": 1,
+      "bodur2017": 1,
+      "cordeau2006": 1,
+      "fischetti1998": 1,
+      "hoffman1993": 1,
+      "nagy2015": 2
+    },
+    "problems": [
+      {
+        "file": "nagy2015/lib.py",
+        "line": 1,
+        "error": "does not compile: unknown encoding: notacodec"
+      }
+    ],
+    "passed": false,
+    "exit": 1,
+    "legacy_problems": []
+  },
+  {
+    "archive": "extra.zip",
+    "sha256": "410333dfcdaa280dc48751d7d7b35450d7ad17683418fd36188058c7628b1ac4",
+    "bytes": 177152,
+    "python_files": {
+      "barnhart2000": 1,
+      "bodur2017": 1,
+      "cordeau2006": 1,
+      "fischetti1998": 1,
+      "hoffman1993": 1,
+      "nagy2015": 1
+    },
+    "problems": [
+      {
+        "file": "unused/solve.py",
+        "line": null,
+        "error": "unexpected: not inside an expected problem folder"
+      }
+    ],
+    "passed": false,
+    "exit": 1,
+    "legacy_problems": []
+  },
+  {
+    "archive": "helper.zip",
+    "sha256": "8a1903bdce84b21cd71481e459a2f95a2acf15883e1ad7b408dcdfed98817050",
+    "bytes": 177152,
+    "python_files": {
+      "barnhart2000": 1,
+      "bodur2017": 1,
+      "cordeau2006": 1,
+      "fischetti1998": 1,
+      "hoffman1993": 1,
+      "nagy2015": 2
+    },
+    "problems": [
+      {
+        "file": "nagy2015/lib.py",
+        "line": 1,
+        "error": "does not compile: invalid syntax"
+      }
+    ],
+    "passed": false,
+    "exit": 1,
+    "legacy_problems": []
+  },
+  {
+    "archive": "syntax.zip",
+    "sha256": "d2e2775725b6f51ce476b84599c5811f930dcb23f8e6b2eec1f09e70ea2e2c43",
+    "bytes": 177052,
+    "python_files": {
+      "barnhart2000": 1,
+      "bodur2017": 1,
+      "cordeau2006": 1,
+      "fischetti1998": 1,
+      "hoffman1993": 1,
+      "nagy2015": 1
+    },
+    "problems": [
+      {
+        "file": "barnhart2000/solve.py",
+        "line": 568,
+        "error": "does not compile: invalid syntax"
+      }
+    ],
+    "passed": false,
+    "exit": 1,
+    "legacy_problems": []
+  }
+]

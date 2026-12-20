@@ -1,0 +1,44 @@
+{
+  "scope": "FrontierOR local practice only, E saved bytes; simulated process outcomes. No solver or checker launched, no integration, packaging, submission or official score.",
+  "authorship": {"model":"claude-opus-5-5","effort":"medium","files":["test_gate.py","gate.py","LEARN.md"]},
+  "cwd":"~/sylvie",
+  "shell":"bash",
+  "commit":"50539ef1749bfef4c4e6ae08251acf986ca9386e",
+  "python":"3.14.9",
+  "ruff":"0.15.19",
+  "sha256":{
+    "repos/frontieror-solver/forlab/sandbox.py":"63087cd969e27eba19f13d484be9160a7a6037a4dbd77d6acbb4da00ed5d4632",
+    "lab/evidence/E/run-hm0b45gc/control.json":"8a1cfd97a164c20c07dd50a2dca6831ed4ea8a98ae915f47a7d3f83766984045",
+    "lab/evidence/E/run-hm0b45gc/control.check.json":"3269392edcbb7720882e77caadb88b4a9cf2fda04cf482cebd23baace4a531fd",
+    "lab/evidence/E/run-hm0b45gc/early.json":"d645c47db9949a62fc240298f842dfaf3be4b02b09183b11c737e03441462b06",
+    "lab/evidence/E/run-hm0b45gc/early.check.json":"cb937aa61ed665ee257775d43ef2370fbfe8516490584725c47c9c7b08ce3ca5",
+    "gate.py":"b6cd6e655e89fff244b8252d5a40fb077e496b1e1a185d8f00e041a978f3b786",
+    "test_gate.py":"04f1db4d8ed1e5d95994adf4a1fe6139c874912947b2abd9dcb5b02b6a32146b",
+    "LEARN.md":"e2c41072a873e2512a156a70cf2ccd33e0ffcb104e23361593ac93459f09cb04"
+  },
+  "commands":[
+    "python3 -IB lab/evidence/R18/test_gate.py red repos/frontieror-solver/forlab/sandbox.py 63087cd969e27eba19f13d484be9160a7a6037a4dbd77d6acbb4da00ed5d4632 run_checker lab/evidence/E/run-hm0b45gc/{control,control.check,early,early.check}.json 11",
+    "python3 -IB lab/evidence/R18/test_gate.py green repos/frontieror-solver/forlab/sandbox.py 63087cd969e27eba19f13d484be9160a7a6037a4dbd77d6acbb4da00ed5d4632 run_checker lab/evidence/E/run-hm0b45gc/{control,control.check,early,early.check}.json 11",
+    "ruff check --isolated --no-cache lab/evidence/R18",
+    "ruff format --isolated --no-cache --check --line-length 105 lab/evidence/R18"
+  ],
+  "exit_codes":[1,0,0,0],
+  "red":{"passed":2,"failed":8,"skipped":0},
+  "green":{"passed":10,"failed":0,"skipped":0},
+  "columns":["case","legacy_eligible_objective","gate_eligible_objective","gate_reason"],
+  "observed":[
+    ["A clean",313.1849434640531,313.1849434640531,"feasible with clean diagnostics"],
+    ["B infeasible",null,null,"feasible is False, need true"],
+    ["A exit 9",313.1849434640531,null,"checker exit status 9, need exactly 0"],
+    ["A feasible text 'false'",313.1849434640531,null,"feasible is 'false', need true"],
+    ["B flag flipped true",313.1849434640531,null,"violations must be present and an empty list"],
+    ["A injected violations",313.1849434640531,null,"violations must be present and an empty list"],
+    ["A injected violated_constraints",313.1849434640531,null,"violated_constraints must be present and an empty list"],
+    ["A injected violation_magnitudes",313.1849434640531,null,"violation_magnitudes must be present and an empty list"],
+    ["A omits violations",313.1849434640531,null,"violations must be present and an empty list"],
+    ["A duplicate feasible",313.1849434640531,null,"malformed input: duplicate key 'feasible'"]
+  ],
+  "early_direct_replay":{"violations":["Constraint (11): Vehicle 0 origin depot: B=88.883841 < earliest=89.883841"],"violated_constraints":[11],"violation_magnitudes":[{"constraint":11,"lhs":88.883841,"rhs":89.883841,"raw_excess":1.0,"normalizer":89.883841,"ratio":0.011125470261111783}]},
+  "flipped_B_kept_constraint_and_message":{"legacy":false,"gate":true},
+  "limits":["Single saved fixture pair; 8 synthetic challenges, not measured incidence.","Strict E result schema only. Requires all three diagnostic arrays. Does not prove freshness, bind result to solution or recompute objective.","Legacy comparison projects only feasible objectives; infeasible is never counted. Repository suite and live evaluations not run."]
+}

@@ -1,0 +1,30 @@
+{
+  "scope": "FrontierOR offline practice provenance only; not results/agent.json, not official scores. No algorithms executed, no packaging. Unsigned, not proof of same-problem run identity or authorship. Single solve.py digest check, not a collector audit. Time share syntax only.",
+  "authorship": {"model":"claude-opus-5-5", "effort":"medium", "files":["test_card.py", "card.py", "LEARN.md"]},
+  "cwd": "~/sylvie",
+  "commit": "50539ef1749bfef4c4e6ae08251acf986ca9386e",
+  "python": "3.14.9",
+  "ruff": "0.15.19",
+  "commands": [
+    "python3 -IB lab/evidence/R14/test_card.py -v",
+    "python3 -IB lab/evidence/R14/card.py repos/frontieror-solver/algorithms tiny_instance large_instance_ gen:s cordeau2006 nagy2015 barnhart2000 bodur2017 fischetti1998 hoffman1993",
+    "ruff check --isolated --no-cache lab/evidence/R14",
+    "ruff format --isolated --no-cache --check lab/evidence/R14"
+  ],
+  "exit_codes": [0,0,0,0],
+  "red_before_card_py": {"test":"RedFirst.test_swapped_eval_table_rejected","exit":1,"source_only":"PASS","expected":"FAIL"},
+  "tests": {"passed":8,"failed":0,"errors":0,"skipped":0},
+  "columns": ["slot","problem","source_status","eval_status","unique_instances","scored","candidate_mean","saved_mean"],
+  "rows": [
+    [1,"cordeau2006","MATCH","PASS",8,6,"1.0108","1.0108"],
+    [2,"nagy2015","MATCH","PASS",8,6,"1.0833","1.0833"],
+    [3,"barnhart2000","MATCH","PASS",8,6,"0.9997","0.9997"],
+    [4,"bodur2017","MATCH","PASS",8,6,"1.0006","1.0006"],
+    [5,"fischetti1998","MATCH","PASS",8,6,"1.0000","1.0000"],
+    [6,"hoffman1993","MATCH","PASS",8,6,"1.0351","1.0351"]
+  ],
+  "in_memory_controls": {
+    "target":"cordeau2006", "donor":"nagy2015", "source_status":"MATCH", "candidate_mean":null,
+    "swap_eval":"problem_mismatch", "duplicate_instance":"duplicate_instance", "delete_row":"eval_row_count", "absent_eval":"UNEVALUATED", "controls_passed":4
+  }
+}
