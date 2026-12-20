@@ -99,6 +99,7 @@ uv run python -m forlab.pmedian_duel --size medium --seed 1 --n 20   # greedy vs
 uv run python -m forlab.gap_duel --size medium --seeds 50        # greedy vs price-guided assignment + lower bound (seeds 0..49)
 uv run python -m forlab.cover_duel --size medium --seeds 50      # greedy set cover vs small exchanges, not proven optimal
 uv run python -m forlab.cut_duel --size large --seed 0           # one-flip max-cut vs pair flips + restarts, practice only
+uv run forlab knapsack-duel --size medium --seeds 50             # greedy vs price-guided knapsack + upper bound (seeds 0..49)
 ```
 `pmedian_duel` stops when no single swap of an open and a closed site cuts the weighted distance. That is a local optimum,
 not a proven best placement, and the generated practice instances say nothing about the competition score.
@@ -107,6 +108,11 @@ not a proven best placement, and the generated practice instances say nothing ab
 `ceil((sum_j min_i(scale*cost[i][j] + prices[i]*resource[i][j]) - sum_i prices[i]*capacity[i]) / scale)`. No feasible
 assignment costs less. An over-capacity greedy result has `valid: false`, no cost, and is left out of the savings.
 `no_solution_found` means the search failed, not that the instance is proven infeasible.
+
+`knapsack-duel` does the same for profit. Recompute `bound` from `prices` and `scale` in exact integers:
+`floor((sum_k prices[k]*capacities[k] + sum_j max(0, scale*profits[j] - sum_k prices[k]*weights[k][j])) / scale)`.
+No feasible selection earns more. The candidate is the best priced greedy fill, or the baseline if none beats it. There is
+no exchange step, so a gap can come from the selection, the bound or both; only `proven_optimal` rows are known to be best.
 
 ## Pack a submission
 ```sh

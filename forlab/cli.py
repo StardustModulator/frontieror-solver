@@ -1,4 +1,4 @@
-"""forlab command line: run, bench, pack, audit-zip, fetch, gen, agent."""
+"""forlab command line: run, bench, pack, audit-zip, fetch, gen, knapsack-duel, agent."""
 
 from __future__ import annotations
 
@@ -121,6 +121,12 @@ def cmd_gen(a):
     return 0
 
 
+def cmd_knapsack_duel(a):
+    from forlab.knapsack_duel import main as duel_main
+
+    return duel_main(["--size", a.size, "--seeds", str(a.seeds)])
+
+
 def cmd_agent(a):
     from forlab.agent.loop import AgentConfig, run_agent
 
@@ -198,6 +204,11 @@ def main(argv=None):
     sp.add_argument("--size", default="medium", choices=["tiny", "small", "medium", "large"])
     sp.add_argument("--out")
     sp.set_defaults(fn=cmd_gen)
+
+    sp = sub.add_parser("knapsack-duel", help="greedy vs price-guided knapsack with an upper bound; practice only, JSON")
+    sp.add_argument("--size", default="medium", choices=["tiny", "small", "medium", "large"])
+    sp.add_argument("--seeds", type=int, default=5, help="number of seeds, starting at 0")
+    sp.set_defaults(fn=cmd_knapsack_duel)
 
     sp = sub.add_parser("agent", help="Claude Code writes/improves algorithms/<slug>/solve.py")
     sp.add_argument("slugs", nargs="+")
