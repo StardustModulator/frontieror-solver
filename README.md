@@ -95,7 +95,10 @@ uv run forlab gen cvrp --n 2 --size small                   # generic classes: c
                                                             # assignment pmedian setcover jobshop maxcut netdesign
 uv run python -m forlab.cvrp_duel --size medium --seed 1 --n 5   # greedy vs savings + 2-opt: JSON routes, practice only
 uv run python -m forlab.jobshop_duel --size medium --seeds 50    # greedy vs critical path swaps: JSON starts, practice only
+uv run python -m forlab.pmedian_duel --size medium --seed 1 --n 20   # greedy vs best one-for-one swaps: JSON placements
 ```
+`pmedian_duel` stops when no single swap of an open and a closed site cuts the weighted distance. That is a local optimum,
+not a proven best placement, and the generated practice instances say nothing about the competition score.
 
 ## Pack a submission
 ```sh
