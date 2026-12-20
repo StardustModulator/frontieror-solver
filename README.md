@@ -69,6 +69,10 @@ uv run python -m forlab.portfolio results/baselines.json results/agent.json --fa
 ```
 Prints JSON naming the report to use for each problem. In-sample projection, not a measured score.
 
+Add `--holdout` to backtest that choice: each private instance is hidden in turn, the report is chosen on the others, and
+only the hidden one is scored. Compares `holdout` with the full-data choice and both fixed reports, and counts choice
+flips. Needs two private instances per problem. Still a proxy from saved runs, not a fresh benchmark.
+
 ## Agent loop (Claude Code writes the algorithms)
 ```sh
 uv run forlab agent fischetti1998 --iterations 3                  # real Claude Code (claude CLI must be signed in)

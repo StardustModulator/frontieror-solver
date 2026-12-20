@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from forlab.portfolio import main, select
+from forlab.portfolio import holdout, main, select
 
 
 def row(instance, score=1.0, runtime=1, public=False, reference=10, status="feasible", problem="p"):
@@ -104,6 +104,73 @@ class Portfolio(unittest.TestCase):
         self.assertEqual(select(report(*rows(1.0)), report(*rows(1.0)), 1.1)["warnings"], [])  # same job count
         self.assertEqual(f"{r['aggregate']['second']['projected']:.4f}", "0.4668")  # as in test_stress.py
         self.assertEqual(r["problems"]["hoffman1993"]["choice"], "second")
+
+    def test_holdout_hides_the_withheld_case_from_the_choice(self):
+        # only i0 makes the first report win; runtime 55 projects private runs to 0, leaving the nominal tie break
+        for runtime, decided_by, scores, totals in (
+            (1, "projected", [0.0, 0.5], {"holdout": 0.25, "full_data": 1.25, "first": 1.25, "second": 0.5}),
+            (55, "nominal", [0.0, 0.0], dict.fromkeys(("holdout", "full_data", "first", "second"), 0.0)),
+        ):
+            with self.subTest(decided_by):
+                r = holdout(report(*rows(2.0, 0.5, runtime=runtime)), report(*rows(0.0, 1.0, runtime=runtime)), 1.1)
+                p = r["problems"]["p"]
+                self.assertEqual([f["id"] for f in p["folds"]], ["p/i0", "p/i1"])  # never the public case
+                self.assertEqual([f["choice"] for f in p["folds"]], ["second", "first"])
+                self.assertEqual([f["decided_by"] for f in p["folds"]], [decided_by] * 2)
+                self.assertEqual([f["held_out_score"] for f in p["folds"]], scores)
+                self.assertEqual([f["flipped"] for f in p["folds"]], [True, False])
+                self.assertEqual((p["full_data_choice"], p["flips"], r["flips"]), ("first", 1, 1))
+                self.assertEqual((p["scores"], r["aggregate"]), (totals, totals))
+
+    def test_holdout_choice_ignores_any_change_to_the_withheld_case(self):
+        other = report(*rows(1.0, 1.0))
+        for score, runtime in ((0.0, 1), (2.0, 1), (2.0, 55)):
+            first = report(row("tiny", public=True), row("i0", score, runtime), row("i1", 0.5))
+            fold = holdout(first, other, 1.1)["problems"]["p"]["folds"][0]
+            self.assertEqual((fold["id"], fold["choice"], fold["held_out_score"]), ("p/i0", "second", 1.0))
+
+    def test_holdout_weights_problems_equally_whatever_the_input_order(self):
+        first = [*rows(0.1, 0.2, 0.3), *rows(1.0, 1.0, problem="q")]
+        second = [*rows(0.3, 0.1, 0.2), *rows(0.5, 0.5, problem="q")]
+        r = holdout(report(*first), report(*second), 1.1)
+        self.assertEqual(r["aggregate"]["holdout"], (r["problems"]["p"]["scores"]["holdout"] + 1.0) / 2)
+        shuffled = holdout(report(*first[::-1]), report(*second[3:], *second[:3]), 1.1)
+        self.assertEqual(json.dumps(r), json.dumps(shuffled))
+
+    def test_holdout_keeps_the_public_gate_in_every_fold(self):
+        gated, ok = rows(2.0, 2.0, public_runtime=55), rows(0.5, 0.5)
+        p = holdout(report(*gated), report(*ok), 1.1)["problems"]["p"]
+        self.assertEqual([(f["choice"], f["held_out_score"]) for f in p["folds"]], [("second", 0.5)] * 2)
+        self.assertEqual(p["scores"], {"holdout": 0.5, "full_data": 0.5, "first": 0.0, "second": 0.5})
+
+    def test_holdout_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "q: holdout needs at least two private instances"):
+            holdout(*[report(*rows(1.0, 1.0), *rows(1.0, problem="q"))] * 2, 1.1)
+        with self.assertRaisesRegex(ValueError, "only in one report: p/i2"):
+            holdout(report(*rows(1.0, 1.0)), report(*rows(1.0, 1.0, 1.0)), 1.1)
+
+    def test_holdout_cli_on_the_committed_reports(self):
+        paths = [Path(__file__).parents[1] / "results" / n for n in ("baselines.json", "agent.json")]
+        code, out, err = self.cli(*paths, "--factor", "1.1", "--holdout")
+        self.assertEqual((code, err), (0, ""))
+        r, full = json.loads(out), json.loads(self.cli(*paths, "--factor", "1.1")[1])
+        self.assertEqual([len(p["folds"]) for p in r["problems"].values()], [5] * 6)
+        self.assertEqual(
+            {s: p["full_data_choice"] for s, p in r["problems"].items()},
+            {s: p["choice"] for s, p in full["problems"].items()},
+        )
+        for ours, theirs in (("full_data", "mixed"), ("first", "first"), ("second", "second")):
+            self.assertAlmostEqual(r["aggregate"][ours], full["aggregate"][theirs]["projected"])
+        self.assertEqual(
+            {k: f"{v:.4f}" for k, v in r["aggregate"].items()},
+            {"holdout": "0.4668", "full_data": "0.4668", "first": "0.3668", "second": "0.4668"},
+        )
+        self.assertEqual(
+            [f["id"] for p in r["problems"].values() for f in p["folds"] if f["flipped"]],
+            ["barnhart2000/large_instance_1", "nagy2015/large_instance_4"],
+        )
+        self.assertIn("3 vs 1", r["warnings"][0])
+        self.assertRegex(r["caveat"], "proxy.*not fresh benchmark")
 
     def test_cli_bad_input_exits_2_with_one_stderr_line(self):
         with tempfile.TemporaryDirectory() as d:
