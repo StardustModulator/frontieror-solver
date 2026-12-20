@@ -59,3 +59,54 @@ def baseline(inst):
             cur = c
         routes.append(r)
     return {"objective_value": sum(route_cost(d, r) for r in routes), "routes": routes}
+
+
+def oversized(inst):
+    """Customers no vehicle can carry; `baseline` would never return on such an instance."""
+    return [c for c in range(1, inst["n"] + 1) if inst["demand"][c] > inst["capacity"]]
+
+
+def savings_routes(inst):
+    """Symmetric Clarke-Wright. Merges that save nothing are only made while the fleet limit is exceeded."""
+    d, dem, n = inst["dist"], inst["demand"], inst["n"]
+    route, count = {c: [c] for c in range(1, n + 1)}, n  # customer -> its (shared) route
+    pairs = sorted((d[i][j] - d[0][i] - d[0][j], i, j) for i in range(1, n + 1) for j in range(i + 1, n + 1))
+    for neg_saving, i, j in pairs:
+        if neg_saving >= 0 and count <= inst["num_vehicles"]:
+            break
+        a, b = route[i], route[j]
+        if a is b or i not in (a[0], a[-1]) or j not in (b[0], b[-1]) or sum(dem[c] for c in a + b) > inst["capacity"]:
+            continue
+        merged = (a if a[-1] == i else a[::-1]) + (b if b[0] == j else b[::-1])  # i ends a, j starts b
+        route.update(dict.fromkeys(merged, merged))
+        count -= 1
+    return [r for c, r in route.items() if r[0] == c]
+
+
+def two_opt(d, r):
+    """Reverse segments (depot edges included) until none shortens the route. Needs symmetric distances."""
+    p, better = [0, *r, 0], True
+    while better:
+        better = False
+        for i in range(len(p) - 3):
+            for j in range(i + 2, len(p) - 1):
+                if d[p[i]][p[j]] + d[p[i + 1]][p[j + 1]] < d[p[i]][p[i + 1]] + d[p[j]][p[j + 1]] - 1e-9:
+                    p[i + 1 : j + 1] = p[i + 1 : j + 1][::-1]
+                    better = True
+    return p[1:-1]
+
+
+def improved(inst):
+    """Best feasible of 2-opted savings and 2-opted baseline, so never worse than a feasible baseline. None if neither
+    is feasible; only an oversized demand makes that a proof of infeasibility."""
+    d, found = inst["dist"], []
+    if any(d[i][j] != d[j][i] for i in range(len(d)) for j in range(i)):
+        raise ValueError("distances must be symmetric")
+    if oversized(inst):
+        return None
+    for start in (savings_routes(inst), baseline(inst)["routes"]):
+        routes = [two_opt(d, r) for r in start]
+        sol = {"objective_value": sum(route_cost(d, r) for r in routes), "routes": routes}
+        if evaluate(inst, sol)[0]:
+            found.append(sol)
+    return min(found, key=lambda s: s["objective_value"], default=None)

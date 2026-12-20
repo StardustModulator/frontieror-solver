@@ -93,6 +93,7 @@ candidate (all feasible first, then mean score, then lower time share) is saved 
 uv run forlab gen nagy2015 --n 3 --seed 1 --size large     # exact benchmark schema → data/generated/nagy2015/
 uv run forlab gen cvrp --n 2 --size small                   # generic classes: cvrp vrptw knapsack binpacking
                                                             # assignment pmedian setcover jobshop maxcut netdesign
+uv run python -m forlab.cvrp_duel --size medium --seed 1 --n 5   # greedy vs savings + 2-opt: JSON routes, practice only
 ```
 
 ## Pack a submission
