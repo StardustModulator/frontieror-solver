@@ -1,4 +1,4 @@
-"""forlab command line: run, bench, pack, audit-zip, fetch, gen, knapsack-duel, agent."""
+"""forlab command line: run, bench, pack, audit-zip, fetch, gen, knapsack-duel, netdesign-duel, agent."""
 
 from __future__ import annotations
 
@@ -127,6 +127,12 @@ def cmd_knapsack_duel(a):
     return duel_main(["--size", a.size, "--seeds", str(a.seeds)])
 
 
+def cmd_netdesign_duel(a):
+    from forlab.netdesign_duel import main as duel_main
+
+    return duel_main(["--size", a.size, "--seeds", str(a.seeds)])
+
+
 def cmd_agent(a):
     from forlab.agent.loop import AgentConfig, run_agent
 
@@ -209,6 +215,11 @@ def main(argv=None):
     sp.add_argument("--size", default="medium", choices=["tiny", "small", "medium", "large"])
     sp.add_argument("--seeds", type=int, default=5, help="number of seeds, starting at 0")
     sp.set_defaults(fn=cmd_knapsack_duel)
+
+    sp = sub.add_parser("netdesign-duel", help="one-pass vs slope-scaled network design with a lower bound; practice only, JSON")
+    sp.add_argument("--size", default="medium", choices=["tiny", "small", "medium", "large"])
+    sp.add_argument("--seeds", type=int, default=5, help="number of seeds, starting at 0")
+    sp.set_defaults(fn=cmd_netdesign_duel)
 
     sp = sub.add_parser("agent", help="Claude Code writes/improves algorithms/<slug>/solve.py")
     sp.add_argument("slugs", nargs="+")
