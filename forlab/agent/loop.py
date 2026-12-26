@@ -199,7 +199,7 @@ def _generate(problem: Problem, backend: Backend | None, workdir: Path, private:
             example = module.parent / f"{problem.slug}_s{case.seed}_{case.size}.json"
             data = json.loads(example.read_text())
         else:
-            data = synthesis._trial(module.read_text(), asdict(case), "module.generate(**data)", 10)
+            data = synthesis._call_generate(module.read_text(), case.seed, case.size, 10)
         text = json.dumps(data, sort_keys=True, allow_nan=False)
         digest = hashlib.sha256(text.encode()).digest()
         if case in practice:
@@ -275,6 +275,17 @@ def _load_incumbent_metrics(out_root: Path, slug: str) -> tuple[float | None, fl
         except (TypeError, ValueError):
             score = None
     eval_rows = data.get("eval")
+    if score is None and isinstance(eval_rows, list):
+        private = [
+            float(r["score"]) for r in eval_rows
+            if isinstance(r, dict) and not r.get("public") and r.get("score") is not None
+        ]
+        scored = private or [
+            float(r["score"]) for r in eval_rows
+            if isinstance(r, dict) and r.get("score") is not None
+        ]
+        if scored:
+            score = mean(scored)
     ts = None
     if isinstance(eval_rows, list) and eval_rows:
         shares = [float(r["time_share"]) for r in eval_rows if isinstance(r, dict) and r.get("time_share") is not None]
@@ -296,6 +307,8 @@ def evaluate_promotion_gates(
     held_score: float | None,
     held_scores: dict[str, float],
     cfg: AgentConfig,
+    held_out_required: bool = True,
+    ood_required: bool = False,
 ) -> dict:
     """Enforce all 5 hard promotion gates before save_algorithm() may write algorithms/<slug>."""
     all_rows = [*dev_rows, *held_rows]
@@ -309,18 +322,28 @@ def evaluate_promotion_gates(
             parts = r.instance.split("_")
             bucket = "_".join(parts[1:-2]) if len(parts) >= 4 else r.instance
             ood_buckets[bucket] = ood_buckets.get(bucket, True) and (r.status == "feasible")
+    missing_buckets: list[str] = []
+    if ood_required:
+        from forlab.agent.synthesis import OOD_BUCKETS
+        present = set(ood_buckets)
+        missing_buckets = [b for b in OOD_BUCKETS if b not in present]
     if held_rows:
         held_all_feas = all(r.status == "feasible" for r in held_rows)
         held_positive = held_score is not None and held_score > 0.0
-        g2_ok = bool(held_all_feas and held_positive)
-    else:
+        g2_ok = bool(held_all_feas and held_positive and not missing_buckets)
+    elif not held_out_required:
         held_all_feas = True
         held_positive = True
-        g2_ok = True
+        g2_ok = not missing_buckets
+    else:
+        held_all_feas = False
+        held_positive = False
+        g2_ok = False
 
-    # Gate 3: Overfitting gap <= 0.05 when both dev and held-out are reference-scored
+    # Gate 3: one-sided overfitting gap <= 0.05 when both dev and held-out are reference-scored.
+    # A solver that scores better on held-out than on dev is not overfitting.
     ref_scored = ("official" in dev_scores) and ("official" in held_scores) and (held_score is not None)
-    gap = abs(float(held_score) - float(dev_score)) if ref_scored else None
+    gap = max(0.0, float(dev_score) - float(held_score)) if ref_scored else None
     g3_ok = (gap <= cfg.max_generalization_gap) if gap is not None else True
 
     # Gate 4: Real improvement over incumbent (score lift >= 1e-4 OR tie + time_share cut >= 0.05)
@@ -359,6 +382,9 @@ def evaluate_promotion_gates(
             "all_feasible": held_all_feas,
             "held_out_score": held_score,
             "ood_buckets": ood_buckets,
+            "missing_buckets": missing_buckets,
+            "held_out_required": held_out_required,
+            "ood_required": ood_required,
         },
         "generalization_gap": {
             "passed": g3_ok,
@@ -562,7 +588,12 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
             cur_best = max(candidates.values(), key=lambda c: c.entry["key"])
             cur_ts = mean(r.time_share for r in cur_best.dev) if cur_best.dev else 1.0
             gen_summaries.append({"generation": generation, "best_score": cur_best.entry["dev_score"], "best_time_share": cur_ts})
-            stop_now, reason = reference.should_early_stop(gen_summaries, mean_time_share=cur_ts)
+            # Pairwise score_relative caps unreferenced best_score at 1.0, which looks like a stall.
+            # Only early-stop on absolute official / frozen-reference scores.
+            if "official" in cur_best.entry.get("dev_scores", {}):
+                stop_now, reason = reference.should_early_stop(gen_summaries, mean_time_share=cur_ts)
+            else:
+                stop_now, reason = False, None
             if stop_now and it < cfg.iterations * population:
                 entry["early_stop_reason"] = reason
                 stopped = reason
@@ -599,6 +630,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     runs_root = cfg.runs_root or paths.RUNS / "agent"
     run_dir = runs_root / slug / stamp
     problem = load_problem(slug, tasks_dir=cfg.tasks_dir)
+    requested_time_limit = cfg.time_limit
     effective_time_limit = cfg.time_limit if cfg.time_limit is not None else problem.time_limit_s
     effective_formulation = cfg.formulation or problem.formulation_type
     cfg = replace(cfg, time_limit=effective_time_limit, formulation=effective_formulation)
@@ -627,12 +659,15 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         synthesis_status: dict = {"mode": "builtin" if slug in generators.KINDS else "standard",
                                   "llm_succeeded": False, "error": None, "warnings": [], "buckets": {}}
         witness_source: str | None = None
+        gen_source: str | None = None
         try:
+            extra_dev, extra_held = [], []
             try:
                 extra_dev, extra_held = _generate(problem, synth_backend, workdir, private, practice, frozen)
                 synth_mod = private / "synthesis" / "gen_instances.py"
                 if synth_mod.is_file():
                     src_txt = synth_mod.read_text(encoding="utf-8")
+                    gen_source = src_txt
                     if "def witness(" in src_txt:
                         witness_source = src_txt
                         synthesis_status["llm_succeeded"] = True
@@ -642,27 +677,34 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 warnings.warn(msg, stacklevel=2)
                 synthesis_status["error"] = str(exc)
                 synthesis_status["warnings"].append(msg)
-                if cfg.ood_fallback and (cfg.held_out > 0 or slug not in generators.KINDS):
-                    suite = synthesis.synthesize_ood_suite(
-                        problem,
-                        private / "ood_synthesis",
-                        backend=None,
-                        seed=cfg.split_seed,
-                        dev_dir=workdir / "practice",
-                        held_out_dir=private / "heldout",
-                    )
-                    extra_dev, extra_held = suite.dev, suite.held_out
-                    synthesis_status.update(
-                        mode=suite.mode,
-                        llm_succeeded=suite.llm_succeeded,
-                        buckets=suite.buckets,
-                        ood_dev_count=len(extra_dev),
-                        ood_held_out_count=len(extra_held),
-                    )
-                    synthesis_status["warnings"].extend(suite.warnings)
-                    checked.held_out_names.extend(i.name for i in extra_held)
-                else:
-                    extra_dev, extra_held = [], []
+                extra_dev, extra_held = [], []
+            # Always supplement with the 5-bucket adversarial OOD suite, including when
+            # the ordinary generator succeeded and for all built-in problems.
+            if cfg.ood_fallback:
+                suite = synthesis.synthesize_ood_suite(
+                    problem,
+                    private / "ood_synthesis",
+                    backend=None,
+                    seed=cfg.split_seed,
+                    dev_dir=workdir / "practice",
+                    held_out_dir=private / "heldout",
+                    gen_source=gen_source,
+                    witness_source=witness_source,
+                )
+                known = {i.name for i in extra_dev + extra_held}
+                extra_dev = extra_dev + [i for i in suite.dev if i.name not in known]
+                extra_held = extra_held + [i for i in suite.held_out if i.name not in known]
+                if suite.witness_source and witness_source is None:
+                    witness_source = suite.witness_source
+                synthesis_status.update(
+                    mode=suite.mode if not synthesis_status.get("llm_succeeded") else synthesis_status["mode"],
+                    llm_succeeded=bool(synthesis_status.get("llm_succeeded") or suite.llm_succeeded),
+                    buckets=suite.buckets,
+                    ood_dev_count=len(suite.dev),
+                    ood_held_out_count=len(suite.held_out),
+                )
+                synthesis_status["warnings"].extend(suite.warnings)
+                checked.held_out_names.extend(i.name for i in suite.held_out)
             dev.extend(extra_dev)
             held.extend(extra_held)
             checker = problem.checker
@@ -686,7 +728,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             frozen_refs = {}
         else:
             def evaluate(snapshot: Path, instances: list[Instance]) -> list[InstanceEval]:
-                rows = evaluate_problem(snapshot, problem, instances, time_limit=cfg.time_limit,
+                rows = evaluate_problem(snapshot, problem, instances, time_limit=requested_time_limit,
                                         public=[i.name for i in public], jobs=cfg.jobs,
                                         skip_after_public_failure=False, checker=checker)
                 if frozen_refs:
@@ -734,6 +776,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             held_score=held_score,
             held_scores=held_scores,
             cfg=cfg,
+            held_out_required=not (cfg.held_out == 0 and not cfg.ood_fallback),
+            ood_required=bool(cfg.ood_fallback),
         )
         (run_dir / "promotion_gates.json").write_text(json.dumps(gate_verdicts, indent=2) + "\n")
         out["promotion_gates"] = gate_verdicts

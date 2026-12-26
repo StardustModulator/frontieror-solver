@@ -460,7 +460,9 @@ def test_cli_solve_parallel_reuses_agent_checker_and_never_scores_stale_solver(
     def solve(slug, cfg):
         assert cfg.tasks_dir == root and cfg.out_root == winners
         assert cfg.backend == "mock" and cfg.iterations == 2 and cfg.evolutionary
-        assert cfg.time_limit == {"a": 10, "b": 11}[slug]
+        # round-run without --time-limit leaves cfg.time_limit unset so mixed
+        # per-instance time_limit_s values are preserved during evaluation.
+        assert cfg.time_limit is None
         barrier.wait()
         if slug == "b":
             return {"best": None, "stopped": "usage_limit"}

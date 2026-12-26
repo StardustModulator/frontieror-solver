@@ -458,3 +458,242 @@ def test_prompts_anti_overfitting_and_anytime_anatomy():
     assert "witness(data: dict)" in gen_prompt
     for bucket in synthesis.OOD_BUCKETS:
         assert bucket in gen_prompt
+
+
+# --- Valkyrie blocking + bonus fixes, and Rhea surgical fixes ---
+
+def test_witness_is_used_on_tiny_when_no_sample_or_fallback(tmp_path, monkeypatch):
+    prob = _make_unseen_packet(tmp_path / "tasks")
+    seen = []
+
+    def fake_trial(source, instance, expression, timeout):
+        seen.append(expression)
+        return {"picked": [0], "objective_value": instance["costs"][0] + instance["fee"]}
+
+    monkeypatch.setattr(synthesis, "_trial", fake_trial)
+    tiny = prob.instances[0]
+    synthesis._probe_published_checker(
+        prob, tiny, {}, timeout=5,
+        witness_source="def witness(data):\n    return {}\n",
+    )
+    assert seen and all(expr == "module.witness(data)" for expr in seen)
+
+
+def test_call_generate_supports_regime_scale_signature():
+    source = '''
+def generate(seed, regime="scale_up", scale="medium"):
+    return {"seed": seed, "regime": regime, "scale": scale}
+'''
+    out = synthesis._call_generate(source, 7, "large", 5, regime="tight_cliff")
+    assert out == {"seed": 7, "regime": "tight_cliff", "scale": "large"}
+
+
+def test_seed_offset_wrapper_preserves_regime_and_scale():
+    source = '''
+def generate(seed, regime="scale_up", scale="medium"):
+    return {"seed": seed, "regime": regime, "scale": scale}
+'''
+    wrapped = source + '''
+_generate = generate
+def generate(seed, regime="scale_up", scale="medium", size=None, **kw):
+    import inspect
+    chosen = size if size is not None else scale
+    if regime in ("tiny", "small", "medium", "large") and size is None and scale == "medium":
+        chosen = regime
+        regime = "scale_up"
+    shifted = seed + {"large": 5}.get(chosen, 0)
+    params = inspect.signature(_generate).parameters
+    if "regime" in params:
+        return _generate(seed=shifted, regime=regime, scale=chosen)
+    if "size" in params:
+        return _generate(seed=shifted, size=chosen)
+    return _generate(shifted, chosen)
+'''
+    out = synthesis._call_generate(wrapped, 3, "large", 5, regime="numeric_scale")
+    assert out == {"seed": 8, "regime": "numeric_scale", "scale": "large"}
+    legacy = synthesis._trial(wrapped, {"seed": 3, "size": "large"}, "module.generate(data['seed'], data['size'])", 5)
+    assert legacy["scale"] == "large" and legacy["seed"] == 8
+
+
+def test_ood_suite_always_supplements_builtin_and_successful_synthesis(tmp_path):
+    cfg = AgentConfig(
+        backend="mock", iterations=1, time_limit=10, held_out=1, min_mem_mb=0, jobs=1,
+        runs_root=tmp_path / "runs", out_root=tmp_path / "algos",
+        use_frozen_references=False,
+    )
+    result = run_agent("barnhart2000", cfg, MockBackend("barnhart2000"))
+    status = result["synthesis_status"]
+    assert set(status["buckets"]) == set(synthesis.OOD_BUCKETS)
+    assert all(len(status["buckets"][b]) == 2 for b in synthesis.OOD_BUCKETS)
+    prov_path = Path(result["best"]["path"]) / "provenance.json" if result.get("best") else None
+    held = []
+    if prov_path and prov_path.is_file():
+        held = json.loads(prov_path.read_text())["held_out_instances"]
+    else:
+        blocked = result.get("blocked_candidate")
+        assert blocked is not None or result.get("best") is None
+        gates = result["promotion_gates"]["gates"]["ood_zero_tolerance"]
+        assert gates["missing_buckets"] == []
+        return
+    assert sum(name.startswith("ood_") and "_heldout_" in name for name in held) == 5
+
+
+def test_incumbent_metrics_read_legacy_provenance():
+    from forlab import paths
+    from forlab.agent.loop import _load_incumbent_metrics
+
+    scores = {}
+    for slug in ("barnhart2000", "bodur2017", "cordeau2006", "fischetti1998", "hoffman1993", "nagy2015"):
+        score, ts = _load_incumbent_metrics(paths.ALGORITHMS, slug)
+        assert score is not None and score > 0
+        assert ts is not None
+        scores[slug] = score
+    assert scores["nagy2015"] == pytest.approx(1.1000164827823133)
+
+
+def test_gate4_blocks_worse_candidate_against_legacy_incumbent(tmp_path):
+    from forlab import paths
+    from forlab.agent.loop import _load_incumbent_metrics
+
+    snap = _valid_solver_dir(tmp_path / "snap")
+    out_root = tmp_path / "algos"
+    dest = out_root / "nagy2015"
+    dest.mkdir(parents=True)
+    (dest / "provenance.json").write_text((paths.ALGORITHMS / "nagy2015" / "provenance.json").read_text())
+    inc, _ = _load_incumbent_metrics(out_root, "nagy2015")
+    verdict = evaluate_promotion_gates(
+        slug="nagy2015", snapshot=snap, out_root=out_root, public_ok=True,
+        dev_rows=[_ev("tiny", public=True, score=0.5)],
+        held_rows=[_ev("ood_scale_up_heldout_s1", score=0.5)],
+        dev_score=0.5, dev_scores={"official": 0.5},
+        held_score=0.5, held_scores={"official": 0.5}, cfg=AgentConfig(),
+    )
+    assert inc == pytest.approx(1.1000164827823133)
+    assert not verdict["passed"]
+    assert "incumbent_improvement" in verdict["failed_gates"]
+
+
+def test_stocksim_scale_up_perturbs_regular_and_express_prices():
+    import random
+    data = json.loads(Path("/workspace/frontieror-testing-round/stocksim2026/instances/tiny_instance.json").read_text())
+    scaled = synthesis._scale_stocksim_tree(data, random.Random(1), scale_items=3)
+    orig = data["items"]
+    added = scaled["items"][len(orig):]
+    assert added
+    assert any(
+        item.get("regular") != orig[i % len(orig)].get("regular")
+        or item.get("express") != orig[i % len(orig)].get("express")
+        for i, item in enumerate(added)
+    )
+
+
+def test_gate3_one_sided_allows_better_held_out(tmp_path):
+    snap = _valid_solver_dir(tmp_path / "snap")
+    verdict = evaluate_promotion_gates(
+        slug="p", snapshot=snap, out_root=tmp_path / "algos", public_ok=True,
+        dev_rows=[_ev("tiny", public=True, score=1.0)],
+        held_rows=[_ev("h1", score=1.12)],
+        dev_score=1.00, dev_scores={"official": 1.00},
+        held_score=1.12, held_scores={"official": 1.12}, cfg=AgentConfig(),
+    )
+    assert verdict["gates"]["generalization_gap"]["passed"]
+    assert verdict["gates"]["generalization_gap"]["gap"] == pytest.approx(0.0)
+
+    worse = evaluate_promotion_gates(
+        slug="p", snapshot=snap, out_root=tmp_path / "algos", public_ok=True,
+        dev_rows=[_ev("tiny", public=True, score=1.0)],
+        held_rows=[_ev("h1", score=0.90)],
+        dev_score=1.00, dev_scores={"official": 1.00},
+        held_score=0.90, held_scores={"official": 0.90}, cfg=AgentConfig(),
+    )
+    assert not worse["gates"]["generalization_gap"]["passed"]
+
+
+def test_gate2_fails_on_empty_held_rows_and_missing_ood_bucket(tmp_path):
+    snap = _valid_solver_dir(tmp_path / "snap")
+    empty = evaluate_promotion_gates(
+        slug="p", snapshot=snap, out_root=tmp_path / "algos", public_ok=True,
+        dev_rows=[_ev("tiny", public=True)],
+        held_rows=[],
+        dev_score=1.0, dev_scores={"official": 1.0},
+        held_score=None, held_scores={}, cfg=AgentConfig(),
+        held_out_required=True, ood_required=False,
+    )
+    assert not empty["gates"]["ood_zero_tolerance"]["passed"]
+
+    disabled = evaluate_promotion_gates(
+        slug="p", snapshot=snap, out_root=tmp_path / "algos", public_ok=True,
+        dev_rows=[_ev("tiny", public=True)],
+        held_rows=[],
+        dev_score=1.0, dev_scores={"official": 1.0},
+        held_score=None, held_scores={}, cfg=AgentConfig(),
+        held_out_required=False, ood_required=False,
+    )
+    assert disabled["gates"]["ood_zero_tolerance"]["passed"]
+
+    partial = evaluate_promotion_gates(
+        slug="p", snapshot=snap, out_root=tmp_path / "algos", public_ok=True,
+        dev_rows=[_ev("tiny", public=True)],
+        held_rows=[_ev("ood_scale_up_heldout_s1")],
+        dev_score=1.0, dev_scores={"official": 1.0},
+        held_score=1.0, held_scores={"official": 1.0}, cfg=AgentConfig(),
+        ood_required=True,
+    )
+    assert not partial["gates"]["ood_zero_tolerance"]["passed"]
+    assert "tight_cliff" in partial["gates"]["ood_zero_tolerance"]["missing_buckets"]
+
+
+def test_unreferenced_runs_do_not_early_stop_on_pairwise_cap():
+    stalled = [
+        {"best_score": 1.0, "best_time_share": 0.50},
+        {"best_score": 1.0, "best_time_share": 0.49},
+        {"best_score": 1.0, "best_time_share": 0.48},
+    ]
+    stop, reason = reference.should_early_stop(stalled)
+    assert stop and reason == "stalled_two_generations"
+    # The loop must not call should_early_stop unless dev_scores contains "official".
+    import inspect
+
+    from forlab.agent import loop as loop_mod
+    src = inspect.getsource(loop_mod._search)
+    assert '"official" in cur_best.entry.get("dev_scores", {})' in src
+
+
+def test_uncertified_tight_cliff_does_not_raise_knapsack_weights():
+    tiny = {"n": 3, "weights": [2, 3, 7], "budget": 6}
+    safe = synthesis._safe_tight_cliff(tiny, {}, 1342)
+    assert safe["weights"] == [2, 3, 7]
+    assert safe["budget"] >= tiny["budget"]
+
+
+def test_round_keeps_incumbent_when_gate4_rejects(tmp_path, monkeypatch):
+    _make_unseen_packet(tmp_path / "round", "mixed_prob")
+    algo_root = tmp_path / "algos"
+    incumbent = algo_root / "mixed_prob"
+    incumbent.mkdir(parents=True)
+    (incumbent / "solve.py").write_text(
+        """import argparse, json
+p = argparse.ArgumentParser()
+for f in ("--problem", "--instance", "--output", "--time-limit"):
+    p.add_argument(f, required=True)
+a = p.parse_args()
+d = json.load(open(a.instance))
+json.dump({"picked": [0], "objective_value": d["costs"][0] + d["fee"]}, open(a.output, "w"))
+""",
+        encoding="utf-8",
+    )
+
+    def fake_agent(slug, cfg):
+        return {
+            "best": None,
+            "blocked_candidate": {"failed_gates": ["incumbent_improvement"], "held_out_score": 0.9},
+            "promotion_gates": {"failed_gates": ["incumbent_improvement"]},
+        }
+
+    monkeypatch.setattr(loop, "run_agent", fake_agent)
+    summary = run_round(
+        tmp_path / "round", tmp_path / "out", workers=1, algo_root=algo_root,
+        solve=True, backend="mock",
+    )
+    assert summary["problems"]["mixed_prob"]["status"] == "kept_incumbent"
+    assert summary["failed_problems"] == 0

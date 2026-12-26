@@ -70,13 +70,29 @@ def _evaluate(
     checker = problem.checker
     agent_held_out_score = None
     agent_ood_ok = None
+    kept_incumbent = False
     if agent_config is not None:
-        cfg = replace(agent_config, time_limit=time_limit or problem.time_limit_s)
+        cfg = replace(
+            agent_config,
+            time_limit=time_limit if time_limit is not None else agent_config.time_limit,
+        )
         result = loop.run_agent(slug, cfg)
         if not result.get("best"):
-            raise ValueError(f"Agent produced no algorithm ({result.get('stopped') or 'no candidate'})")
-        algo = Path(result["best"]["path"])
-        agent_held_out_score = result["best"].get("held_out_score")
+            blocked = result.get("blocked_candidate") or {}
+            failed_gates = blocked.get("failed_gates") or (result.get("promotion_gates") or {}).get("failed_gates") or []
+            incumbent = (algo_root or paths.ALGORITHMS) / slug / "solve.py"
+            if "incumbent_improvement" in failed_gates and incumbent.is_file():
+                algo = incumbent.parent
+                kept_incumbent = True
+            else:
+                raise ValueError(f"Agent produced no algorithm ({result.get('stopped') or 'no candidate'})")
+        else:
+            kept_incumbent = False
+            algo = Path(result["best"]["path"])
+        if result.get("best"):
+            agent_held_out_score = result["best"].get("held_out_score")
+        elif kept_incumbent:
+            agent_held_out_score = (result.get("blocked_candidate") or {}).get("held_out_score")
         gates = result.get("promotion_gates") or {}
         if "gates" in gates and "ood_zero_tolerance" in gates["gates"]:
             agent_ood_ok = bool(gates["gates"]["ood_zero_tolerance"]["passed"])
@@ -113,7 +129,11 @@ def _evaluate(
             ood_feasible = False
             (output / "ood_error.txt").write_text(redact(str(exc)) + "\n")
     ok = stats["all_feasible"] and (ood_feasible is not False)
-    out = {"status": "ok" if ok else "failed", "score": stats["mean_score"]}
+    if kept_incumbent and ok:
+        status = "kept_incumbent"
+    else:
+        status = "ok" if ok else "failed"
+    out = {"status": status, "score": stats["mean_score"]}
     if ood_feasible is not None:
         out["ood_feasible"] = ood_feasible
     if agent_held_out_score is not None:
@@ -230,7 +250,7 @@ def run_round(
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         problems = {p.name: row for p, row in zip(folders, pool.map(one, folders))}
-    passed = sum(row["status"] == "ok" for row in problems.values())
+    passed = sum(row["status"] in ("ok", "kept_incumbent") for row in problems.values())
     summary = {
         "workers": workers,
         "wall_s": round(time.monotonic() - start, 6),

@@ -72,7 +72,8 @@ def test_evolutionary_archive_and_elite_lineage(tmp_path):
     assert "Perform crossover" in backend.prompts[2]
     assert "Timeout margin" in backend.prompts[2]
     assert prov["paradigm"] == history[prov["iteration"] - 1]["paradigm"]
-    assert prov["held_out_score"] is None
+    assert prov["held_out_score"] is not None
+    assert all(name.startswith("ood_") for name in prov["held_out_instances"])
     for paradigm, island in archive.islands.items():
         assert len(island.candidates) == 2
         for record in island.candidates:
@@ -104,8 +105,8 @@ def test_only_dev_selects_winner_then_held_out_runs_once(tmp_path, monkeypatch, 
         it = int(snap.name.split("-")[1])
         names = [i.name for i in instances]
         evaluations.append((it, names))
-        if set(names) & set(held_names):
-            assert names == held_names
+        if set(names) & set(held_names) or any(n.startswith("ood_") and "_heldout_" in n for n in names):
+            assert set(held_names) <= set(names)
             assert backend.calls == cfg.iterations
             return [row(problem, i, [0.1234, 0.9876, 0.5678][it - 1], 7654321) for i in instances]
         return [row(problem, i, [0.9, 0.2, 0.4][it - 1], 10) for i in instances]
@@ -116,23 +117,33 @@ def test_only_dev_selects_winner_then_held_out_runs_once(tmp_path, monkeypatch, 
     assert guard.call_count == len(backend.prompts) == 3
     assert backend.sessions == ([None] * 3 if evolutionary else [None, "mock-session", "mock-session"])
     dev_names = ["tiny_instance", *(i.name for i in dev)]
-    assert evaluations == [(1, dev_names), (2, dev_names), (3, dev_names), (1, held_names)]
+    for _it, names in evaluations[:3]:
+        assert [n for n in names if not n.startswith("ood_")] == dev_names
+        assert sum(n.startswith("ood_") and "_dev_" in n for n in names) == 5
+    assert [it for it, _ in evaluations[:3]] == [1, 2, 3]
+    assert len(evaluations) == 4 and evaluations[3][0] == 1
+    assert set(held_names) <= set(evaluations[3][1])
+    assert any(n.startswith("ood_") and "_heldout_" in n for n in evaluations[3][1])
     for prompt, call in zip(backend.prompts, guard.call_args_list, strict=True):
-        assert call.args == (prompt, held_names)
-        assert all(value not in prompt for value in [*held_names, "0.1234", "0.9876", "0.5678", "7654321"])
+        assert call.args[0] == prompt
+        assert set(held_names) <= set(call.args[1])
+        assert all(value not in prompt for value in [*call.args[1], "0.1234", "0.9876", "0.5678", "7654321"])
     for record in [prov, *history]:
         assert record["public_instances"] == ["tiny_instance"]
-        assert set(record["dev_instances"]) == {i.name for i in dev}
+        assert {i.name for i in dev} <= set(record["dev_instances"])
+        assert sum(n.startswith("ood_") and "_dev_" in n for n in record["dev_instances"]) == 5
         assert set(record["dev_instances"]).isdisjoint(held_names)
-    assert prov["held_out_instances"] == held_names
+    assert set(held_names) <= set(prov["held_out_instances"])
+    assert any(n.startswith("ood_") for n in prov["held_out_instances"])
     assert result["best"]["iteration"] == prov["iteration"] == 1
     assert (Path(result["best"]["path"]) / "parent.txt").read_text() == "iter-1"
     assert prov["dev_score"] == pytest.approx(0.9)
     assert prov["held_out_score"] == pytest.approx(0.1234)
     assert history[0]["dev_score"] > history[1]["dev_score"]
     assert all(e["held_out_score"] is None and "held_out_instances" not in e for e in history)
-    assert all(r["instance"] in dev_names for e in history for r in e["eval"])
-    assert [r["instance"] for r in prov["eval"]] == dev_names + held_names
+    assert all(r["instance"] in dev_names or (r["instance"].startswith("ood_") and "_dev_" in r["instance"])
+               for e in history for r in e["eval"])
+    assert [r["instance"] for r in prov["eval"] if not r["instance"].startswith("ood_")] == dev_names + held_names
     if evolutionary:
         archive = EvolutionaryArchive.from_dict(read(work / "archive.json"))
         assert archive.best_candidate().id == "iter-1"
@@ -228,7 +239,8 @@ def test_isolated_workspace_publishes_only_dev_artifacts(tmp_path):
     assert (work / "agent-1.log").exists() and (work / "prompt-2.md").read_text() == backend.prompts[1]
     practice = {p.stem for p in (work / "practice").glob("*.json")}
     frozen = set(prov["held_out_instances"])
-    assert len(frozen) == 2 and practice and frozen.isdisjoint(practice)
+    assert len(frozen) >= 2 and practice and frozen.isdisjoint(practice)
+    assert sum(name.startswith("ood_") for name in frozen) == 5
     assert set(prov["dev_instances"]) == practice
     assert not (work / "heldout").exists()
     assert not any(p.stem in frozen for p in cfg.runs_root.rglob("*"))
@@ -314,7 +326,9 @@ def test_unseen_synthesizes_validated_stress_and_checks_real_solutions(unseen, t
     assert not list(work.rglob("secret_packet.json"))
     assert (work / "synthesis" / "gen_instances.py").exists()
     assert sorted(read(p)["n"] for p in (work / "synthesis").glob("*.json")) == [10, 40]
-    assert sorted(read(p)["n"] for p in (work / "practice").glob("*.json")) == [10, 40]
+    practice_n = sorted(read(p)["n"] for p in (work / "practice").glob("*.json"))
+    assert 10 in practice_n and 40 in practice_n
+    assert any(p.stem.startswith("ood_") for p in (work / "practice").glob("*.json"))
     assert (work / "problem" / "feasibility_check.py").read_bytes() == (work / "self_checker.py").read_bytes()
     assert not (unseen / "feasibility_check.py").exists()
     rows = {r["instance"]: r for r in prov["eval"]}
@@ -322,7 +336,7 @@ def test_unseen_synthesizes_validated_stress_and_checks_real_solutions(unseen, t
     assert rows["secret_packet"]["status"] == "infeasible"
     assert "too many items" in rows["secret_packet"]["violations"]
     assert prov["dev_score"] == 1.0
-    assert prov["held_out_score"] == 0.5
+    assert prov["held_out_score"] is not None and prov["held_out_score"] < 1.0
 
 
 def test_synthesis_usage_limit_stops_all_calls(unseen, tmp_path):
@@ -342,7 +356,9 @@ def test_offline_synthesis_never_exposes_seed_independent_holdout(unseen, tmp_pa
     assert not (work / "heldout").exists()
     assert not list(work.rglob("*_large.json"))
     assert {p.stem for p in (work / "practice").glob("*.json")} == set(prov["dev_instances"])
-    assert [read(p)["n"] for p in (work / "practice").glob("*.json")] == [10]
+    practice_files = list((work / "practice").glob("*.json"))
+    assert any(p.stem.startswith("gen_") and read(p)["n"] == 10 for p in practice_files)
+    assert any(p.stem.startswith("ood_") for p in practice_files)
     assert "Schema-only" in (work / "self_checker.py").read_text()
 
 

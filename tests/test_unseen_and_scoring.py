@@ -454,7 +454,8 @@ def check_decisions(instance, solution):
     winner = tools.runs_dir / "winners" / problem.slug
     tools.save.assert_called_once_with((winner / "solve.py").read_text(), add_data_loader=False)
     proof = json.loads((winner / "provenance.json").read_text())
-    assert len(proof["dev_instances"]) == 2 and len(proof["held_out_instances"]) == 1
+    assert len(proof["dev_instances"]) >= 2 and len(proof["held_out_instances"]) >= 1
+    assert sum(name.startswith("ood_") for name in proof["held_out_instances"]) == 5
     assert all(row["status"] == "feasible" for row in proof["eval"])
     for prompt in calls:
         assert_no_leakage(prompt, proof["held_out_instances"])

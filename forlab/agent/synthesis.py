@@ -693,7 +693,7 @@ def _probe_published_checker(problem: Problem, tiny: Instance, examples: dict, t
             path.write_text(json.dumps(instance, allow_nan=False))
             if sample and size == "tiny":
                 witness = sample
-            elif witness_source and size != "tiny":
+            elif witness_source:
                 solution = _trial(witness_source, instance, "module.witness(data)", timeout)
                 witness = root / f"{size}-witness.json"
                 witness.write_text(json.dumps(solution, allow_nan=False))
@@ -800,8 +800,23 @@ def synthesize_generator(problem: Problem, out_dir: Path, backend: Backend | Non
             previous = growth
         if offsets:
             # Reproduce the checked files exactly when called later with the original seed.
-            source += ('\n_generate = generate\ndef generate(seed, size="medium"):\n'
-                       f'    return _generate(seed=seed + {offsets!r}.get(size, 0), size=size)\n')
+            # Keep both the legacy (seed, size) signature and the v3 (seed, regime, scale) signature.
+            source += (
+                "\n_generate = generate\n"
+                "def generate(seed, regime=\"scale_up\", scale=\"medium\", size=None, **kw):\n"
+                "    import inspect\n"
+                "    chosen = size if size is not None else scale\n"
+                "    if regime in (\"tiny\", \"small\", \"medium\", \"large\") and size is None and scale == \"medium\":\n"
+                "        chosen = regime\n"
+                "        regime = \"scale_up\"\n"
+                f"    shifted = seed + {offsets!r}.get(chosen, 0)\n"
+                "    params = inspect.signature(_generate).parameters\n"
+                "    if \"regime\" in params:\n"
+                "        return _generate(seed=shifted, regime=regime, scale=chosen)\n"
+                "    if \"size\" in params:\n"
+                "        return _generate(seed=shifted, size=chosen)\n"
+                "    return _generate(shifted, chosen)\n"
+            )
         if from_backend and re.search(r"(?m)^def witness\(", source):
             _probe_published_checker(problem, tiny, examples, timeout, witness_source=source)
         else:
@@ -1024,7 +1039,7 @@ def _scale_stocksim_tree(data: dict, rng: random.Random, scale_items: int) -> di
     for idx in range(orig_n * scale_items):
         base = copy.deepcopy(items[idx % orig_n])
         if idx >= orig_n:
-            for k in ("regular_price", "express_price", "lost", "expire", "hold", "volume"):
+            for k in ("regular", "express", "regular_price", "express_price", "lost", "expire", "hold", "volume"):
                 if k in base and type(base[k]) is int and base[k] > 0:
                     base[k] = max(1, int(round(base[k] * rng.uniform(0.8, 1.3))))
             if "initial" in base and isinstance(base["initial"], list):
@@ -1081,6 +1096,86 @@ def _scale_lmts_routes(data: dict, rng: random.Random, factor: int) -> dict:
     return out
 
 
+
+def _safe_tight_cliff(tiny_data: dict, schema: dict, seed: int) -> dict:
+    """Feasibility-preserving tight-cliff stand-in when no witness/checker certification is available.
+
+    Only objective coefficients are perturbed, so any solution feasible for the public tiny
+    instance stays feasible. Capacities and demands are left unchanged.
+    """
+    step = 1 + (abs(seed) % 3)
+    bumped = False
+
+    def cost_fn(val, spec, key):
+        nonlocal bumped
+        # Weights can be feasibility constraints (knapsack), so never change them here.
+        objective_weight = key.lower() in ("wait_weight", "ride_weight")
+        constraint_weight = "weight" in key.lower() and not objective_weight
+        if (_is_cost_key(key) or objective_weight) and not constraint_weight and val > 0:
+            bumped = True
+            is_int = spec.get("type") == "integer" or type(val) is int
+            factor = 1.0 + 0.01 * step
+            return _clamp_schema(val + step if is_int else val * factor, spec)
+        return val
+
+    variant = _walk_transform(copy.deepcopy(tiny_data), schema, "", cost_fn)
+    if not bumped or _digest(variant) == _digest(tiny_data):
+        # No objective coefficient to perturb. Relaxing a capacity/budget keeps every
+        # previously feasible solution feasible and makes the instance seed-distinct.
+        bump = 1 + (abs(seed) % 17)
+        relaxed = False
+
+        def relax_fn(val, spec, key):
+            nonlocal relaxed
+            if not relaxed and _is_cap_key(key) and type(val) in (int, float) and not isinstance(val, bool):
+                relaxed = True
+                is_int = spec.get("type") == "integer" or type(val) is int
+                return _clamp_schema(val + bump if is_int else val + float(bump), spec)
+            return val
+
+        variant = _walk_transform(copy.deepcopy(tiny_data), schema, "", relax_fn)
+    return variant
+
+
+def _checker_accepts(problem: Problem, instance: dict, solution, timeout: int) -> bool:
+    if not problem.checker.is_file():
+        return False
+    with tempfile.TemporaryDirectory(prefix="forlab-ood-cert-") as tmp:
+        root = Path(tmp)
+        inst_path = root / "instance.json"
+        sol_path = root / "solution.json"
+        inst_path.write_text(json.dumps(instance, allow_nan=False), encoding="utf-8")
+        if isinstance(solution, (str, Path)):
+            sol_path.write_text(Path(solution).read_text(encoding="utf-8"), encoding="utf-8")
+        else:
+            sol_path.write_text(json.dumps(solution, allow_nan=False), encoding="utf-8")
+        try:
+            verdict = run_checker(problem.checker, inst_path, sol_path, timeout=timeout)
+        except (TimeoutError, subprocess.TimeoutExpired, OSError, ValueError):
+            return False
+        return bool(verdict.status == "feasible" and verdict.feasible)
+
+
+def _certify_ood_instance(
+    problem: Problem,
+    instance: dict,
+    *,
+    witness_source: str | None,
+    timeout: int,
+) -> bool | None:
+    """Return True if certified feasible, False if certified infeasible, None if uncertified."""
+    if witness_source and problem.checker.is_file():
+        try:
+            solution = _trial(witness_source, instance, "module.witness(data)", timeout)
+        except _SYNTHESIS_ERRORS:
+            return False
+        return _checker_accepts(problem, instance, solution, timeout)
+    sample = _sample(problem)
+    if sample is not None and problem.checker.is_file():
+        return _checker_accepts(problem, instance, sample, timeout)
+    return None
+
+
 def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed: int) -> dict:
     """Schema-aware deterministic OOD adversarial variant across all 5 Valkyrie buckets."""
     rng = random.Random(seed)
@@ -1131,6 +1226,7 @@ def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed:
 
     if bucket == "tight_cliff":
         # Tighten slack conservatively (1.01x-1.05x) by reducing capacity or nudging demand upward.
+        # Callers that cannot certify feasibility must use _safe_tight_cliff instead.
         tight_factor = rng.uniform(0.92, 0.98)
         step = 1 + (abs(seed) % 2)
         def tight_fn(val, spec, key):
@@ -1180,6 +1276,8 @@ def synthesize_ood_suite(
     timeout: int = 10,
     dev_dir: Path | None = None,
     held_out_dir: Path | None = None,
+    gen_source: str | None = None,
+    witness_source: str | None = None,
 ) -> OodSuite:
     """Build a 5-bucket adversarial OOD stress suite split into disjoint dev + frozen held-out sets.
 
@@ -1201,8 +1299,15 @@ def synthesize_ood_suite(
     reserved = {_digest(tiny_data)}
 
     # Attempt LLM witness-certified generator synthesis when a backend is supplied.
-    gen_source: str | None = None
-    if backend is not None and problem.slug not in generators.KINDS:
+    if gen_source is None:
+        gen_source = None
+    if witness_source and gen_source is None:
+        gen_source = witness_source
+    if gen_source is not None and re.search(r"(?m)^def witness\(", gen_source):
+        suite.witness_source = gen_source
+        suite.llm_succeeded = True
+        suite.mode = "llm_witness"
+    elif backend is not None and problem.slug not in generators.KINDS and gen_source is None:
         try:
             gen_path = synthesize_generator(problem, out_dir / "llm", backend=backend, seed=seed, timeout=timeout)
             src = gen_path.read_text(encoding="utf-8")
@@ -1245,11 +1350,34 @@ def synthesize_ood_suite(
                 cand = _produce(bucket, split, base_seed + attempt * 17)
                 if cand is None:
                     continue
+                certified = _certify_ood_instance(
+                    problem, cand, witness_source=suite.witness_source, timeout=timeout,
+                )
+                if certified is False:
+                    suite.warnings.append(
+                        f"Rejected uncertified/infeasible OOD {bucket}/{split} candidate."
+                    )
+                    continue
+                if certified is None and bucket == "tight_cliff":
+                    cand = _safe_tight_cliff(tiny_data, schema, base_seed + attempt * 17)
+                    try:
+                        _validate(cand, schema)
+                    except _SYNTHESIS_ERRORS as exc:
+                        suite.warnings.append(f"Safe tight_cliff failed for {split}: {exc}")
+                        continue
                 digest = _digest(cand)
                 if digest not in reserved:
                     reserved.add(digest)
                     chosen = cand
                     break
+            if chosen is None:
+                safe = _safe_tight_cliff(tiny_data, schema, base_seed + 91 + b_idx)
+                if _digest(safe) not in reserved:
+                    chosen = safe
+                    reserved.add(_digest(safe))
+                    suite.warnings.append(
+                        f"Used feasibility-preserving fallback for {bucket}/{split}."
+                    )
             if chosen is None:
                 continue
             name = f"ood_{bucket}_{split}_s{base_seed}"
