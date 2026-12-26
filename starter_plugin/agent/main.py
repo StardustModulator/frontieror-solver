@@ -32,10 +32,21 @@ Write a Python program `candidate/solve.py` for the optimization problem below. 
 from its own read-only folder, with Python {python}, 2 CPUs, 4 GB RAM and no network. Packages: {packages}.
 It must parse those four arguments, write one JSON solution in the solution schema with an objective_value equal
 to the one recomputed from its decisions, and exit with code 0 a few seconds before the time limit (a program still
-running at the limit scores 0). Write a feasible solution early, improve it while time remains, keep the best, use at
-most 2 threads. The instance files in instances/ are public examples; the checker, when present, is
-problem/feasibility_check.py. Instances are scored by objective relative to a reference (the problem is a
-{objective} problem); infeasible solutions score 0.
+running at the limit scores 0). Submit a single self-contained solve.py with fixed seeds and at most 2 threads.
+This is a {objective} problem. Public examples in instances/ must all pass or the entire problem scores zero.
+Only private instances count toward the mean score.
+
+Start a monotonic clock before heavy imports and parsing. Reserve max(3 seconds, 7% of the limit) for shutdown
+on normal runs. Check remaining wall time inside loops and bound every solver call, including on short tests.
+Write a feasible solution immediately. On each improvement, recompute and validate the objective, then replace
+the output atomically using a temporary file in the output directory and os.replace. Always exit cleanly.
+
+For an unseen problem, derive dimensions, indexing and constraints from the schemas and statement. Never
+hard-code public data. Create a larger 5x–50x example in practice/ to check runtime and memory growth.
+Run one bounded Bash test at a time with `python3 quicktest.py instances/<name>.json 15` or use practice/
+instead (20 seconds maximum per run). The helper runs problem/feasibility_check.py when published. When the
+checker is private, independently check constraints and recompute the objective from decisions in solve.py.
+Passing a format check alone cannot establish feasibility.
 
 # Description
 {description}
@@ -47,16 +58,56 @@ problem/feasibility_check.py. Instances are scored by objective relative to a re
 {solution_schema}
 """
 
+QUICKTEST = '''"""Run one short local test. The toolkit still evaluates the saved code separately."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+instance = Path(sys.argv[1]).resolve()
+if instance.parent not in (root / "instances", root / "practice") or instance.suffix != ".json":
+    raise SystemExit("Choose one JSON file from instances/ or practice/")
+limit = max(1, min(20, int(sys.argv[2]) if len(sys.argv) > 2 else 15))
+slug = (root / "SLUG").read_text().strip()
+with tempfile.TemporaryDirectory() as temp:
+    output = Path(temp) / "solution.json"
+    env = dict(PATH=os.environ["PATH"], HOME=temp, TMPDIR=temp, SANDBOX_PROBLEM=slug,
+               SANDBOX_TIMEOUT_S=str(limit), OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2")
+    try:
+        subprocess.run([sys.executable, "solve.py", "--problem", slug, "--instance", str(instance),
+                        "--output", str(output), "--time-limit", str(limit)], cwd=root / "candidate",
+                       env=env, timeout=limit, check=True, stdin=subprocess.DEVNULL)
+        print("Reported objective:", json.loads(output.read_text())["objective_value"])
+        checker = root / "problem" / "feasibility_check.py"
+        if checker.is_file():
+            result = Path(temp) / "verdict.json"
+            subprocess.run([sys.executable, checker.name, "--instance_path", str(instance),
+                            "--solution_path", str(output), "--result_path", str(result)],
+                           cwd=checker.parent, env=env, timeout=20, check=True, stdin=subprocess.DEVNULL)
+            print(result.read_text()[:2000])
+        else:
+            print("No published checker. Feasibility is unverified.")
+    except subprocess.TimeoutExpired as exc:
+        raise SystemExit(f"Timed out after {exc.timeout}s") from exc
+'''
+
 
 def _claude(prompt: str, cwd: Path, settings: dict, session: str | None) -> dict:
     cmd = ["claude", "-p", prompt, "--model", settings.get("model", "claude-opus-5-5"),
            "--effort", settings.get("effort", "medium"), "--permission-mode", "acceptEdits",
-           "--output-format", "json", "--tools", "Read,Write,Edit,Glob,Grep",
-           "--setting-sources", "", "--strict-mcp-config"]
+           "--output-format", "json", "--tools", "Read,Write,Edit,Glob,Grep,Bash",
+           "--allowed-tools", "Read", "Write", "Edit", "Glob", "Grep", "Bash(python3 quicktest.py:*)",
+           "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"]
     if session:
         cmd += ["--resume", session]
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=settings.get("timeout_s", 2400),
-                          stdin=subprocess.DEVNULL)
+    try:
+        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=settings.get("timeout_s", 2400),
+                              stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return {"is_error": True, "result": "Claude call timed out"}
     try:
         data = json.loads(proc.stdout.strip().splitlines()[-1])
     except (json.JSONDecodeError, IndexError):
@@ -71,6 +122,9 @@ def find_algorithm(problem, tools, settings: dict) -> None:
     (work / "problem").mkdir(parents=True, exist_ok=True)
     (work / "instances").mkdir(exist_ok=True)
     (work / "candidate").mkdir(exist_ok=True)
+    (work / "practice").mkdir(exist_ok=True)
+    (work / "quicktest.py").write_text(QUICKTEST)
+    (work / "SLUG").write_text(problem.slug)
     for inst in problem.instances:
         shutil.copyfile(inst.path, work / "instances" / inst.path.name)
     if problem.checker is not None:
