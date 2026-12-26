@@ -697,3 +697,105 @@ json.dump({"picked": [0], "objective_value": d["costs"][0] + d["fee"]}, open(a.o
     )
     assert summary["problems"]["mixed_prob"]["status"] == "kept_incumbent"
     assert summary["failed_problems"] == 0
+
+
+def test_fischetti_unavailable_buckets_are_not_relabelled(tmp_path):
+    prob = load_problem("fischetti1998")
+    suite = synthesis.synthesize_ood_suite(prob, tmp_path / "ood", seed=42)
+    assert "scale_up" not in suite.unavailable_buckets
+    assert set(suite.unavailable_buckets) == {"degenerate", "density_extreme", "tight_cliff", "numeric_scale"}
+    assert all(not suite.buckets[b] for b in suite.unavailable_buckets)
+    assert not any("feasibility-preserving fallback for degenerate" in w for w in suite.warnings)
+    assert not any("fallback for numeric_scale" in w or "fallback for density_extreme" in w for w in suite.warnings)
+
+
+def test_no_safe_tight_cliff_relabel_on_nagy_and_cordeau(tmp_path):
+    for slug in ("nagy2015", "cordeau2006", "hoffman1993"):
+        suite = synthesis.synthesize_ood_suite(load_problem(slug), tmp_path / slug, seed=42)
+        for warning in suite.warnings:
+            if "feasibility-preserving" in warning and "tight_cliff" not in warning:
+                raise AssertionError(f"{slug} relabelled a fallback: {warning}")
+        for bucket in suite.unavailable_buckets:
+            assert suite.buckets[bucket] == []
+
+
+def test_gate2_passes_when_only_available_buckets_are_feasible(tmp_path):
+    snap = _valid_solver_dir(tmp_path / "snap")
+    verdict = evaluate_promotion_gates(
+        slug="fischetti1998", snapshot=snap, out_root=tmp_path / "algos", public_ok=True,
+        dev_rows=[_ev("tiny", public=True)],
+        held_rows=[_ev("ood_scale_up_heldout_s5142", score=1.0)],
+        dev_score=1.0, dev_scores={"official": 1.0},
+        held_score=1.0, held_scores={"official": 1.0}, cfg=AgentConfig(),
+        ood_required=True,
+        unavailable_buckets=["degenerate", "density_extreme", "tight_cliff", "numeric_scale"],
+    )
+    assert verdict["gates"]["ood_zero_tolerance"]["passed"]
+    assert verdict["gates"]["ood_zero_tolerance"]["unavailable_buckets"] == [
+        "degenerate", "density_extreme", "tight_cliff", "numeric_scale"
+    ]
+
+
+def test_gate3_float_tolerance_exact_boundary(tmp_path):
+    snap = _valid_solver_dir(tmp_path / "snap")
+    verdict = evaluate_promotion_gates(
+        slug="p", snapshot=snap, out_root=tmp_path / "algos", public_ok=True,
+        dev_rows=[_ev("tiny", public=True, score=1.05)],
+        held_rows=[_ev("h1", score=1.00)],
+        dev_score=1.05, dev_scores={"official": 1.05},
+        held_score=1.00, held_scores={"official": 1.00}, cfg=AgentConfig(),
+    )
+    assert verdict["gates"]["generalization_gap"]["passed"]
+
+
+def test_kept_incumbent_reports_incumbent_score(tmp_path, monkeypatch):
+    _make_unseen_packet(tmp_path / "round", "mixed_prob")
+    algo_root = tmp_path / "algos"
+    incumbent = algo_root / "mixed_prob"
+    incumbent.mkdir(parents=True)
+    (incumbent / "solve.py").write_text(
+        """import argparse, json
+p = argparse.ArgumentParser()
+for f in ("--problem", "--instance", "--output", "--time-limit"):
+    p.add_argument(f, required=True)
+a = p.parse_args()
+d = json.load(open(a.instance))
+json.dump({"picked": [0], "objective_value": d["costs"][0] + d["fee"]}, open(a.output, "w"))
+""",
+        encoding="utf-8",
+    )
+    (incumbent / "provenance.json").write_text(json.dumps({
+        "held_out_score": 1.2345,
+        "eval": [{"public": False, "score": 1.2345, "time_share": 0.2}],
+    }))
+
+    def fake_agent(slug, cfg):
+        return {
+            "best": None,
+            "blocked_candidate": {"failed_gates": ["incumbent_improvement"], "held_out_score": 0.9},
+            "promotion_gates": {"failed_gates": ["incumbent_improvement"]},
+        }
+
+    monkeypatch.setattr(loop, "run_agent", fake_agent)
+    summary = run_round(
+        tmp_path / "round", tmp_path / "out2", workers=1, algo_root=algo_root,
+        solve=True, backend="mock",
+    )
+    assert summary["problems"]["mixed_prob"]["status"] == "kept_incumbent"
+    assert summary["problems"]["mixed_prob"]["held_out_score"] == pytest.approx(1.2345)
+
+
+def test_regime_ignoring_generator_falls_back_per_bucket(tmp_path):
+    prob = _make_unseen_packet(tmp_path / "tasks")
+    source = '''
+def generate(seed, size="medium"):
+    return {"capacity": 20, "costs": [5, 7, 9], "demands": [2, 3, 4], "fee": 3}
+def witness(data):
+    return {"picked": [0], "objective_value": data["costs"][0] + data["fee"]}
+'''
+    suite = synthesis.synthesize_ood_suite(prob, tmp_path / "ood", seed=42, gen_source=source)
+    assert any("ignores regime" in w or "witness-only" in w for w in suite.warnings)
+    assert suite.dev or suite.held_out
+    # Deterministic buckets should not all be the unchanged public instance.
+    payloads = [json.loads(p.read_text()) for p in (tmp_path / "ood").rglob("ood_*.json")]
+    assert payloads

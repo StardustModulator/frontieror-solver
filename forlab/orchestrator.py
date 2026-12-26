@@ -92,7 +92,8 @@ def _evaluate(
         if result.get("best"):
             agent_held_out_score = result["best"].get("held_out_score")
         elif kept_incumbent:
-            agent_held_out_score = (result.get("blocked_candidate") or {}).get("held_out_score")
+            inc_score, _inc_ts = loop._load_incumbent_metrics(algo.parent, slug)
+            agent_held_out_score = inc_score
         gates = result.get("promotion_gates") or {}
         if "gates" in gates and "ood_zero_tolerance" in gates["gates"]:
             agent_ood_ok = bool(gates["gates"]["ood_zero_tolerance"]["passed"])

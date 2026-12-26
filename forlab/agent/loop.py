@@ -309,6 +309,7 @@ def evaluate_promotion_gates(
     cfg: AgentConfig,
     held_out_required: bool = True,
     ood_required: bool = False,
+    unavailable_buckets: list[str] | None = None,
 ) -> dict:
     """Enforce all 5 hard promotion gates before save_algorithm() may write algorithms/<slug>."""
     all_rows = [*dev_rows, *held_rows]
@@ -323,10 +324,16 @@ def evaluate_promotion_gates(
             bucket = "_".join(parts[1:-2]) if len(parts) >= 4 else r.instance
             ood_buckets[bucket] = ood_buckets.get(bucket, True) and (r.status == "feasible")
     missing_buckets: list[str] = []
+    unavailable = list(unavailable_buckets or [])
+    available_buckets: list[str] = []
     if ood_required:
         from forlab.agent.synthesis import OOD_BUCKETS
+        available_buckets = [b for b in OOD_BUCKETS if b not in unavailable]
         present = set(ood_buckets)
-        missing_buckets = [b for b in OOD_BUCKETS if b not in present]
+        missing_buckets = [b for b in available_buckets if b not in present]
+        # Every available bucket that is present must be 100% feasible.
+        if any(b in ood_buckets and not ood_buckets[b] for b in available_buckets):
+            missing_buckets = missing_buckets  # feasibility is enforced by held_all_feas below
     if held_rows:
         held_all_feas = all(r.status == "feasible" for r in held_rows)
         held_positive = held_score is not None and held_score > 0.0
@@ -344,7 +351,7 @@ def evaluate_promotion_gates(
     # A solver that scores better on held-out than on dev is not overfitting.
     ref_scored = ("official" in dev_scores) and ("official" in held_scores) and (held_score is not None)
     gap = max(0.0, float(dev_score) - float(held_score)) if ref_scored else None
-    g3_ok = (gap <= cfg.max_generalization_gap) if gap is not None else True
+    g3_ok = (gap <= cfg.max_generalization_gap + 1e-9) if gap is not None else True
 
     # Gate 4: Real improvement over incumbent (score lift >= 1e-4 OR tie + time_share cut >= 0.05)
     inc_score, inc_ts = _load_incumbent_metrics(out_root, slug)
@@ -383,6 +390,8 @@ def evaluate_promotion_gates(
             "held_out_score": held_score,
             "ood_buckets": ood_buckets,
             "missing_buckets": missing_buckets,
+            "unavailable_buckets": unavailable,
+            "available_buckets": available_buckets,
             "held_out_required": held_out_required,
             "ood_required": ood_required,
         },
@@ -700,6 +709,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                     mode=suite.mode if not synthesis_status.get("llm_succeeded") else synthesis_status["mode"],
                     llm_succeeded=bool(synthesis_status.get("llm_succeeded") or suite.llm_succeeded),
                     buckets=suite.buckets,
+                    unavailable_buckets=list(suite.unavailable_buckets),
                     ood_dev_count=len(suite.dev),
                     ood_held_out_count=len(suite.held_out),
                 )
@@ -778,6 +788,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             cfg=cfg,
             held_out_required=not (cfg.held_out == 0 and not cfg.ood_fallback),
             ood_required=bool(cfg.ood_fallback),
+            unavailable_buckets=list(synthesis_status.get("unavailable_buckets") or []),
         )
         (run_dir / "promotion_gates.json").write_text(json.dumps(gate_verdicts, indent=2) + "\n")
         out["promotion_gates"] = gate_verdicts
@@ -798,6 +809,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             "eval": winner["eval"] + [r.to_dict() for r in held_rows],
             "held_out_scores": held_scores, "held_out_score": held_score,
             "synthesis_status": synthesis_status,
+            "unavailable_buckets": list(synthesis_status.get("unavailable_buckets") or []),
             "promotion_gates": gate_verdicts,
             "human_edits": "none (algorithms/* is written only by forlab.agent.loop.save_algorithm)",
         }

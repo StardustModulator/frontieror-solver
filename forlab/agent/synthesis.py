@@ -57,6 +57,7 @@ class OodSuite:
     warnings: list[str] = dc_field(default_factory=list)
     generator_path: Path | None = None
     witness_source: str | None = None
+    unavailable_buckets: list[str] = dc_field(default_factory=list)
 
 
 def _guard_synthesis(func):
@@ -1267,6 +1268,20 @@ def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed:
     return _walk_transform(scaled, schema, "", jitter_fn)
 
 
+
+def _generator_accepts_regime(source: str) -> bool:
+    """True only when generate() declares a regime parameter."""
+    try:
+        tree = __import__("ast").parse(source)
+    except SyntaxError:
+        return False
+    for node in tree.body:
+        if isinstance(node, __import__("ast").FunctionDef) and node.name == "generate":
+            names = [a.arg for a in node.args.args + node.args.kwonlyargs]
+            return "regime" in names
+    return False
+
+
 def synthesize_ood_suite(
     problem: Problem,
     out_dir: Path,
@@ -1322,13 +1337,27 @@ def synthesize_ood_suite(
         except SynthesisError as exc:
             suite.warnings.append(f"LLM generator synthesis failed ({exc}); using deterministic schema-aware OOD fallback.")
 
+    use_llm_generate = bool(gen_source) and _generator_accepts_regime(gen_source)
+    if gen_source and not use_llm_generate:
+        suite.warnings.append("Synthesized generator ignores regime or is witness-only; using deterministic per-bucket variants.")
+    llm_digests_by_bucket: dict[str, set] = {b: set() for b in OOD_BUCKETS}
+
     def _produce(bucket: str, split: str, idx_seed: int) -> dict | None:
-        if gen_source is not None:
+        if use_llm_generate and gen_source is not None:
             try:
                 scale = "large" if split == "heldout" else "medium"
                 item = _call_generate(gen_source, idx_seed, scale, timeout, regime=bucket)
                 _validate(item, schema)
-                return item
+                digest = _digest(item)
+                reused = any(digest in llm_digests_by_bucket[other] for other in OOD_BUCKETS if other != bucket)
+                if reused or digest == _digest(tiny_data):
+                    suite.warnings.append(
+                        f"LLM generate({bucket}/{split}) ignored regime or repeated another bucket; "
+                        "falling back to deterministic variant."
+                    )
+                else:
+                    llm_digests_by_bucket[bucket].add(digest)
+                    return item
             except _SYNTHESIS_ERRORS as exc:
                 suite.warnings.append(f"LLM generate({bucket}/{split}) failed ({exc}); falling back to deterministic variant.")
         try:
@@ -1365,19 +1394,21 @@ def synthesize_ood_suite(
                     except _SYNTHESIS_ERRORS as exc:
                         suite.warnings.append(f"Safe tight_cliff failed for {split}: {exc}")
                         continue
+                # A variant identical to the public tiny instance is not a real bucket instance.
+                if _digest(cand) == _digest(tiny_data):
+                    continue
                 digest = _digest(cand)
                 if digest not in reserved:
                     reserved.add(digest)
                     chosen = cand
                     break
-            if chosen is None:
+            # Only tight_cliff may use the feasibility-preserving tight-cliff fallback.
+            if chosen is None and bucket == "tight_cliff":
                 safe = _safe_tight_cliff(tiny_data, schema, base_seed + 91 + b_idx)
-                if _digest(safe) not in reserved:
+                if _digest(safe) != _digest(tiny_data) and _digest(safe) not in reserved:
                     chosen = safe
                     reserved.add(_digest(safe))
-                    suite.warnings.append(
-                        f"Used feasibility-preserving fallback for {bucket}/{split}."
-                    )
+                    suite.warnings.append(f"Used feasibility-preserving tight_cliff fallback for {split}.")
             if chosen is None:
                 continue
             name = f"ood_{bucket}_{split}_s{base_seed}"
@@ -1386,6 +1417,15 @@ def synthesize_ood_suite(
             group.append(Instance(name=name, path=dest, is_public=False))
             suite.buckets[bucket].append(name)
 
+    held_names = {i.name for i in suite.held_out}
+    suite.unavailable_buckets = [
+        bucket for bucket in OOD_BUCKETS
+        if not any(name.startswith(f"ood_{bucket}_heldout_") for name in held_names)
+    ]
+    if suite.unavailable_buckets:
+        suite.warnings.append(
+            "OOD buckets structurally unavailable: " + ", ".join(suite.unavailable_buckets)
+        )
     if not suite.llm_succeeded:
         suite.mode = "builtin" if problem.slug in generators.KINDS else "schema_fallback"
     return suite
