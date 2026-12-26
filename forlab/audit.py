@@ -176,6 +176,96 @@ def audit_solve_ast(source: str | bytes, label: str = "solve.py") -> list[dict]:
     return _python_problems(label, source, entrypoint=True)
 
 
+def audit_watchdog(source: str | bytes) -> dict:
+    """Find a started daemon Thread whose target calls os._exit, without executing solver code."""
+    missing = {"passed": False, "line": None, "error": "missing started daemon thread watchdog calling os._exit"}
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return missing
+
+    aliases = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for name in node.names:
+                aliases[name.asname or name.name] = name.name
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            for name in node.names:
+                aliases[name.asname or name.name] = f"{node.module}.{name.name}"
+
+    def qualified(expr):
+        if isinstance(expr, ast.Name):
+            return aliases.get(expr.id)
+        if isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name):
+            return f"{aliases.get(expr.value.id)}.{expr.attr}"
+        return None
+
+    def local_nodes(scope):
+        # Do not attribute an exit in a nested worker to its enclosing function.
+        stack = list(ast.iter_child_nodes(scope))
+        while stack:
+            node = stack.pop()
+            yield node
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                stack.extend(ast.iter_child_nodes(node))
+
+    def exits(fn):
+        return any(isinstance(n, ast.Call) and qualified(n.func) == "os._exit" for n in local_nodes(fn))
+
+    def daemon(expr):
+        return isinstance(expr, ast.Constant) and expr.value is True
+
+    def target_of(call):
+        positional = call.args[1] if len(call.args) > 1 else None
+        return next((kw.value for kw in call.keywords if kw.arg == "target"), positional)
+
+    # A thread inside a multiprocessing worker can only terminate that child.
+    workers = set()
+    for call in ast.walk(tree):
+        if isinstance(call, ast.Call) and (qualified(call.func) == "multiprocessing.Process"
+                                          or isinstance(call.func, ast.Attribute) and call.func.attr == "Process"):
+            if isinstance(target := target_of(call), ast.Name):
+                workers.add(target.id)
+
+    def thread_daemon(call, targets):
+        """None for unrelated objects, otherwise the daemon flag of an exit-capable thread."""
+        if not isinstance(call, ast.Call) or qualified(call.func) != "threading.Thread":
+            return None
+        target = target_of(call)
+        if (isinstance(target, ast.Name) and targets.get(target.id)
+                or isinstance(target, ast.Lambda) and exits(target)
+                or qualified(target) == "os._exit"):
+            return any(kw.arg == "daemon" and daemon(kw.value) for kw in call.keywords)
+        return None
+
+    scopes = [tree, *(n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef)))]
+    global_targets = {n.name: exits(n) for n in tree.body if isinstance(n, ast.FunctionDef)}
+    for scope in scopes:
+        if isinstance(scope, ast.FunctionDef) and scope.name in workers:
+            continue
+        nodes = list(local_nodes(scope))
+        targets = global_targets | {n.name: exits(n) for n in nodes if isinstance(n, ast.FunctionDef)}
+        threads = {}
+        events = (n for n in nodes if isinstance(n, (ast.Assign, ast.AnnAssign, ast.Call)))
+        for node in sorted(events, key=lambda n: (n.lineno, n.col_offset)):
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Attribute) and node.func.attr == "start":
+                    obj = node.func.value
+                    started = threads.get(obj.id) if isinstance(obj, ast.Name) else thread_daemon(obj, targets)
+                    if started:
+                        return {"passed": True, "line": node.lineno, "error": None}
+            else:
+                for lhs in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                    if isinstance(lhs, ast.Name):
+                        threads[lhs.id] = thread_daemon(node.value, targets)
+                    elif isinstance(lhs, ast.Attribute) and lhs.attr == "daemon" and isinstance(lhs.value, ast.Name):
+                        if threads.get(lhs.value.id) is not None:
+                            threads[lhs.value.id] = daemon(node.value)
+    return missing
+
+
 def _blocked_reference(node: ast.AST, aliases: dict[str, str]) -> str | None:
     """Catch references to a blocked function, including assignments and literal getattr lookups."""
     match node:
@@ -370,7 +460,9 @@ def _read_member(z: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[bytes, str]
     return b"".join(kept), digest.hexdigest()
 
 
-def _audit_members(z: zipfile.ZipFile, counts: dict[str, int], add) -> dict[str, str | None] | None:
+def _audit_members(
+    z: zipfile.ZipFile, counts: dict[str, int], add, watchdog_warnings: list[dict],
+) -> dict[str, str | None] | None:
     """Every name with its SHA256 (None: see _compare), or None if the archive is over a limit and was not read."""
     infos = z.infolist()
     if len(infos) > MAX_ENTRIES:
@@ -410,6 +502,10 @@ def _audit_members(z: zipfile.ZipFile, counts: dict[str, int], add) -> dict[str,
             if data is not None:
                 for problem in _python_problems(name, data, solver_imports.setdefault(slug, {})):
                     add(**problem)
+                if name == f"{slug}/solve.py":
+                    finding = audit_watchdog(data)
+                    if not finding["passed"]:
+                        watchdog_warnings.append({"file": name, "line": None, "error": finding["error"]})
     for slug in counts:
         if f"{slug}/solve.py" not in files:
             add(f"{slug}/solve.py", "missing (the problem scores 0)")
@@ -422,6 +518,7 @@ def audit_zip(
     provenance_root: ProvenanceRoot | None = None,
     *,
     stage1_manual: frozenset[str] = frozenset(),
+    require_watchdog: bool = False,
 ) -> dict:
     """Audit one in-memory snapshot, so the reported SHA256 is of exactly the bytes that were checked.
 
@@ -437,6 +534,7 @@ def audit_zip(
         "sha256": None,
         "bytes": None,
         "python_files": counts,
+        "watchdog_warnings": [],
         "problems": problems,
         "passed": False,
     }
@@ -476,7 +574,9 @@ def audit_zip(
                         counts[slug] = 0
                 if not counts:
                     add(None, "no problem folders in archive")
-            members = _audit_members(z, counts, add)
+            members = _audit_members(z, counts, add, report["watchdog_warnings"])
+        if require_watchdog:
+            problems.extend(report["watchdog_warnings"])
         if members is not None:
             _compare(members, records, matched, add)
     except Exception as e:  # fail closed, still as JSON

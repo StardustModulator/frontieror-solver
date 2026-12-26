@@ -12,6 +12,7 @@ import math
 import os
 import tempfile
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from forlab import paths
 from forlab.evaluate import InstanceEval, evaluate_instance
 from forlab.problems import Instance, Problem
 from forlab.sandbox import run_checker
-from forlab.scoring import instance_score, normalize_direction
+from forlab.scoring import CAP, instance_score, normalize_direction
 
 
 @dataclass(frozen=True)
@@ -31,14 +32,20 @@ class ReferenceEntry:
     runtime_s: float = 0.0
 
 
-def load_references(path: Path) -> dict[str, ReferenceEntry]:
-    if not path.is_file():
+def load_references(path: Path, *, strict: bool = False) -> dict[str, ReferenceEntry]:
+    if not strict and not path.is_file():
         return {}
     raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("Expected a mapping of instance names to reference entries")
     out: dict[str, ReferenceEntry] = {}
     for name, item in raw.items():
+        if not isinstance(item, dict):
+            raise ValueError(f"Invalid reference entry for {name}")
         obj = item.get("objective")
         if obj is None or not math.isfinite(float(obj)):
+            if strict:
+                raise ValueError(f"Expected a finite reference objective for {name}")
             continue
         dual = item.get("dual_bound")
         dual_val = float(dual) if dual is not None and math.isfinite(float(dual)) else None
@@ -46,7 +53,7 @@ def load_references(path: Path) -> dict[str, ReferenceEntry]:
             instance=name,
             objective=float(obj),
             dual_bound=dual_val,
-            source=str(item.get("source", "frozen")),
+            source=str(item.get("source", "override" if strict else "frozen")),
             runtime_s=float(item.get("runtime_s", 0.0)),
         )
     return out
@@ -162,15 +169,20 @@ def compute_or_load_references(
     return refs
 
 
+def can_override(instance: Instance | InstanceEval) -> bool:
+    """Only offline yardsticks may be replaced. Keep published benchmark objectives fixed."""
+    return instance.reference is None or (instance.reference_status or "").startswith(("frozen_", "baseline"))
+
+
 def score_against_references(
     rows: list[InstanceEval],
     refs: dict[str, ReferenceEntry],
     direction: str,
 ) -> list[InstanceEval]:
-    """Apply official FrontierOR ratio scoring against frozen R_ref for unreferenced instances."""
+    """Apply frozen references, preserving any published benchmark scores."""
     out: list[InstanceEval] = []
     for row in rows:
-        if row.reference is not None or row.instance not in refs:
+        if row.instance not in refs or not can_override(row):
             out.append(row)
             continue
         ref = refs[row.instance]
@@ -180,6 +192,31 @@ def score_against_references(
             sc = 0.0
         out.append(replace(row, reference=ref.objective, reference_status=f"frozen_{ref.source}", score=sc))
     return out
+
+
+def reference_diagnostics(rows: list[InstanceEval]) -> dict:
+    """Measure saturation separately for witnesses so published results cannot mask a weak yardstick."""
+    scored = [r for r in rows if r.reference is not None and r.score is not None]
+    capped = [r.instance for r in scored if r.score == CAP]
+    witnesses = [r for r in scored if (r.reference_status or "").startswith("frozen_witness")]
+    pinned = sum(r.score == CAP for r in witnesses)
+    reasons = []
+    if witnesses and pinned >= len(witnesses) / 2:
+        reasons.append(f"{pinned}/{len(witnesses)} witness rows pinned at {CAP} cap")
+    zero = sum(r.reference == 0 for r in witnesses)
+    if zero:
+        reasons.append(f"zero witness objective on {zero} rows")
+    if witnesses:
+        # A synthesized witness is a feasibility certificate, not a competitive yardstick
+        # (e.g. stocksim2026's "order nothing" witness), even when no row is pinned at the cap.
+        reasons.append(f"witness yardstick on {len(witnesses)} rows; replace with a long-budget or dual reference")
+    return {
+        "weak_reference": bool(reasons), "reasons": reasons,
+        "scored_rows": len(scored), "capped_rows": len(capped),
+        "capped_fraction": len(capped) / len(scored) if scored else 0.0,
+        "reference_sources": dict(Counter(r.reference_status or "published" for r in scored)),
+        "capped_instances": capped, "witness_instances": [r.instance for r in witnesses],
+    }
 
 
 def compute_dual_gap(objective: float | None, dual_bound: float | None, direction: str) -> float | None:

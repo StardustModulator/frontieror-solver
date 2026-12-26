@@ -1,6 +1,6 @@
 """Linear and island-based solver search. Only development results inform model calls.
 
-Freeze the split once, then evaluate only the dev winner on the held-out set after search ends.
+Freeze the split once, then compare the dev winner and incumbent on held-out cases after search ends.
 Only save_algorithm() writes algorithms/<slug>/.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import math
 import shutil
 import subprocess
 import tempfile
@@ -31,7 +32,7 @@ from forlab.agent.backends import (
 )
 from forlab.agent.evolution import PARADIGMS, CandidateRecord, EvolutionaryArchive, Paradigm, dev_rank
 from forlab.agent.synthesis import assert_no_leakage, split_dev_held_out, synthesize_generator, synthesize_self_checker
-from forlab.audit import audit_dir
+from forlab.audit import audit_dir, audit_watchdog
 from forlab.evaluate import InstanceEval, evaluate_problem
 from forlab.pack import SKIP_NAMES, SKIP_SUFFIXES, SLUG_RE
 from forlab.problems import Instance, Problem, load_problem
@@ -75,6 +76,10 @@ class AgentConfig:
     max_generalization_gap: float = 0.05
     min_score_lift: float = 1e-4
     min_time_share_cut: float = 0.05
+    warm_start: bool = True
+    allow_unavailable_ood: bool = False
+    reference_override: Path | None = None
+    require_watchdog: bool = True
 
     def build_backend(self, slug: str) -> Backend:
         return make_backend(
@@ -128,7 +133,7 @@ def prepare_workdir(slug: str, cfg: AgentConfig, workdir: Path, problem: Problem
     (workdir / "candidate").mkdir(exist_ok=True)
     if cfg.seed_from:
         src = Path(cfg.seed_from) / "solve.py"
-        if src.exists():
+        if src.is_file():
             (workdir / "seed").mkdir(exist_ok=True)
             shutil.copyfile(src, workdir / "seed" / "solve.py")
     return public
@@ -259,6 +264,7 @@ MAX_SOLVER_BYTES = 4 * 1024 * 1024
 
 
 def _load_incumbent_metrics(out_root: Path, slug: str) -> tuple[float | None, float | None]:
+    """Historical scores for display only. They may describe a completely different suite."""
     prov_path = out_root / slug / "provenance.json"
     if not prov_path.is_file():
         return None, None
@@ -294,6 +300,107 @@ def _load_incumbent_metrics(out_root: Path, slug: str) -> tuple[float | None, fl
     return score, ts
 
 
+def held_suite_sha256(held: list[Instance], split_seed: int) -> str:
+    files = sorted((i.name, sha256_file(i.path)) for i in held)
+    return hashlib.sha256(json.dumps([split_seed, files]).encode()).hexdigest()
+
+
+def _paired_rows(pair: dict, candidate: list[InstanceEval]) -> list[InstanceEval]:
+    """Check exact membership and scoring references before using fresh or cached rows."""
+    try:
+        rows = [InstanceEval(**r) for r in pair["rows"]]
+        by_name = {r.instance: r for r in rows}
+        if len(rows) != len(by_name) or len(rows) != len(candidate):
+            return []
+        ordered = [by_name[c.instance] for c in candidate]
+        for r, c in zip(ordered, candidate, strict=True):
+            if (r.public or c.public or r.reference != c.reference or r.reference_status != c.reference_status
+                    or r.status in {"start_error", "checker_error", "skipped"}
+                    or not 0 <= r.time_share <= 1 or (r.reference is not None and not math.isfinite(r.score))):
+                return []
+        return ordered
+    except (KeyError, TypeError, ValueError):
+        return []
+
+
+def _paired_incumbent(incumbent: Path, runs_root: Path, held: list[Instance], candidate: list[InstanceEval],
+                      suite_hash: str, limits: dict[str, int], checker: Path, direction: str, evaluate) -> dict | None:
+    """Use the winner's evaluation closure only after search. Never put private results in a solver folder."""
+    solver = incumbent / "solve.py"
+    if not solver.is_file() or not held or sorted(limits) != sorted(r.instance for r in candidate):
+        return None
+    try:
+        # Invalidate stale scores when a checker or a frozen reference changes on the same inputs.
+        key = {
+            "incumbent_sha256": sha256_file(solver), "held_suite_sha256": suite_hash,
+            "time_limits": limits, "checker_sha256": sha256_file(checker), "direction": direction,
+            "references": {r.instance: [r.reference, r.reference_status] for r in candidate},
+        }
+        digest = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
+        cache = runs_root / "paired-cache" / incumbent.name / f"{digest}.json"
+        if cache.is_file():
+            try:
+                cached = json.loads(cache.read_text())
+                if (isinstance(cached, dict) and all(cached.get(k) == v for k, v in key.items())
+                        and _paired_rows(cached, candidate)):
+                    return cached
+            except (OSError, ValueError):
+                pass
+        pair = {**key, "rows": [r.to_dict() for r in evaluate(incumbent, held)]}
+        if not _paired_rows(pair, candidate) or sha256_file(solver) != key["incumbent_sha256"]:
+            return None
+    except Exception as exc:
+        warnings.warn(f"Paired incumbent evaluation unavailable: {exc}", stacklevel=2)
+        return None
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=cache.parent, delete=False) as tmp:
+            json.dump(pair, tmp)
+        Path(tmp.name).replace(cache)
+    except OSError as exc:
+        warnings.warn(f"Cannot cache paired evaluation: {exc}", stacklevel=2)
+    return pair
+
+
+def _incumbent_improvement(solver: Path, held_rows: list[InstanceEval], held_score: float | None,
+                           pair: dict | None, suite_hash: str | None, cfg: AgentConfig) -> dict:
+    candidate = [r for r in held_rows if not r.public]
+    cand_ts = mean(r.time_share for r in candidate) if candidate else None
+    detail = {
+        "first_incumbent": not solver.is_file(), "paired": False, "held_suite_sha256": suite_hash,
+        "candidate_score": held_score, "candidate_time_share": cand_ts,
+    }
+    if detail["first_incumbent"]:
+        return {**detail, "passed": True}
+    try:
+        sha = sha256_file(solver)
+    except OSError:
+        sha = None
+    detail["incumbent_sha256"] = sha
+    rows = _paired_rows(pair, candidate) if pair else []
+    if (not rows or held_score is None or not sha or pair.get("incumbent_sha256") != sha
+            or not pair.get("held_suite_sha256") or (suite_hash and pair["held_suite_sha256"] != suite_hash)):
+        return {**detail, "passed": False, "reason": "paired_incumbent_unavailable"}
+    scores = _scores(rows)
+    inc_score = scores.get("official", scores.get("unreferenced_feasible_rate"))
+    inc_ts = mean(r.time_share for r in rows)
+    delta, cut = held_score - inc_score, inc_ts - cand_ts
+    passed = delta >= cfg.min_score_lift - 1e-12 or (
+        abs(delta) <= cfg.min_score_lift + 1e-12 and cut >= cfg.min_time_share_cut - 1e-12
+    )
+    return {
+        **detail, "paired": True, "passed": passed, "held_suite_sha256": pair["held_suite_sha256"],
+        "incumbent_score": inc_score, "score_delta": round(delta, 6),
+        "incumbent_time_share": inc_ts, "time_share_reduction": round(cut, 4),
+        "paired_rows": [
+            {"instance": c.instance, "candidate_score": c.score, "incumbent_score": r.score,
+             "candidate_time_share": c.time_share, "incumbent_time_share": r.time_share,
+             "candidate_status": c.status, "incumbent_status": r.status}
+            for c, r in zip(candidate, rows, strict=True)
+        ],
+    }
+
+
 def evaluate_promotion_gates(
     *,
     slug: str,
@@ -310,42 +417,39 @@ def evaluate_promotion_gates(
     held_out_required: bool = True,
     ood_required: bool = False,
     unavailable_buckets: list[str] | None = None,
+    allow_unavailable_ood: bool | None = None,
+    paired_incumbent: dict | None = None,
+    held_suite_sha256: str | None = None,
 ) -> dict:
-    """Enforce all 5 hard promotion gates before save_algorithm() may write algorithms/<slug>."""
+    """Enforce all 5 hard gates before installation.
+
+    paired_incumbent supplies incumbent_sha256, held_suite_sha256 and serialized InstanceEval rows
+    from the same holdout. A historical score alone can never authorize replacement.
+    """
     all_rows = [*dev_rows, *held_rows]
     max_rss = max((float(r.peak_rss_mb) for r in all_rows), default=0.0)
     g1_ok = bool(public_ok and max_rss < cfg.max_rss_mb)
 
-    # Gate 2: Zero tolerance on held-out / OOD failures or held_out_score == 0.0
+    # Gate 2: dev failures count, but dev coverage cannot substitute for a missing holdout.
+    def bucket_name(row: InstanceEval) -> str:
+        return row.instance.removeprefix("ood_").rsplit("_", 2)[0]
+
     ood_buckets: dict[str, bool] = {}
-    for r in held_rows:
+    held_buckets = {bucket_name(r) for r in held_rows if r.instance.startswith("ood_")}
+    dev_ood_failures = [r.instance for r in dev_rows if r.instance.startswith("ood_") and r.status != "feasible"]
+    for r in all_rows:
         if r.instance.startswith("ood_"):
-            parts = r.instance.split("_")
-            bucket = "_".join(parts[1:-2]) if len(parts) >= 4 else r.instance
-            ood_buckets[bucket] = ood_buckets.get(bucket, True) and (r.status == "feasible")
-    missing_buckets: list[str] = []
+            bucket = bucket_name(r)
+            ood_buckets[bucket] = ood_buckets.get(bucket, True) and r.status == "feasible"
     unavailable = list(unavailable_buckets or [])
-    available_buckets: list[str] = []
-    if ood_required:
-        from forlab.agent.synthesis import OOD_BUCKETS
-        available_buckets = [b for b in OOD_BUCKETS if b not in unavailable]
-        present = set(ood_buckets)
-        missing_buckets = [b for b in available_buckets if b not in present]
-        # Every available bucket that is present must be 100% feasible.
-        if any(b in ood_buckets and not ood_buckets[b] for b in available_buckets):
-            missing_buckets = missing_buckets  # feasibility is enforced by held_all_feas below
-    if held_rows:
-        held_all_feas = all(r.status == "feasible" for r in held_rows)
-        held_positive = held_score is not None and held_score > 0.0
-        g2_ok = bool(held_all_feas and held_positive and not missing_buckets)
-    elif not held_out_required:
-        held_all_feas = True
-        held_positive = True
-        g2_ok = not missing_buckets
-    else:
-        held_all_feas = False
-        held_positive = False
-        g2_ok = False
+    allow = cfg.allow_unavailable_ood if allow_unavailable_ood is None else allow_unavailable_ood
+    waived = unavailable if ood_required and allow else []
+    available_buckets = [b for b in synthesis.OOD_BUCKETS if b not in unavailable] if ood_required else []
+    missing_buckets = [b for b in available_buckets if b not in held_buckets]
+    held_all_feas = all(r.status == "feasible" for r in held_rows) if held_rows else not held_out_required
+    held_positive = (held_score is not None and held_score > 0) if held_rows else not held_out_required
+    g2_ok = (held_all_feas and held_positive and not dev_ood_failures and not missing_buckets
+             and not (ood_required and unavailable and not allow))
 
     # Gate 3: one-sided overfitting gap <= 0.05 when both dev and held-out are reference-scored.
     # A solver that scores better on held-out than on dev is not overfitting.
@@ -353,40 +457,26 @@ def evaluate_promotion_gates(
     gap = max(0.0, float(dev_score) - float(held_score)) if ref_scored else None
     g3_ok = (gap <= cfg.max_generalization_gap + 1e-9) if gap is not None else True
 
-    # Gate 4: Real improvement over incumbent (score lift >= 1e-4 OR tie + time_share cut >= 0.05)
-    inc_score, inc_ts = _load_incumbent_metrics(out_root, slug)
-    cand_score = float(held_score) if held_score is not None else float(dev_score)
-    cand_ts = mean(float(r.time_share) for r in all_rows) if all_rows else 0.0
-    if inc_score is None:
-        g4_ok = True
-        g4_detail = {"first_incumbent": True, "candidate_score": cand_score, "candidate_time_share": round(cand_ts, 4)}
-    else:
-        score_delta = cand_score - inc_score
-        ts_cut = (inc_ts - cand_ts) if inc_ts is not None else 0.0
-        g4_ok = (score_delta >= cfg.min_score_lift) or (
-            abs(score_delta) <= cfg.min_score_lift and ts_cut >= cfg.min_time_share_cut
-        )
-        g4_detail = {
-            "first_incumbent": False,
-            "incumbent_score": inc_score,
-            "candidate_score": cand_score,
-            "score_delta": round(score_delta, 6),
-            "incumbent_time_share": round(inc_ts, 4) if inc_ts is not None else None,
-            "candidate_time_share": round(cand_ts, 4),
-            "time_share_reduction": round(ts_cut, 4),
-        }
+    # Gate 4: compare only paired held-out measurements.
+    improvement = _incumbent_improvement(out_root / slug / "solve.py", held_rows, held_score, paired_incumbent,
+                                         held_suite_sha256, cfg)
 
-    # Gate 5: audit_dir clean & unpacked solver size <= 4 MB
+    # Gate 5: compatible, bounded solver with a daemon watchdog unless explicitly waived.
     audit_report = audit_dir(snapshot)
+    solver = snapshot / "solve.py"
+    watchdog = audit_watchdog(solver.read_bytes() if solver.is_file() else b"")
     total_bytes = sum(p.stat().st_size for p in snapshot.rglob("*") if p.is_file())
-    g5_ok = bool(audit_report["passed"] and total_bytes <= MAX_SOLVER_BYTES)
+    g5_ok = (audit_report["passed"] and total_bytes <= MAX_SOLVER_BYTES
+             and (watchdog["passed"] or not cfg.require_watchdog))
 
     gates = {
         "public_and_rss": {"passed": g1_ok, "public_ok": public_ok, "max_rss_mb": round(max_rss, 1), "limit_mb": cfg.max_rss_mb},
         "ood_zero_tolerance": {
             "passed": g2_ok,
             "held_out_count": len(held_rows),
-            "all_feasible": held_all_feas,
+            "all_feasible": held_all_feas and not dev_ood_failures,
+            "dev_ood_failures": dev_ood_failures,
+            "waived_buckets": waived,
             "held_out_score": held_score,
             "ood_buckets": ood_buckets,
             "missing_buckets": missing_buckets,
@@ -401,9 +491,10 @@ def evaluate_promotion_gates(
             "gap": round(gap, 6) if gap is not None else None,
             "limit": cfg.max_generalization_gap,
         },
-        "incumbent_improvement": {"passed": g4_ok, **g4_detail},
+        "incumbent_improvement": improvement,
         "audit_compat": {
             "passed": g5_ok,
+            "watchdog": {**watchdog, "required": cfg.require_watchdog},
             "audit_passed": bool(audit_report["passed"]),
             "bytes": total_bytes,
             "limit_bytes": MAX_SOLVER_BYTES,
@@ -505,7 +596,7 @@ def _write_archive(candidates: dict[str, _Candidate], cfg: AgentConfig, workdir:
 
 def _task(problem: Problem, cfg: AgentConfig, workdir: Path, public: list[Instance]) -> str:
     sizes = ", ".join(f"{i.name} {i.path.stat().st_size // 1024} KB" for i in public)
-    seed_note = ("- `seed/solve.py`: an earlier algorithm from this workflow you may start from and improve\n"
+    seed_note = ("- `seed/solve.py`: the original incumbent for this run\n"
                  if (workdir / "seed" / "solve.py").exists() else "")
     return prompts.TASK.format(
         slug=problem.slug, sizes=sizes, quick_limit=cfg.quick_limit, seed_note=seed_note, time_limit=cfg.time_limit,
@@ -521,6 +612,16 @@ def _feedback(candidate: _Candidate, best: _Candidate, cfg: AgentConfig) -> str:
         advice=prompts.advice_for(candidate.dev, cfg.time_limit))
 
 
+def _seed_prompt(source: bytes, held_names: list[str]) -> str:
+    instruction = (
+        "Start from this incumbent in `candidate/solve.py`. Keep it correct and improve score and/or reduce "
+        "time share. Do not rewrite from scratch."
+    )
+    if len(source) <= 60_000 and not any(name.encode() in source for name in held_names):
+        return f"{instruction}\n\nIncumbent source\n```python\n{source.decode(errors='replace')}\n```"
+    return f"Copy `seed/solve.py` into `candidate/solve.py` before editing. {instruction}"
+
+
 def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts: Path, task: str, direction: str,
             evaluate, dev: list[Instance]) -> tuple[list[dict], dict[str, _Candidate], str | None]:
     history: list[dict] = []
@@ -529,26 +630,34 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
     archive = EvolutionaryArchive()
     session_id = None
     prompt = task
+    seed_path = workdir / "seed" / "solve.py"
+    seed = seed_path.read_bytes() if seed_path.is_file() else None
     population = cfg.population_size if cfg.evolutionary else 1
     gen_summaries: list[dict] = []
     for it in range(1, cfg.iterations * population + 1):
         generation = (it - 1) // population + 1
-        entry = {"iteration": it, "generation": generation, "dev_score": None, "held_out_score": None}
+        seeded = generation == 1 and seed is not None
+        entry = {"iteration": it, "generation": generation, "dev_score": None, "held_out_score": None,
+                 "warm_started": seeded, "seed_from": str(cfg.seed_from) if seeded else None}
         if cfg.evolutionary:
             # Steady-state evolution: sparse islands can import elites immediately.
             paradigm = cfg.paradigms[(it - 1) % len(cfg.paradigms)]
-            parents = archive.select_parents(paradigm, k=2 if it % 2 else 1, cross_island=True)
+            parents = [] if seeded else archive.select_parents(paradigm, k=2 if it % 2 else 1, cross_island=True)
             reflection = "No development results yet."
             if parents:
                 parent = candidates[parents[0].id]
                 reflection = prompts.format_table(parent.dev, parent.pairwise) + "\n" + prompts.advice_for(parent.dev, cfg.time_limit)
             prompt = prompts.build_evolution_prompt(parents, reflection, paradigm, formulation=cfg.formulation,
-                                                    base_prompt=task)
+                                                    base_prompt=task, warm_start=seeded)
             entry.update(paradigm=paradigm, parent_ids=[p.id for p in parents])
             # Start from the selected elite, never from an unrelated island's last edit or session.
             if parents:
                 shutil.copytree(artifacts / parents[0].id, workdir / "candidate", dirs_exist_ok=True)
             session_id = None
+
+        if seeded:
+            (workdir / "candidate" / "solve.py").write_bytes(seed)
+            prompt += "\n\n" + _seed_prompt(seed, backend.held_out_names)
 
         # Diagnostics from the evaluation harness can contain local paths.
         prompt = prompt.replace(str(paths.ROOT.resolve()), "[repo]")
@@ -642,7 +751,13 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     requested_time_limit = cfg.time_limit
     effective_time_limit = cfg.time_limit if cfg.time_limit is not None else problem.time_limit_s
     effective_formulation = cfg.formulation or problem.formulation_type
-    cfg = replace(cfg, time_limit=effective_time_limit, formulation=effective_formulation)
+    target_root = cfg.out_root or paths.ALGORITHMS
+    incumbent = target_root / slug
+    seed_from = cfg.seed_from
+    if seed_from is None and cfg.warm_start and (incumbent / "solve.py").is_file():
+        seed_from = str(incumbent)
+    cfg = replace(cfg, time_limit=effective_time_limit, formulation=effective_formulation, seed_from=seed_from)
+    overrides = reference.load_references(cfg.reference_override, strict=True) if cfg.reference_override else {}
     provider = backend or cfg.build_backend(slug)
     selected = problem.instances if cfg.eval_instances is None else [problem.instance(n) for n in cfg.eval_instances]
     public = [i for i in selected if i.public]
@@ -722,8 +837,10 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 checker = synthesize_self_checker(problem, artifacts, backend=synth_backend)
                 shutil.copyfile(checker, workdir / "problem" / "feasibility_check.py")
             frozen_refs: dict[str, reference.ReferenceEntry] = {}
+            overrides = {i.name: overrides[i.name] for i in public + dev + held
+                         if i.name in overrides and reference.can_override(i)}
             if cfg.use_frozen_references and (not isinstance(provider, MockBackend) or witness_source is not None):
-                unreferenced_pool = [i for i in [*dev, *held] if i.reference is None]
+                unreferenced_pool = [i for i in dev + held if i.reference is None and i.name not in overrides]
                 if unreferenced_pool:
                     frozen_refs = reference.compute_or_load_references(
                         problem,
@@ -733,6 +850,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                         witness_source=witness_source,
                         checker=checker,
                     )
+            frozen_refs.update(overrides)
         except _UsageLimit:
             history, candidates, stopped = [], {}, "usage_limit"
             frozen_refs = {}
@@ -763,9 +881,13 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         if best is None:
             return out
 
-        # Freeze selection before the single held-out call. Only the winner's provenance gets these results.
+        # Freeze selection before either solver sees the held-out suite.
         winner = best.entry
+        suite_hash = held_suite_sha256(held, cfg.split_seed)
         held_rows = evaluate(best.snapshot, held) if held else []
+        limits = {i.name: requested_time_limit or i.time_limit_s or problem.time_limit_s for i in held}
+        paired = _paired_incumbent(incumbent, runs_root, held, held_rows, suite_hash, limits, checker,
+                                   problem.direction, evaluate)
         held_scores = _scores(held_rows)
         held_score = held_scores.get("official", held_scores.get("unreferenced_feasible_rate"))
         if held_rows and not best.public_ok:
@@ -773,7 +895,10 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         summary = "Dev " + winner["summary"]
         if held_rows:
             summary += " | Held-out " + summary_text(held_rows, held_scores)
-        target_root = cfg.out_root or paths.ALGORITHMS
+        diagnostics = reference.reference_diagnostics(best.dev + held_rows)
+        if diagnostics["weak_reference"]:
+            summary += " | WARNING: weak witness reference: " + ", ".join(diagnostics["reasons"])
+        out["reference_diagnostics"] = diagnostics
         gate_verdicts = evaluate_promotion_gates(
             slug=slug,
             snapshot=best.snapshot,
@@ -789,6 +914,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             held_out_required=not (cfg.held_out == 0 and not cfg.ood_fallback),
             ood_required=bool(cfg.ood_fallback),
             unavailable_buckets=list(synthesis_status.get("unavailable_buckets") or []),
+            held_suite_sha256=suite_hash,
+            paired_incumbent=paired,
         )
         (run_dir / "promotion_gates.json").write_text(json.dumps(gate_verdicts, indent=2) + "\n")
         out["promotion_gates"] = gate_verdicts
@@ -805,9 +932,13 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         prov = {
             "workflow": "forlab.agent.loop", "workflow_git_commit": git_commit(), "iterations_run": len(history),
             "timestamp": dt.datetime.now(dt.UTC).isoformat(), "config": _cfg_dict(cfg), "run_dir": str(run_dir),
+            "warm_started": history[0]["warm_started"], "seed_from": history[0]["seed_from"],
             "eval_summary": summary, **split, "held_out_instances": [i.name for i in held],
             "eval": winner["eval"] + [r.to_dict() for r in held_rows],
             "held_out_scores": held_scores, "held_out_score": held_score,
+            "held_suite_sha256": suite_hash, "paired_incumbent_rows": paired["rows"] if paired else [],
+            "reference_diagnostics": diagnostics,
+            "reference_overrides": {name: asdict(ref) for name, ref in overrides.items()},
             "synthesis_status": synthesis_status,
             "unavailable_buckets": list(synthesis_status.get("unavailable_buckets") or []),
             "promotion_gates": gate_verdicts,

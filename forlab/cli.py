@@ -100,7 +100,7 @@ def cmd_pack(a):
 def cmd_audit_zip(a):
     from forlab.audit import audit_zip
 
-    report = audit_zip(Path(a.archive), a.expected, a.provenance_root)
+    report = audit_zip(Path(a.archive), a.expected, a.provenance_root, require_watchdog=a.require_watchdog)
     print(json.dumps(report, indent=2))
     return 0 if report["passed"] else 1
 
@@ -135,6 +135,11 @@ def cmd_netdesign_duel(a):
     return duel_main(["--size", a.size, "--seeds", str(a.seeds)])
 
 
+def _agent_settings(a):
+    return dict(seed_from=a.seed_from, warm_start=a.warm_start, allow_unavailable_ood=a.allow_unavailable_ood,
+                reference_override=a.reference_override, require_watchdog=a.require_watchdog)
+
+
 def cmd_agent(a):
     from forlab.agent.loop import AgentConfig, run_agent
 
@@ -142,7 +147,7 @@ def cmd_agent(a):
                       codex_model=a.codex_model, codex_effort=a.codex_effort, evolutionary=a.evolutionary,
                       paradigms=tuple(a.paradigms), population_size=a.population_size,
                       time_limit=a.time_limit, eval_instances=a.instance, held_out=a.held_out,
-                      seed_from=a.seed_from, max_budget_usd=a.max_budget_usd, jobs=a.jobs,
+                      max_budget_usd=a.max_budget_usd, jobs=a.jobs, **_agent_settings(a),
                       agent_timeout_s=a.agent_timeout, tasks_dir=Path(a.tasks_dir) if a.tasks_dir else None,
                       split_seed=a.split_seed)
     rc = 0
@@ -181,12 +186,14 @@ def cmd_api(a):
 
 
 def cmd_round_run(a):
+    from forlab.agent.loop import AgentConfig
     from forlab.orchestrator import run_round
 
     options = {}
     if a.solve:
         options = dict(
             solve=True,
+            agent_config=AgentConfig(jobs=1, **_agent_settings(a)),
             backend=a.backend,
             evolutionary=a.evolutionary,
             iterations=a.iterations,
@@ -260,6 +267,7 @@ def main(argv=None):
     sp = sub.add_parser("audit-zip", help="offline check of a packed archive (no extraction, no execution); JSON")
     sp.add_argument("archive")
     sp.add_argument("--expected", nargs="+", required=True, metavar="SLUG", help="exact set of problem slugs")
+    sp.add_argument("--require-watchdog", action="store_true", help="fail on missing daemon os._exit watchdogs")
     sp.add_argument("--provenance-root", type=Path, metavar="DIR",
                     help="also require every packed file to match DIR/<slug>/provenance.json (local consistency only)")
     sp.set_defaults(fn=cmd_audit_zip)
@@ -302,6 +310,14 @@ def main(argv=None):
         sp.add_argument("--population-size", type=int, default=3, help="total candidates per evolutionary generation")
         sp.add_argument("--held-out", type=int, default=2, help="extra generated holdouts per problem")
         sp.add_argument("--agent-timeout", type=int, default=2400, help="seconds per agent call")
+        sp.add_argument("--seed-from", help="folder whose solve.py takes priority over the incumbent")
+        sp.add_argument("--no-warm-start", dest="warm_start", action="store_false",
+                        help="skip automatic seeding from the incumbent")
+        sp.add_argument("--allow-unavailable-ood", action="store_true",
+                        help="waive structurally unavailable OOD buckets")
+        sp.add_argument("--reference-override", type=Path, metavar="PATH", help="JSON offline reference overrides")
+        sp.add_argument("--no-require-watchdog", dest="require_watchdog", action="store_false",
+                        help="allow promotion without a daemon os._exit watchdog")
 
     sp = sub.add_parser("agent", help="generate and evaluate algorithms/<slug>/solve.py")
     sp.add_argument("slugs", nargs="+")
@@ -313,7 +329,6 @@ def main(argv=None):
     sp.add_argument("--time-limit", type=int, default=None,
                     help="seconds (default: inherit each problem/instance time_limit_s)")
     sp.add_argument("--instance", nargs="*", help="benchmark pool before splitting (default all)")
-    sp.add_argument("--seed-from", default=None, help="optional folder whose solve.py the agent may start from")
     sp.add_argument("--max-budget-usd", type=float, default=None)
     sp.add_argument("--jobs", type=int, default=2)
     sp.add_argument("--split-seed", type=int, default=42,

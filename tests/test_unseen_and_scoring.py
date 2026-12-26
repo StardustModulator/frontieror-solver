@@ -14,7 +14,7 @@ import pytest
 
 from forlab import paths
 from forlab.agent import loop, synthesis
-from forlab.agent.backends import BackendResult, CodexBackend, FailoverBackend
+from forlab.agent.backends import MOCK_WATCHDOG, BackendResult, CodexBackend, FailoverBackend
 from forlab.agent.synthesis import (
     assert_no_leakage,
     split_dev_held_out,
@@ -445,7 +445,7 @@ def check_decisions(instance, solution):
         else:
             assert (workdir / "problem" / "feasibility_check.py").is_file()
             assert not (workdir / "instances" / "private_1.json").exists()
-            (workdir / "candidate" / "solve.py").write_text(solver.read_text())
+            (workdir / "candidate" / "solve.py").write_text(MOCK_WATCHDOG + solver.read_text())
         return BackendResult("ok", True)
 
     monkeypatch.setattr(CodexBackend, "run", model_call)

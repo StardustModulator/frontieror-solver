@@ -80,7 +80,9 @@ def _evaluate(
         if not result.get("best"):
             blocked = result.get("blocked_candidate") or {}
             failed_gates = blocked.get("failed_gates") or (result.get("promotion_gates") or {}).get("failed_gates") or []
-            incumbent = (algo_root or paths.ALGORITHMS) / slug / "solve.py"
+            incumbent = (cfg.out_root or paths.ALGORITHMS) / slug / "solve.py"
+            if not incumbent.is_file() and algo_root:
+                incumbent = algo_root / slug / "solve.py"
             if "incumbent_improvement" in failed_gates and incumbent.is_file():
                 algo = incumbent.parent
                 kept_incumbent = True
@@ -89,14 +91,19 @@ def _evaluate(
         else:
             kept_incumbent = False
             algo = Path(result["best"]["path"])
+        gates = (result.get("promotion_gates") or {}).get("gates", {})
         if result.get("best"):
             agent_held_out_score = result["best"].get("held_out_score")
         elif kept_incumbent:
-            inc_score, _inc_ts = loop._load_incumbent_metrics(algo.parent, slug)
-            agent_held_out_score = inc_score
-        gates = result.get("promotion_gates") or {}
-        if "gates" in gates and "ood_zero_tolerance" in gates["gates"]:
-            agent_ood_ok = bool(gates["gates"]["ood_zero_tolerance"]["passed"])
+            comparison = gates.get("incumbent_improvement", {})
+            if comparison.get("paired"):
+                agent_held_out_score = comparison["incumbent_score"]
+                score_source = "paired_incumbent"
+            else:
+                agent_held_out_score, _ = loop._load_incumbent_metrics(algo.parent, slug)
+                score_source = "incumbent_provenance"
+        if "ood_zero_tolerance" in gates:
+            agent_ood_ok = bool(gates["ood_zero_tolerance"]["passed"])
         if not checker.is_file() and result.get("workdir"):
             # Reuse the checker tested by this agent, including any synthesized decision model.
             checker = Path(result["workdir"]) / "self_checker.py"
@@ -139,6 +146,8 @@ def _evaluate(
         out["ood_feasible"] = ood_feasible
     if agent_held_out_score is not None:
         out["held_out_score"] = agent_held_out_score
+        if kept_incumbent:
+            out["held_out_score_source"] = score_source
     return out
 
 
@@ -242,6 +251,8 @@ def run_round(
                 row["ood_feasible"] = result["ood_feasible"]
             if "held_out_score" in result:
                 row["held_out_score"] = result["held_out_score"]
+            if "held_out_score_source" in result:
+                row["held_out_score_source"] = result["held_out_score_source"]
             if result.get("error"):
                 row["error"] = redact(str(result["error"]))
         except (Exception, SystemExit) as exc:

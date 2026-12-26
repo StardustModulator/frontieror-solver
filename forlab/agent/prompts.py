@@ -187,7 +187,7 @@ def build_paradigm_prompt(paradigm: str, formulation: str | None = None, *, base
 
 
 def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection: str, paradigm: str,
-                           formulation: str | None = None, *, base_prompt: str = "") -> str:
+                           formulation: str | None = None, *, base_prompt: str = "", warm_start: bool = False) -> str:
     """Expose parent snapshots and development feedback without revealing held-out scores or metadata."""
     sections = [build_paradigm_prompt(paradigm, formulation, base_prompt=base_prompt)]
     if parents:
@@ -200,7 +200,9 @@ def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection
                 f"dev score {p.dev_score:.4f}, feasible {p.feasible_rate:.1%}, worst wall ratio {p.max_wall_ratio:.1%}\n"
                 f"  {p.bottleneck_summary}"
             )
-    if len(parents) >= 2:
+    if warm_start:
+        action = "Adapt the incumbent to this island's paradigm while preserving its feasible construction."
+    elif len(parents) >= 2:
         action = ("Perform crossover. Keep the strongest feasible construction from one parent and integrate "
                   "a complementary improvement or evaluation method from another. Use one shared deadline.")
     elif parents:

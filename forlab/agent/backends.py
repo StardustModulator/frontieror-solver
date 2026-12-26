@@ -350,13 +350,19 @@ class MockBackend(Backend):
         target.parent.mkdir(parents=True, exist_ok=True)
         if self.calls == 1:
             src = paths.ROOT / "fallbacks" / self.slug / "solve.py"
-            if src.exists():
-                shutil.copyfile(src, target)
-            else:
-                target.write_text(STUB)
+            target.write_text(MOCK_WATCHDOG + (src.read_text() if src.exists() else STUB))
         if log_path:
             Path(log_path).write_text(f"mock call {self.calls}\n")
         return BackendResult(f"mock reply {self.calls}", True, session_id="mock-session", cost_usd=0.0)
+
+
+MOCK_WATCHDOG = '''import os, sys, threading, time
+def _watchdog():
+    limit = float(sys.argv[sys.argv.index("--time-limit") + 1])
+    time.sleep(max(0.1, limit - 0.5))
+    os._exit(0)
+threading.Thread(target=_watchdog, daemon=True).start()
+'''
 
 
 STUB = '''import argparse, json
