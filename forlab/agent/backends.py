@@ -15,9 +15,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
+import sys
+import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -55,9 +58,91 @@ class Backend:
         raise NotImplementedError
 
 
+def solver_python() -> Path:
+    """The interpreter running forlab, i.e. the one with highspy/ortools/scipy installed.
+
+    Not resolved: a venv's ``bin/python`` is a symlink to the base interpreter, whose own directory
+    does not contain the venv's site-packages.
+    """
+    return Path(sys.executable)
+
+
+def _runtime_dir() -> Path:
+    root = Path(tempfile.gettempdir()).resolve()
+    if root.is_relative_to(paths.ROOT.resolve()):
+        root = Path("/tmp")
+    folder = root / f"forlab-runtime-{os.getuid()}"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return folder
+
+
+def _write_if_changed(path: Path, text: str, mode: int) -> None:
+    try:
+        if path.read_text() == text:
+            path.chmod(mode)
+            return
+    except (OSError, UnicodeDecodeError):
+        pass
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text)
+    tmp.chmod(mode)
+    os.replace(tmp, path)
+
+
+def solver_python_alias() -> Path:
+    """Executable outside the repo that runs the solver interpreter (safe to name in scrubbed prompts)."""
+    alias = _runtime_dir() / "forlab-python"
+    target = shlex.quote(str(solver_python()))
+    _write_if_changed(alias, f'#!/bin/sh\nexec {target} "$@"\n', 0o755)
+    return alias
+
+
+def _bash_env_script() -> Path:
+    """BASH_ENV file that puts the solver interpreter's directory back in front of PATH.
+
+    Codex runs commands as ``/bin/bash -lc``. A login shell re-reads /etc/profile, which resets PATH and
+    drops the virtualenv, so ``python3`` became the system interpreter without highspy/ortools.
+    """
+    script = _runtime_dir() / "bash_env.sh"
+    venv_bin = shlex.quote(str(solver_python().parent))
+    text = (
+        "# Written by forlab.agent.backends: restore the solver virtualenv after login profiles reset PATH.\n"
+        'if [ -n "${FORLAB_PREV_BASH_ENV:-}" ] && [ -r "${FORLAB_PREV_BASH_ENV}" ] '
+        '&& [ "${FORLAB_PREV_BASH_ENV}" != "${BASH_ENV:-}" ]; then\n'
+        '    . "${FORLAB_PREV_BASH_ENV}"\n'
+        "fi\n"
+        f"_forlab_bin={venv_bin}\n"
+        'case ":${PATH}:" in\n'
+        '    *":${_forlab_bin}:"*) ;;\n'
+        '    *) PATH="${_forlab_bin}:${PATH}"; export PATH ;;\n'
+        "esac\n"
+        "unset _forlab_bin\n"
+    )
+    _write_if_changed(script, text, 0o644)
+    return script
+
+
+def solver_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """Environment for agent CLIs so their shells find the interpreter that has the solver packages."""
+    env = dict(os.environ if base is None else base)
+    python = solver_python()
+    venv_bin = str(python.parent)
+    parts = [p for p in env.get("PATH", os.defpath).split(os.pathsep) if p and p != venv_bin]
+    env["PATH"] = os.pathsep.join([venv_bin, *parts])
+    if python.parent.name in ("bin", "Scripts") and (python.parent.parent / "pyvenv.cfg").is_file():
+        env["VIRTUAL_ENV"] = str(python.parent.parent)
+    env["FORLAB_PYTHON"] = str(python)
+    previous = env.get("BASH_ENV")
+    script = str(_bash_env_script())
+    if previous and previous != script:
+        env["FORLAB_PREV_BASH_ENV"] = previous
+    env["BASH_ENV"] = script
+    return env
+
+
 def _run_cli(cmd: list[str], workdir: Path, timeout_s: int, prompt: str | None = None) -> subprocess.CompletedProcess:
     """Give the CLI and any solver children a process group of their own."""
-    proc = subprocess.Popen(cmd, cwd=workdir, start_new_session=True, text=True, errors="replace",
+    proc = subprocess.Popen(cmd, cwd=workdir, env=solver_env(), start_new_session=True, text=True, errors="replace",
                             stdin=subprocess.PIPE if prompt is not None else subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:

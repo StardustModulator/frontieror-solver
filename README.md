@@ -1,8 +1,9 @@
 # frontieror-solver
 
 Our lab for the [FrontierOR Challenge](https://frontieror-challenge.com) (Main track): an **agentic workflow in which
-Claude Code writes and improves the `solve.py` algorithms**, plus everything needed to test them the way the
-competition's sandbox does, benchmark them, and pack a submission.
+Codex (`gpt-6.3-astra`), with Claude Code (`claude-opus-5-5`) as failover, writes and evolves the `solve.py`
+algorithms**, plus everything needed to test them the way the competition's sandbox does, benchmark them, and pack a
+submission.
 
 - `forlab/` — Python package + CLI: sandbox-like harness, official scoring, bench, packer, HF fetcher, instance
   generators, and the agent loop (`forlab/agent/`).
@@ -73,20 +74,29 @@ Add `--holdout` to backtest that choice: each private instance is hidden in turn
 only the hidden one is scored. Compares `holdout` with the full-data choice and both fixed reports, and counts choice
 flips. Needs two private instances per problem. Still a proxy from saved runs, not a fresh benchmark.
 
-## Agent loop (Claude Code writes the algorithms)
+## Agent loop (v2: Codex / failover backends, evolutionary search, dev vs held-out)
 ```sh
-uv run forlab agent fischetti1998 --iterations 3                  # real Claude Code (claude CLI must be signed in)
-uv run forlab agent barnhart2000 --backend mock --iterations 2   # no model call (tests/CI)
+uv run forlab agent nagy2015 --backend codex --evolutionary --iterations 2 --population-size 2   # Codex writes/evolves
+uv run forlab agent nagy2015 --backend failover --evolutionary --iterations 3                  # Codex, Claude on failure
+uv run forlab agent barnhart2000 --backend mock --iterations 2                                  # no model call (tests/CI)
 ```
-Per problem a work dir `runs/agent/<slug>/<timestamp>/` gets the description, schemas, checker, public instances,
-technique notes and a `quicktest.py`. Claude Code (`claude -p --model claude-opus-5-5 --effort medium
---permission-mode acceptEdits`, tools limited to Read/Write/Edit/Glob/Grep + the quicktest command, no user
-settings/MCP) writes `candidate/solve.py`; the harness evaluates it on the benchmark instances plus freshly
-generated held-out instances; the results table goes back into the same Claude session; repeat N times. The best
-candidate (all feasible first, then mean score, then lower time share) is saved to `algorithms/<slug>/` with
-`provenance.json`. A usage/rate-limit message stops the loop at once (no retries); it won't start with less than
-5000 MB `MemAvailable`. Options: `--model`, `--effort`, `--held-out N`, `--instance ...`, `--seed-from <dir>`,
-`--max-budget-usd`.
+Per problem the loop builds a temporary work dir outside the repo with the description, schemas, checker, public
+instances, technique notes, generated `practice/` instances and a `quicktest.py`. The backend writes
+`candidate/solve.py`. With `--evolutionary`, each generation asks for candidates under different solver paradigms
+(exact MIP, matheuristic, metaheuristic) and mutates or crosses over parents from an archive of earlier candidates.
+
+Instances are split into **dev** and **held-out** (`--split-seed`, default 42; change it between repeated runs on the
+same problem so they do not reuse one held-out split). Every candidate is scored on dev only, and the winner is chosen
+by dev score. After selection is frozen, the single dev winner is evaluated **once** on the held-out instances; held-out
+results never feed back into prompts or selection. The winner is saved to `algorithms/<slug>/` with `provenance.json`
+(or under `--out-root`). A usage/rate-limit message stops the loop at once (no retries); it won't start with less than
+5000 MB `MemAvailable`. Options: `--backend`, `--codex-model`, `--codex-effort`, `--model`, `--effort`, `--iterations`,
+`--evolutionary`, `--population-size`, `--paradigms`, `--held-out N`, `--split-seed`, `--instance ...`,
+`--seed-from <dir>`, `--tasks-dir/--round-dir`, `--max-budget-usd`.
+
+Agent shells get the project virtualenv on `PATH` (also after Codex's `/bin/bash -lc` login shell resets `PATH`), and
+the prompt names the interpreter that has `highspy`, `ortools`, `scipy`, `numpy` and `networkx`. Backend isolation is
+prompt/harness-level plus write sandboxing (`-s workspace-write`), not OS-level read isolation; see `docs/STATUS.md`.
 
 ## Generators
 ```sh

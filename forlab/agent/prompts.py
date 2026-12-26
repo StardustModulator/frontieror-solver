@@ -39,13 +39,17 @@ possible within the time limit. You are working in the folder that contains:
 - `instances/*.json`: public instances (the private scoring instances are different but follow the same schema
   and similar sizes: {sizes})
 - `notes/*.md`: technique notes from our workflow library (optional reading)
-- `quicktest.py`: run `python3 quicktest.py instances/<name>.json <seconds>` to run your program on one instance
+- `quicktest.py`: run `{python} quicktest.py instances/<name>.json <seconds>` to run your program on one instance
   and check it with the checker (keep test runs short: at most {quick_limit} s, one at a time)
 - `practice/*.json`: generated instances at the large (private-like) scale, for your own testing with quicktest.py
-  (`python3 quicktest.py practice/<name>.json {time_limit}`). The scored held-out instances are different.
+  (`{python} quicktest.py practice/<name>.json {time_limit}`). The scored held-out instances are different.
 - You may run Bash commands: `python3 ...` scripts you write (e.g. to inspect instances, check package APIs, run
   experiments), `ls`, `cat`, `head`, `wc`, `timeout`, `mkdir`, `cp`. Use them to test at realistic scale before
   finishing: a program that only works on the tiny public instance scores 0.
+- Python interpreter for this machine: `{python}` (also exported as `$FORLAB_PYTHON`). It has every package
+  listed in the sandbox contract below. Plain `python3` should be the same interpreter, but if an import such as
+  `highspy`, `ortools`, `scipy`, `numpy` or `networkx` fails, rerun with `{python}` (or `"$FORLAB_PYTHON"`)
+  before concluding the package is unavailable. Do not fall back to pure Python because of a failed import.
 {seed_note}
 ## How the program is run (the sandbox contract)
     python solve.py --problem {slug} --instance /work/in/instance.json --output /work/out/solution.json --time-limit {time_limit}
@@ -120,6 +124,22 @@ PARADIGM_GUIDANCE = {
         "Use short numba JIT kernels only if available and compilation fits the remaining budget."
     ),
 }
+
+
+def local_python() -> str:
+    """Interpreter path to name in prompts.
+
+    The loop replaces the repo root with ``[repo]`` in every prompt, so when the interpreter lives inside the
+    repo (the usual ``.venv``) name an alias outside it that execs the same interpreter.
+    """
+    from forlab import paths
+    from forlab.agent.backends import solver_python, solver_python_alias
+
+    python = solver_python()
+    roots = {str(paths.ROOT), str(paths.ROOT.resolve())}
+    if any(str(python).startswith(root + "/") or str(python.resolve()).startswith(root + "/") for root in roots):
+        return str(solver_python_alias())
+    return str(python)
 
 
 def load_formulation_notes(formulation: str | None = None) -> str:

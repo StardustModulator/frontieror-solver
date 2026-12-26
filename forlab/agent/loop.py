@@ -67,6 +67,7 @@ class AgentConfig:
     tasks_dir: Path | None = None
     formulation: str | None = None  # technique note to include in evolutionary prompts
     bypass_sandbox: bool = False
+    split_seed: int = 42  # seed for the dev/held-out split; change it between repeated runs on one problem
 
     def build_backend(self, slug: str) -> Backend:
         return make_backend(
@@ -163,7 +164,7 @@ def _stress_plan(slug: str, cfg: AgentConfig) -> tuple[list[_StressCase], list[_
     if builtin and not cfg.held_out:
         return [], []
     seeds = [str(1000 + i) for i in range(cfg.held_out + (2 if builtin else 1))]
-    train, test = split_dev_held_out(seeds, held_out_fraction=0, min_held_out=cfg.held_out)
+    train, test = split_dev_held_out(seeds, held_out_fraction=0, min_held_out=cfg.held_out, seed=cfg.split_seed)
     if builtin:
         practice = [_StressCase(int(s), cfg.held_out_size) for s in train]
     else:
@@ -341,7 +342,7 @@ def _task(problem: Problem, cfg: AgentConfig, workdir: Path, public: list[Instan
                  if (workdir / "seed" / "solve.py").exists() else "")
     return prompts.TASK.format(
         slug=problem.slug, sizes=sizes, quick_limit=cfg.quick_limit, seed_note=seed_note, time_limit=cfg.time_limit,
-        packages=prompts.PACKAGES, direction=problem.direction, description=problem.text("problem_description.txt"),
+        packages=prompts.PACKAGES, python=prompts.local_python(), direction=problem.direction, description=problem.text("problem_description.txt"),
         instance_schema=problem.text("instance_schema.json"), solution_schema=problem.text("solution_schema.json"))
 
 
@@ -459,7 +460,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     provider = backend or cfg.build_backend(slug)
     selected = problem.instances if cfg.eval_instances is None else [problem.instance(n) for n in cfg.eval_instances]
     public = [i for i in selected if i.public]
-    dev, held = split_dev_held_out(selected)
+    dev, held = split_dev_held_out(selected, seed=cfg.split_seed)
     practice, frozen = _stress_plan(slug, cfg)
     names = [i.name for i in selected + practice + frozen]
     if len(names) != len(set(names)):

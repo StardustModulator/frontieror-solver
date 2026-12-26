@@ -1,5 +1,8 @@
 """Quick self-test the agent may run: `python3 quicktest.py [instance.json] [time_limit]`.
 
+Run it with the interpreter named in the task prompt (or `"$FORLAB_PYTHON"`) if `python3` lacks the solver
+packages. candidate/solve.py and the checker then run under that same interpreter (sys.executable).
+
 Runs candidate/solve.py on a public instance the way the sandbox calls it, then the problem's checker, and prints
 status, runtime and the checker verdict. (The workflow's full evaluation runs after the agent finishes.)
 """

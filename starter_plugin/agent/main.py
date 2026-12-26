@@ -76,7 +76,7 @@ def _config(settings: dict, tasks: Path, runs: Path, limit: int) -> loop.AgentCo
                            backend=settings.get("backend", "failover"), evolutionary=settings.get("evolutionary", True),
                            time_limit=int(settings.get("time_limit", limit)),
                            agent_timeout_s=int(settings.get("agent_timeout_s", settings.get("timeout_s", 2400))))
-    for key in ("jobs", "held_out", "held_out_size", "quick_limit", "max_budget_usd", "min_mem_mb",
+    for key in ("jobs", "held_out", "held_out_size", "quick_limit", "max_budget_usd", "min_mem_mb", "split_seed",
                 "iterations", "population_size", "formulation"):
         if key in settings:
             setattr(cfg, key, settings[key])

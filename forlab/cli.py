@@ -143,7 +143,8 @@ def cmd_agent(a):
                       paradigms=tuple(a.paradigms), population_size=a.population_size,
                       time_limit=a.time_limit, eval_instances=a.instance, held_out=a.held_out,
                       seed_from=a.seed_from, max_budget_usd=a.max_budget_usd, jobs=a.jobs,
-                      agent_timeout_s=a.agent_timeout, tasks_dir=Path(a.tasks_dir) if a.tasks_dir else None)
+                      agent_timeout_s=a.agent_timeout, tasks_dir=Path(a.tasks_dir) if a.tasks_dir else None,
+                      split_seed=a.split_seed)
     rc = 0
     for slug in a.slugs:
         res = run_agent(slug, cfg)
@@ -303,6 +304,8 @@ def main(argv=None):
     sp.add_argument("--max-budget-usd", type=float, default=None)
     sp.add_argument("--jobs", type=int, default=2)
     sp.add_argument("--agent-timeout", type=int, default=2400, help="seconds per agent call")
+    sp.add_argument("--split-seed", type=int, default=42,
+                    help="seed for the dev/held-out split (default 42; change it for repeated runs)")
     sp.set_defaults(fn=cmd_agent)
 
     for name, help_text in standalone.items():
