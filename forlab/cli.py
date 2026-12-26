@@ -138,6 +138,8 @@ def cmd_agent(a):
     from forlab.agent.loop import AgentConfig, run_agent
 
     cfg = AgentConfig(backend=a.backend, model=a.model, effort=a.effort, iterations=a.iterations,
+                      codex_model=a.codex_model, codex_effort=a.codex_effort, evolutionary=a.evolutionary,
+                      paradigms=tuple(a.paradigms), population_size=a.population_size,
                       time_limit=a.time_limit, eval_instances=a.instance, held_out=a.held_out,
                       seed_from=a.seed_from, max_budget_usd=a.max_budget_usd, jobs=a.jobs,
                       agent_timeout_s=a.agent_timeout)
@@ -265,15 +267,24 @@ def main(argv=None):
     sp.add_argument("--seeds", type=int, default=5, help="number of seeds, starting at 0")
     sp.set_defaults(fn=cmd_netdesign_duel)
 
-    sp = sub.add_parser("agent", help="Claude Code writes/improves algorithms/<slug>/solve.py")
+    from forlab.agent.backends import CLAUDE_EFFORT, CLAUDE_MODEL, CODEX_EFFORT, CODEX_MODEL
+    from forlab.agent.evolution import PARADIGMS
+
+    sp = sub.add_parser("agent", help="generate and evaluate algorithms/<slug>/solve.py")
     sp.add_argument("slugs", nargs="+")
-    sp.add_argument("--backend", default="claude", choices=["claude", "mock"])
-    sp.add_argument("--model", default="claude-opus-5-5")
-    sp.add_argument("--effort", default="medium")
-    sp.add_argument("--iterations", type=int, default=3)
+    sp.add_argument("--backend", default="claude", choices=["claude", "codex", "failover", "auto", "mock"],
+                    help="failover/auto try Codex then Claude. Codex requires external isolation")
+    sp.add_argument("--model", default=CLAUDE_MODEL, help="Claude model, including on failover")
+    sp.add_argument("--effort", default=CLAUDE_EFFORT, help="Claude effort, including on failover")
+    sp.add_argument("--codex-model", default=CODEX_MODEL)
+    sp.add_argument("--codex-effort", default=CODEX_EFFORT)
+    sp.add_argument("--iterations", type=int, default=3, help="linear iterations or evolutionary generations")
+    sp.add_argument("--evolutionary", action="store_true", help="evolve candidates across solver paradigms")
+    sp.add_argument("--paradigms", nargs="+", choices=PARADIGMS, default=PARADIGMS)
+    sp.add_argument("--population-size", type=int, default=3, help="total candidates per evolutionary generation")
     sp.add_argument("--time-limit", type=int, default=60)
-    sp.add_argument("--instance", nargs="*", help="benchmark instances used for feedback (default all)")
-    sp.add_argument("--held-out", type=int, default=2, help="generated held-out instances per problem")
+    sp.add_argument("--instance", nargs="*", help="benchmark pool before splitting (default all)")
+    sp.add_argument("--held-out", type=int, default=2, help="extra generated holdouts per problem")
     sp.add_argument("--seed-from", default=None, help="optional folder whose solve.py the agent may start from")
     sp.add_argument("--max-budget-usd", type=float, default=None)
     sp.add_argument("--jobs", type=int, default=2)
