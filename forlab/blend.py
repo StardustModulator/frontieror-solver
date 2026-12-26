@@ -1,10 +1,11 @@
 """Build the mixed candidate ZIP that forlab.portfolio recommends. Offline; prints JSON. Linux only.
 
     python -m forlab.blend results/baselines.json results/agent.json \\
-        --first-root baselines --second-root algorithms --factor 1.1 -o new.zip
+        --first-root baselines --second-root algorithms --allow-stage1-manual -o stage1-review.zip
 
-Each root must be the folder its report names in meta.algo_root (both relative to the repository). The archive is
-audited in memory and only then written to a new file; an existing output is never replaced.
+Each root must match its report's meta.algo_root (both relative to the repository). Each selected solver must
+match its local workflow provenance. Only for Stage 1, --allow-stage1-manual exempts selected baselines/ folders
+from that check. Review their origin before submission. The ZIP is audited in memory before creating a new file.
 """
 
 from __future__ import annotations
@@ -58,33 +59,58 @@ def _zip(members: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def _audit(data: bytes, slugs: list[str]) -> dict:
+def _audit(data: bytes, roots: dict[str, Path], manual: frozenset[str]) -> dict:
     with os.fdopen(os.memfd_create("blend"), "wb") as f:  # audit_zip takes a path; this one never reaches the disk
         f.write(data)
         f.flush()
-        audit = audit_zip(Path(f"/proc/self/fd/{f.fileno()}"), slugs)
+        audit = audit_zip(Path(f"/proc/self/fd/{f.fileno()}"), list(roots), provenance_root=roots, stage1_manual=manual)
     if not audit["passed"]:
-        problems = (f"{p['file']}:{p['line']}: {p['error']}" for p in audit["problems"])
+        problems = []
+        for problem in audit["problems"]:
+            location = problem["file"] or "ZIP"
+            if problem["line"] is not None:
+                location += f":{problem['line']}"
+            problems.append(f"{location}: {problem['error']}")
         raise ValueError("the archive does not pass the audit: " + "; ".join(problems))
     return audit
 
 
-def blend(first: dict, second: dict, first_root: Path, second_root: Path, factor: float, output: Path) -> dict:
+def blend(
+    first: dict,
+    second: dict,
+    first_root: Path,
+    second_root: Path,
+    factor: float,
+    output: Path,
+    *,
+    allow_stage1_manual: bool = False,
+) -> dict:
     selection = select(first, second, factor)  # validates both reports
     for slug in selection["problems"]:
         if not SLUG_RE.fullmatch(slug):
             raise ValueError(f"unsafe problem slug {slug!r}")
     roots = {s: _root(s, rep, r) for s, rep, r in zip(SIDES, (first, second), (first_root, second_root))}
+    chosen = {slug: roots[problem["choice"]] for slug, problem in selection["problems"].items()}
+    baselines = paths.ROOT.resolve() / "baselines"
+    manual = frozenset(
+        slug for slug, root in chosen.items() if root.name == "baselines" or root.is_relative_to(baselines)
+    )
+    if manual:
+        if not allow_stage1_manual:
+            raise ValueError("baselines/ selected for an autonomous archive. For Stage 1 use --allow-stage1-manual")
+        selection["warnings"].append(
+            "Stage 1 only. No workflow provenance checked for baselines/ selections: " + ", ".join(sorted(manual))
+        )
     members = {}
-    for slug, problem in selection["problems"].items():
-        members |= _read(roots[problem["choice"]] / slug)
+    for slug, root in chosen.items():
+        members |= _read(root / slug)
     data = _zip(members)
-    audit = _audit(data, list(selection["problems"]))
+    audit = _audit(data, chosen, manual)
     with open(output, "xb") as f:
         f.write(data)
     return {
         "output": str(output),
-        **{k: audit[k] for k in ("sha256", "bytes", "python_files")},
+        **{k: audit[k] for k in ("sha256", "bytes", "python_files", "provenance")},
         "members": {name: hashlib.sha256(members[name]).hexdigest() for name in sorted(members)},
         "evidence": EVIDENCE,
         "roots": {"first": str(first_root), "second": str(second_root)},
@@ -94,7 +120,10 @@ def blend(first: dict, second: dict, first_root: Path, second_root: Path, factor
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(
-        prog="python -m forlab.blend", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        prog="python -m forlab.blend",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     for side in SIDES:
         p.add_argument(side, type=Path, help="JSON report written by `forlab bench`")
@@ -102,11 +131,18 @@ def main(argv=None) -> int:
             f"--{side}-root", type=Path, required=True, help=f"algorithm root the {side} report was made from"
         )
     p.add_argument("--factor", type=float, default=1.1, help="runtime multiplier, >= 1 (default 1.1)")
+    p.add_argument(
+        "--allow-stage1-manual",
+        action="store_true",
+        help="allow selected baselines/ folders without workflow provenance for Stage 1 only",
+    )
     p.add_argument("-o", "--output", type=Path, required=True, help="ZIP to create; must not exist")
     a = p.parse_args(argv)
     try:
         reports = [json.loads(path.read_text()) for path in (a.first, a.second)]
-        result = blend(*reports, a.first_root, a.second_root, a.factor, a.output)
+        result = blend(
+            *reports, a.first_root, a.second_root, a.factor, a.output, allow_stage1_manual=a.allow_stage1_manual
+        )
     except (OSError, ValueError) as e:
         print(f"blend failed: {e}", file=sys.stderr)
         return 2
