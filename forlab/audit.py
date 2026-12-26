@@ -1,7 +1,8 @@
-"""Offline preflight of a trusted, locally produced submission ZIP: nothing is extracted to disk or executed."""
+"""Offline preflight of local submission sources and ZIPs. Nothing is extracted to disk or executed."""
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import json
@@ -11,14 +12,21 @@ import stat
 import tokenize
 import warnings
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 
-from forlab.pack import MAX_ARCHIVE_BYTES, MAX_ENTRIES, MAX_UNPACKED, SLUG_RE
+from forlab.pack import MAX_ARCHIVE_BYTES, MAX_ENTRIES, MAX_UNPACKED, SLUG_RE, collect
 
 CHUNK = 1 << 16
 MAX_RECORD_BYTES = 4 * 1024 * 1024
-PROVENANCE_NOTE = ("Only checks that the packed bytes are consistent with trusted local provenance.json records; "
-                   "it does not prove authorship, official compliance or feasibility.")
+COMMERCIAL_SOLVERS = {"gurobipy", "cplex", "docplex", "xpress", "mosek", "hexaly"}
+NETWORK_MODULES = {"socket", "requests", "urllib", "http.client", "httpx", "aiohttp"}
+CLI_FLAGS = ("--problem", "--instance", "--output", "--time-limit")
+PROVENANCE_NOTE = (
+    "Only checks that the packed bytes are consistent with trusted local provenance.json records; "
+    "it does not prove authorship, official compliance or feasibility."
+)
+ProvenanceRoot = Path | Mapping[str, Path]
 
 
 def _unsafe_path(path: str) -> bool:
@@ -74,8 +82,10 @@ def _read_record(root: Path, slug: str) -> dict[str, str]:
     return files
 
 
-def _load_records(root: Path, expected: list[str], add) -> dict[str, dict[str, str] | None]:
-    """Each slug's record; None (and a problem) for one that cannot be used."""
+def _load_records(
+    root: ProvenanceRoot, expected: list[str], stage1_manual: frozenset[str], add
+) -> dict[str, dict[str, str] | None]:
+    """Each slug's record, or None for an invalid record or explicit Stage 1 exception."""
     if len(set(expected)) != len(expected):
         add(None, "repeated expected slug")
     records = dict.fromkeys(expected)
@@ -83,8 +93,14 @@ def _load_records(root: Path, expected: list[str], add) -> dict[str, dict[str, s
         if not SLUG_RE.fullmatch(slug):
             add(None, f"unsafe expected slug {slug!r}")
             continue
+        if slug in stage1_manual:
+            continue
+        folder = root.get(slug) if isinstance(root, Mapping) else root
+        if folder is None:
+            add(f"{slug}/provenance.json", "missing provenance root")
+            continue
         try:
-            records[slug] = _read_record(root, slug)
+            records[slug] = _read_record(folder, slug)
         except ValueError as e:
             add(f"{slug}/provenance.json", f"cannot use provenance record: {e}")
     return records
@@ -131,15 +147,109 @@ def _error_line(data: bytes, exc: Exception) -> int:
     return getattr(exc, "lineno", None) or 1
 
 
-def _compile_problem(name: str, data: bytes) -> dict | None:
+def _compile_error(name: str, data: str | bytes, exc: Exception) -> dict:
+    line = _error_line(data, exc) if isinstance(data, bytes) else getattr(exc, "lineno", None) or 1
+    reason = getattr(exc, "msg", None) or str(exc) or type(exc).__name__
+    return {"file": name, "line": line, "error": f"does not compile: {reason}"}
+
+
+def _imports(node: ast.Import | ast.ImportFrom) -> list[str]:
+    """Absolute package names, distinguishing http.client from unrelated http modules."""
+    if isinstance(node, ast.ImportFrom):
+        if node.level or not node.module:
+            return []
+        if node.module == "http":
+            return ["http.client"] if any(a.name == "client" for a in node.names) else []
+        names = [node.module]
+    else:
+        names = [a.name for a in node.names]
+    return ["http.client" if name.split(".")[:2] == ["http", "client"] else name.partition(".")[0] for name in names]
+
+
+def audit_solve_ast(source: str | bytes, label: str = "solve.py") -> list[dict]:
+    """Check one entry point without executing it. Bytes preserve Python's encoding-cookie semantics."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(source, filename=label)
+            # Parsing alone accepts some invalid programs, e.g. a return outside a function.
+            compile(tree, label, "exec", dont_inherit=True)
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
+        return [_compile_error(label, source, exc)]
+
+    problems = []
+
+    def add(line: int | None, error: str) -> None:
+        problems.append({"file": label, "line": line, "error": error})
+
+    imports: dict[str, int] = {}
+    flags = set()
+    # Exempt at most two simple statements, e.g. "import helper" or "print(1)", unless they use a CLI.
+    simple = (ast.Import, ast.ImportFrom, ast.Assign, ast.Expr, ast.Raise, ast.Pass)
+    check_cli = len(tree.body) > 2 or any(not isinstance(stmt, simple) for stmt in tree.body)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for module in _imports(node):
+                imports[module] = min(node.lineno, imports.get(module, node.lineno))
+                if module in COMMERCIAL_SOLVERS or module in NETWORK_MODULES:
+                    kind = "commercial solver" if module in COMMERCIAL_SOLVERS else "network"
+                    add(node.lineno, f"blocked {kind} import: {module}")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
+            prefix = b"/workspace/" if isinstance(node.value, bytes) else "/workspace/"
+            if prefix in node.value:
+                add(node.lineno, "hardcoded /workspace/ path")
+            if node.value in CLI_FLAGS:
+                flags.add(node.value)
+        elif isinstance(node, ast.Attribute) and node.attr in ("argv", "add_argument", "parse_args"):
+            check_cli = True
+
+    if "highspy" in imports and "ortools" in imports:
+        add(
+            max(imports["highspy"], imports["ortools"]),
+            "highspy and ortools cannot be imported together in the sandbox",
+        )
+    if check_cli or flags or "argparse" in imports:
+        missing = [flag for flag in CLI_FLAGS if flag not in flags]
+        if missing:
+            add(None, "missing required CLI flags: " + ", ".join(missing))
+    return problems
+
+
+def _python_problems(name: str, data: bytes) -> list[dict]:
+    if name.rpartition("/")[2] == "solve.py":
+        return audit_solve_ast(data, name)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             compile(data, name, "exec", dont_inherit=True)
     except (SyntaxError, ValueError, RecursionError, MemoryError) as e:
-        reason = getattr(e, "msg", None) or str(e) or type(e).__name__
-        return {"file": name, "line": _error_line(data, e), "error": f"does not compile: {reason}"}
-    return None
+        return [_compile_error(name, data, e)]
+    return []
+
+
+def audit_dir(directory: Path, expected: list[str] | None = None) -> dict:
+    """Check Python sources in one solver or a packable round directory, before building a ZIP."""
+    root = Path(directory).absolute()
+    problems, counts = [], {}
+    try:
+        if expected is None and (root / "solve.py").is_file():
+            root, expected = root.parent, [root.name]
+        if expected and any(not SLUG_RE.fullmatch(slug) for slug in expected):
+            raise ValueError("unsafe expected slug")
+        for slug, files in collect(root, expected).items():
+            counts[slug] = 0
+            for path in files:
+                if path.suffix != ".py":
+                    continue
+                name = path.relative_to(root).as_posix()
+                if not path.is_file():
+                    problems.append({"file": name, "line": None, "error": "not a regular file"})
+                    continue
+                counts[slug] += 1
+                problems.extend(_python_problems(name, path.read_bytes()))
+    except (OSError, ValueError) as exc:
+        problems.append({"file": None, "line": None, "error": str(exc)})
+    return {"directory": str(directory), "python_files": counts, "problems": problems, "passed": not problems}
 
 
 def _read_member(z: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[bytes, str]:
@@ -193,18 +303,26 @@ def _audit_members(z: zipfile.ZipFile, counts: dict[str, int], add) -> dict[str,
         if name.endswith(".py"):
             if name.split("/")[0] in counts:
                 counts[name.split("/")[0]] += 1
-            if data is not None and (problem := _compile_problem(name, data)):
-                add(**problem)
+            if data is not None:
+                for problem in _python_problems(name, data):
+                    add(**problem)
     for slug in counts:
         if f"{slug}/solve.py" not in files:
             add(f"{slug}/solve.py", "missing (the problem scores 0)")
     return members
 
 
-def audit_zip(archive: Path, expected: list[str], provenance_root: Path | None = None) -> dict:
+def audit_zip(
+    archive: Path,
+    expected: list[str],
+    provenance_root: ProvenanceRoot | None = None,
+    *,
+    stage1_manual: frozenset[str] = frozenset(),
+) -> dict:
     """Audit one in-memory snapshot, so the reported SHA256 is of exactly the bytes that were checked.
 
-    With provenance_root, also compare every member with <provenance_root>/<slug>/provenance.json.
+    With provenance_root, compare every member with <provenance_root>/<slug>/provenance.json.
+    A blend can supply a root per slug. Only explicitly listed Stage 1 manual selections skip provenance.
     """
     archive = Path(archive)
     counts = dict.fromkeys(expected, 0)
@@ -223,9 +341,11 @@ def audit_zip(archive: Path, expected: list[str], provenance_root: Path | None =
 
     records, matched = {}, dict.fromkeys(expected, 0)
     if provenance_root is not None:
-        records = _load_records(provenance_root, expected, add)
+        records = _load_records(provenance_root, expected, stage1_manual, add)
         recorded = {slug: None if files is None else len(files) for slug, files in records.items()}
         report["provenance"] = {"recorded_files": recorded, "matched_files": matched, "note": PROVENANCE_NOTE}
+        if stage1_manual or isinstance(provenance_root, Mapping):
+            report["provenance"]["stage1_manual"] = sorted(stage1_manual)
 
     try:
         if not archive.is_file():

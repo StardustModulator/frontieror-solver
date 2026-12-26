@@ -8,6 +8,7 @@ import pytest
 from test_portfolio import report, rows
 
 from forlab import paths
+from forlab.agent.loop import save_algorithm
 from forlab.audit import audit_zip
 from forlab.blend import main
 
@@ -20,11 +21,12 @@ def lab(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "ROOT", tmp_path)
     for root in ("one", "two"):
         for slug in ("p", "q"):
-            folder = tmp_path / root / slug
+            folder = tmp_path / "candidates" / root / slug
             folder.mkdir(parents=True)
             (folder / "solve.py").write_text(f"import helper  # {root}/{slug}\n")
             (folder / "helper.py").write_text("raise RuntimeError('must never run')\n")
-            (folder / "provenance.json").write_text("{}")
+            # The previous empty record relied on blend skipping provenance checks.
+            save_algorithm(slug, folder, tmp_path / root, {"workflow": "forlab.agent.loop"})
     write_reports(tmp_path)
     return tmp_path
 
@@ -127,7 +129,9 @@ def test_existing_output_is_never_touched(lab, cli):
 def test_cli_on_the_committed_reports(tmp_path, capsys):
     out = tmp_path / "new.zip"
     argv = ["results/baselines.json", "results/agent.json", "--first-root", "baselines", "--second-root", "algorithms"]
-    assert main([str(REPO / a) if a.endswith(".json") else a for a in argv] + ["-o", str(out)]) == 0
+    # These reports select two baselines. Packaging them now requires explicit Stage 1 opt-in.
+    argv = [str(REPO / a) if a.endswith(".json") else a for a in argv]
+    assert main([*argv, "--allow-stage1-manual", "-o", str(out)]) == 0
     r = json.loads(capsys.readouterr().out)
     assert sorted(r["problems"]) == sorted(paths.TESTING_SLUGS)
     for slug, p in r["problems"].items():
