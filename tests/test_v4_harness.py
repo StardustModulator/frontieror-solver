@@ -152,7 +152,14 @@ def test_paired_cache_and_gate_use_only_exact_holdout(case):
     compare(replace(cfg, time_limit=11))
     assert evaluations.call_count == 14
     (incumbent / "solve.py").write_text("# changed")
-    assert compare(cfg)["incumbent_sha256"] != detail["incumbent_sha256"]
+    changed_sha = loop.sha256_file(incumbent / "solve.py")
+    # The rewritten incumbent lost its daemon watchdog, so the equal-scoring watchdog candidate is a
+    # Gate 4 watchdog upgrade; the paired comparison must still be keyed on the new incumbent bytes.
+    changed = run_agent(SLUG, cfg, Editor())
+    gate = changed["promotion_gates"]["gates"]["incumbent_improvement"]
+    assert changed["promoted"] and gate["watchdog_upgrade"]
+    assert gate["incumbent_sha256"] != detail["incumbent_sha256"]
+    assert gate["incumbent_sha256"] == changed_sha  # promotion then replaces the installed solver
     assert evaluations.call_count == 17
     assert loop.held_suite_sha256(held, 42) != loop.held_suite_sha256(held, 43)
 
@@ -444,9 +451,9 @@ def test_watchdog_rejects_unrelated_exit_or_daemon(body):
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_real_solver_watchdogs_read_only(slug):
-    has_watchdog = slug in {"barnhart2000", "fischetti1998", "stocksim2026", "wang2019_lmts"}
+    # Every installed solver, including the Wave 3 promotions, carries a daemon os._exit watchdog.
     report = audit_watchdog((paths.ALGORITHMS / slug / "solve.py").read_bytes())
-    assert report["passed"] is has_watchdog
+    assert report["passed"], report
 
 
 def test_gate_five_and_zip_watchdog_modes(tmp_path, capsys):
@@ -484,3 +491,31 @@ def test_agent_and_round_cli_flags(monkeypatch, tmp_path):
     for cfg in (run.call_args.args[1], round_run.call_args.kwargs["agent_config"]):
         assert not cfg.warm_start and not cfg.require_watchdog and cfg.allow_unavailable_ood
         assert cfg.reference_override == Path("refs.json") and cfg.seed_from == "manual"
+
+
+@pytest.mark.parametrize(
+    "incumbent,candidate,delta,public_ok,upgrade",
+    [
+        (STUB, SOLVER, 5e-6, True, True),  # bodur2017 Wave 3: tiny paired lift, adds the watchdog
+        (STUB, SOLVER, -1e-5, True, True),  # tolerance boundary
+        (STUB, SOLVER, -2e-5, True, False),  # trails the incumbent by more than 1e-5
+        (SOLVER, SOLVER, 5e-6, True, False),  # incumbent already has a watchdog
+        (STUB, STUB, 5e-6, True, False),  # candidate has no verified watchdog
+        (STUB, SOLVER, 5e-6, False, False),  # another gate (public feasibility) fails
+    ],
+)
+def test_gate_four_watchdog_upgrade(tmp_path, incumbent, candidate, delta, public_ok, upgrade):
+    root = _solver(tmp_path / "out" / SLUG, incumbent)
+    pair = {"incumbent_sha256": loop.sha256_file(root / "solve.py"), "held_suite_sha256": "same",
+            "rows": [_row("h", score=1 - delta, share=0.2).to_dict()]}
+    verdict = evaluate_promotion_gates(
+        slug=SLUG, snapshot=_solver(tmp_path / "candidate", candidate), out_root=tmp_path / "out",
+        public_ok=public_ok, dev_rows=[], held_rows=[_row("h")], dev_score=1.0, dev_scores={"official": 1.0},
+        held_score=1.0, held_scores={"official": 1.0}, cfg=AgentConfig(),
+        paired_incumbent=pair, held_suite_sha256="same",
+    )
+    gate = verdict["gates"]["incumbent_improvement"]
+    assert gate["paired"]
+    assert gate["passed"] is upgrade
+    assert bool(gate.get("watchdog_upgrade")) is upgrade
+    assert verdict["passed"] is upgrade

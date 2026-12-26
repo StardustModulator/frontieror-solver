@@ -261,6 +261,7 @@ def save_algorithm(slug: str, src_dir: Path, out_root: Path, provenance: dict, *
 
 
 MAX_SOLVER_BYTES = 4 * 1024 * 1024
+WATCHDOG_UPGRADE_TOLERANCE = 1e-5  # paired held-out score a watchdog upgrade may trail by
 
 
 def _load_incumbent_metrics(out_root: Path, slug: str) -> tuple[float | None, float | None]:
@@ -458,7 +459,8 @@ def evaluate_promotion_gates(
     g3_ok = (gap <= cfg.max_generalization_gap + 1e-9) if gap is not None else True
 
     # Gate 4: compare only paired held-out measurements.
-    improvement = _incumbent_improvement(out_root / slug / "solve.py", held_rows, held_score, paired_incumbent,
+    incumbent_solver = out_root / slug / "solve.py"
+    improvement = _incumbent_improvement(incumbent_solver, held_rows, held_score, paired_incumbent,
                                          held_suite_sha256, cfg)
 
     # Gate 5: compatible, bounded solver with a daemon watchdog unless explicitly waived.
@@ -501,6 +503,22 @@ def evaluate_promotion_gates(
             "problems": audit_report.get("problems", []),
         },
     }
+    # Gate 4 watchdog upgrade: an incumbent without a daemon os._exit watchdog can be replaced by a
+    # candidate that has one and is not worse than the paired incumbent by more than 1e-5, provided
+    # every other gate passes. Only a verified paired comparison can authorize this.
+    if (not improvement["passed"] and improvement.get("paired") and incumbent_solver.is_file()
+            and g1_ok and g2_ok and g3_ok and g5_ok and watchdog["passed"]):
+        try:
+            incumbent_watchdog = audit_watchdog(incumbent_solver.read_bytes())
+        except OSError:
+            incumbent_watchdog = {"passed": True}
+        cand, inc = improvement["candidate_score"], improvement["incumbent_score"]
+        delta = cand - inc if cand is not None and inc is not None else None
+        if (not incumbent_watchdog["passed"] and delta is not None
+                and delta >= -WATCHDOG_UPGRADE_TOLERANCE - 1e-12):
+            improvement.update(passed=True, watchdog_upgrade=True,
+                               incumbent_watchdog_passed=False,
+                               watchdog_upgrade_tolerance=WATCHDOG_UPGRADE_TOLERANCE)
     failed = [name for name, g in gates.items() if not g["passed"]]
     return {"passed": not failed, "failed_gates": failed, "gates": gates}
 

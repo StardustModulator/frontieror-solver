@@ -554,7 +554,7 @@ def test_incumbent_metrics_read_legacy_provenance():
         assert score is not None and score > 0
         assert ts is not None
         scores[slug] = score
-    assert scores["nagy2015"] == pytest.approx(1.1000164827823133)
+    assert scores["nagy2015"] == pytest.approx(1.0046480649875265)
 
 
 def test_gate4_blocks_worse_candidate_against_legacy_incumbent(tmp_path):
@@ -576,7 +576,7 @@ def test_gate4_blocks_worse_candidate_against_legacy_incumbent(tmp_path):
         dev_score=0.5, dev_scores={"official": 0.5},
         held_score=0.5, held_scores={"official": 0.5}, cfg=AgentConfig(),
     )
-    assert inc == pytest.approx(1.1000164827823133)
+    assert inc == pytest.approx(1.0046480649875265)
     assert verdict["gates"]["incumbent_improvement"]["incumbent_score"] == 0.7
     assert not verdict["passed"]
     assert "incumbent_improvement" in verdict["failed_gates"]

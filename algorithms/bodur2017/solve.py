@@ -1,17 +1,23 @@
 import time
-T0 = time.time()
+
+T0 = time.monotonic()
 import argparse
+import copy
+import heapq
 import json
+import math
 import os
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
+
+for var in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ[var] = "1"
 
 import numpy as np
 
 
 def log(*a):
-    print(f"[{time.time() - T0:6.1f}]", *a, file=sys.stderr, flush=True)
+    print(f"[{time.monotonic() - T0:6.1f}]", *a, file=sys.stderr, flush=True)
 
 
 class Data:
@@ -22,49 +28,117 @@ class Data:
         fac = d["facilities"]
         self.f = np.array([float(fac[i]["opening_cost"]) for i in range(self.I)])
         self.s = np.array([float(fac[i]["capacity"]) for i in range(self.I)])
-        self.s_list = [fac[i]["capacity"] for i in range(self.I)]
+        self.s_list = self.s.tolist()
         self.q = np.array(d["transportation_costs"], dtype=float).reshape(self.I, self.J)
         sc = d["scenarios"]
-        self.D = np.array([sc[k]["demands"] for k in range(self.K)], dtype=float).reshape(self.K, self.J)
+        self.D = np.array([a["demands"] for a in sc], dtype=float).reshape(self.K, self.J)
         self.p = np.array([float(sc[k]["probability"]) for k in range(self.K)])
-        self.Dmax = float(max(sum(sc[k]["demands"][j] for j in range(self.J)) for k in range(self.K)))
+        self.Dmax = float(max(sum(a["demands"]) for a in sc))
+        if (self.D < 0).any():
+            np.maximum(self.D, 0, out=self.D)
+            self.Dmax = self.D.sum(1).max()
+        self.expand = None
+        # Repeated demands have identical recourse. Price once and expand
+        # every output row under the original scenario identifiers.
+        if self.K > 1 and self.D.nbytes <= 128000000:
+            unique = {}
+            first, inverse = [], []
+            for k, row in enumerate(self.D):
+                n = len(unique)
+                idx = unique.setdefault(row.tobytes(), n)
+                if idx == n:
+                    first.append(k)
+                inverse.append(idx)
+            if len(first) < self.K:
+                self.expand = inverse
+                self.K = len(first)
+                self.D = self.D[first]
+                self.p = np.bincount(inverse, weights=self.p)
+        self.mass = self.p.sum()
+        self.mean = self.p @ self.D / max(self.mass, 1e-100)
+        self.slack = self.s.sum() - self.Dmax
+        self.max_closed = int(np.searchsorted(np.cumsum(np.sort(self.s)), self.slack + 1e-7, side="right"))
+        self.forced = (self.s > self.slack + 1e-7) | (self.f <= 0)
 
     def cap_ok(self, x):
         # same arithmetic as the checker
         return sum(self.s_list[i] * int(x[i]) for i in range(self.I)) >= self.Dmax - 1e-6
 
 
-def write_solution(path, data, x, Y, obj):
-    I, K = data.I, data.K
-    parts = ['{"objective_value": %r, ' % float(obj),
-             '"open_facilities": [%s], ' % ", ".join(str(i) for i in range(I) if x[i]),
-             '"x": {%s}, ' % ", ".join('"%d": %d' % (i, int(x[i])) for i in range(I)),
-             '"y": {']
-    for k in range(K):
-        Yk = Y[k]
-        sk = []
-        for i in range(I):
-            if not x[i]:
-                continue
-            row = Yk[i]
-            nz = np.nonzero(row > 0.0)[0]
-            if len(nz) == 0:
-                continue
-            sk.append('"%d": {%s}' % (i, ", ".join('"%d": %r' % (j, float(row[j])) for j in nz)))
-        parts.append(('' if k == 0 else ', ') + '"%d": {%s}' % (k, ", ".join(sk)))
-    parts.append('}}')
+def guard(until):
+    if time.monotonic() >= until:
+        raise TimeoutError
+
+
+def watchdog(deadline):
+    time.sleep(max(0.0, deadline + 0.5 - time.monotonic()))
+    os._exit(0)
+
+
+def write_solution(path, data, x, Y, obj, until):
+    """Publish a complete sparse solution, with bounded temporary storage."""
     tmp = path + ".tmp"
+    header = {
+        "objective_value": float(obj),
+        "open_facilities": np.flatnonzero(x).tolist(),
+        "x": dict(enumerate(x.tolist())),
+    }
     with open(tmp, "w") as fh:
-        fh.write("".join(parts))
+        fh.write(json.dumps(header, allow_nan=False)[:-1] + ',"y":{')
+        if data.expand is not None:
+            encoded = []
+            for k, arcs in enumerate(Y):
+                if k % 64 == 0:
+                    guard(until)
+                row = {}
+                for i, j, a in zip(*(v.tolist() for v in arcs)):
+                    row.setdefault(i, {})[j] = a
+                encoded.append(json.dumps(row, allow_nan=False, separators=(",", ":")))
+            for k, idx in enumerate(data.expand):
+                if k % 256 == 0:
+                    guard(until)
+                fh.write(("," if k else "") + f'"{k}":' + encoded[idx])
+            fh.write("}}")
+        else:
+            write_rows(fh, data, Y, until)
     os.replace(tmp, path)
 
 
-def checker_objective(data, x, Y):
-    tot = sum(data.f[i] * float(x[i]) for i in range(data.I))
+def write_rows(fh, data, Y, until):
+    batch = {}
+    batch_size = max(1, min(512, 50000 // max(1, data.I + data.J)))
+    for k, arcs in enumerate(Y):
+        if k % 64 == 0:
+            guard(until)
+        row = {}
+        for i, j, a in zip(*(v.tolist() for v in arcs)):
+            row.setdefault(i, {})[j] = a
+        batch[k] = row
+        if len(batch) >= batch_size or k + 1 == data.K:
+            if k + 1 > len(batch):
+                fh.write(",")
+            fh.write(json.dumps(batch, allow_nan=False, separators=(",", ":"))[1:-1])
+            batch.clear()
+    fh.write("}}")
+
+
+def checker_objective(data, x, Y, until):
+    """Recompute expected cost, checking the actual quantities to be serialized."""
+    if not x.any() or not data.cap_ok(x) or len(Y) != data.K:
+        raise ValueError("bad first stage")
+    cap = data.s * x + 4e-6
     tp = 0.0
-    for k in range(data.K):
-        tp += data.p[k] * float(np.sum(data.q * Y[k]))
-    return tot + tp
+    for k, (i, j, a) in enumerate(Y):
+        if k % 64 == 0:
+            guard(until)
+        if (
+            (a < 0).any()
+            or (np.bincount(i, a, data.I) > cap).any()
+            or (np.bincount(j, a, data.J) + 4e-6 < data.D[k]).any()
+        ):
+            raise ValueError("bad shipments")
+        tp += data.p[k] * (data.q[i, j] @ a)
+    return float(data.f @ x + tp)
 
 
 def repair(data, x, Yk, dk):
@@ -101,25 +175,110 @@ def repair(data, x, Yk, dk):
     return Yk
 
 
-def greedy_alloc(data, x, dk):
-    I, J = data.I, data.J
-    Yk = np.zeros((I, J))
-    resid = data.s * x
-    open_idx = np.nonzero(x)[0]
-    qo = data.q[open_idx]
-    for j in np.argsort(-dk):
+def greedy_alloc(data, x, dk, order, priority):
+    """The original nearest-open greedy, with sorted choices shared among scenarios."""
+    resid = (data.s * x).tolist()
+    ii, jj, aa = [], [], []
+    for j in priority:
         need = dk[j]
-        for ii in np.argsort(qo[:, j]):
-            i = open_idx[ii]
+        if need <= 0:
+            continue
+        for i in order[j]:
             if resid[i] <= 0:
                 continue
             a = min(need, resid[i])
-            Yk[i, j] += a
+            ii.append(i)
+            jj.append(j)
+            aa.append(a)
             resid[i] -= a
             need -= a
-            if need <= 1e-12:
+            if need <= 0:
                 break
-    return Yk
+    return np.asarray(ii, dtype=np.int32), np.asarray(jj, dtype=np.int32), np.asarray(aa, dtype=float)
+
+
+def greedy_plan(data, x, until):
+    # Process customers with expensive second choices first. When costs are
+    # constant, a capacity sweep also solves every transportation problem.
+    op = np.flatnonzero(x)
+    idx = np.argsort(data.q[op], axis=0)
+    choices = op[idx].T.tolist()
+    j = np.arange(data.J)
+    regret = data.q[op[idx[min(1, len(op) - 1)]], j] - data.q[op[idx[0]], j]
+    priority = np.argsort(-data.mean * regret).tolist()
+    Y = []
+    for k, dk in enumerate(data.D):
+        if k % 64 == 0:
+            guard(until)
+        Y.append(greedy_alloc(data, x, dk.tolist(), choices, priority))
+    return Y
+
+
+def stream_greedy(data, path, x, raw, until):
+    """Fused sparse greedy and encoder for large scenario sets.
+    Consume original floats directly without duplicating the shipment arrays.
+    """
+    op = np.flatnonzero(x)
+    near = op[np.argsort(data.q[op], axis=0)]
+    order = near.T.tolist()
+    j = np.arange(data.J)
+    regret = data.q[near[min(1, len(op) - 1)], j] - data.q[near[0], j]
+    priority = np.argsort(-data.mean * regret).tolist()
+    q = raw["transportation_costs"]
+    tags = [f'"{i}":{{' for i in range(data.I)]
+    pref = [f'"{j}":' for j in range(data.J)]
+    sx = (data.s * x).tolist()
+    tmp = path + ".tmp"
+    total = 0.0
+    with open(tmp, "w") as fh:
+        fh.write('{"y":{')
+        for k, sc in enumerate(raw["scenarios"]):
+            if k % 64 == 0:
+                guard(until)
+            cap = sx.copy()
+            row = [[] for _ in tags]
+            tc = 0.0
+            dk = sc["demands"]
+            for j in priority:
+                need = dk[j]
+                if need <= 0:
+                    continue
+                for i in order[j]:
+                    a = cap[i]
+                    if a <= 0:
+                        continue
+                    if a >= need:
+                        row[i].append(pref[j] + repr(need))
+                        cap[i] -= need
+                        tc += q[i][j] * need
+                        break
+                    row[i].append(pref[j] + repr(a))
+                    tc += q[i][j] * a
+                    cap[i] = 0.0
+                    need -= a
+                else:
+                    if need > 4e-6:
+                        raise ValueError("insufficient capacity")
+            total += sc["probability"] * tc
+            fh.write(("," if k else "") + f'"{k}":{{')
+            fh.write(",".join(tag + ",".join(items) + "}" for tag, items in zip(tags, row) if items))
+            fh.write("}")
+        total += float(data.f @ x)
+        header = {
+            "objective_value": total,
+            "open_facilities": op.tolist(),
+            "x": dict(enumerate(x.tolist())),
+        }
+        fh.write("}," + json.dumps(header, allow_nan=False)[1:])
+    os.replace(tmp, path)
+    return total
+
+
+def fallback(data, path, x, until):
+    Y = greedy_plan(data, x, until)
+    obj = checker_objective(data, x, Y, until)
+    write_solution(path, data, x, Y, obj, until)
+    return obj
 
 
 class SubSolver:
@@ -128,9 +287,12 @@ class SubSolver:
     """Restricted model: per customer only the L nearest facilities' arcs plus an expensive artificial
     column; arcs with negative reduced cost (open facilities) are added on the fly, so results are exact."""
 
-    def __init__(self, data, L=None):
+    def __init__(self, data, until, L=None, active=None):
+        guard(until)
         import highspy
+
         self.hs = highspy
+        self.until = until
         self.data = data
         I, J = data.I, data.J
         if L is None:
@@ -143,15 +305,21 @@ class SubSolver:
         h.setOptionValue("primal_feasibility_tolerance", 1e-9)
         h.setOptionValue("dual_feasibility_tolerance", 1e-9)
         h.setOptionValue("simplex_dual_edge_weight_strategy", 0)
+        h.setOptionValue("presolve", "off")
         inf = highspy.kHighsInf
         self.M = 10.0 * float(data.q.max()) + 10.0
-        near = np.argsort(data.q, axis=0)[:L]          # (L, J) facility indices
-        ai = near.T.ravel()                              # arcs grouped by customer
+        if active is not None:
+            op = np.flatnonzero(active)
+            L = min(len(op), max(L, 10))
+            near = op[np.argsort(data.q[op], axis=0)[:L]]
+        else:
+            near = np.argsort(data.q, axis=0)[:L]
+        ai = near.T.ravel()  # arcs grouped by customer
         aj = np.repeat(np.arange(J), L)
         self.inmodel = np.zeros((I, J), dtype=bool)
         self.inmodel[ai, aj] = True
-        self.arc_i = list(ai)
-        self.arc_j = list(aj)
+        self.arc_i = ai.astype(np.int32)
+        self.arc_j = aj.astype(np.int32)
         n = J + len(ai)
         lp = highspy.HighsLp()
         lp.num_col_ = n
@@ -165,7 +333,7 @@ class SubSolver:
         idx = np.empty(J + 2 * len(ai), dtype=np.int32)
         idx[:J] = np.arange(J)
         idx[J::2] = aj
-        idx[J + 1::2] = J + ai
+        idx[J + 1 :: 2] = J + ai
         lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
         lp.a_matrix_.start_ = starts
         lp.a_matrix_.index_ = idx
@@ -188,8 +356,12 @@ class SubSolver:
 
     def _run1(self):
         h = self.h
+        guard(self.until)
+        # HiGHS accumulates run time on the reused model.
+        h.setOptionValue("time_limit", h.getRunTime() + max(0.001, min(1.0, self.until - time.monotonic())))
         h.run()
         if h.getModelStatus() != self.hs.HighsModelStatus.kOptimal:
+            guard(self.until)
             h.clearSolver()
             h.run()
             if h.getModelStatus() != self.hs.HighsModelStatus.kOptimal:
@@ -202,188 +374,869 @@ class SubSolver:
             self._run1()
             sol = h.getSolution()
             rd = np.asarray(sol.row_dual)
-            u = rd[:d.J]
-            w = rd[d.J:]  # <= 0 for binding capacity rows
+            u = rd[: d.J]
+            w = rd[d.J :]  # <= 0 for binding capacity rows
             rc = d.q - u[None, :] - w[:, None]
             bad = (rc < -1e-9) & (~self.inmodel) & (self.capx > 0)[:, None]
             if not bad.any():
                 self.sol = sol
-                return h.getInfo().objective_function_value
+                return h.getObjectiveValue()
+            # An artificial demand column can make every supplier appear
+            # profitable. Add only the most negative arcs in such columns
+            # and reprice after reoptimization to keep subsequent LPs sparse.
+            wide = np.flatnonzero(bad.sum(axis=0) > 12)
+            if len(wide):
+                r = np.where(bad[:, wide], rc[:, wide], np.inf)
+                more = np.argpartition(r, 3, axis=0)[:4]
+                bad[:, wide] = False
+                bad[more, wide] = True
             bi, bj = np.nonzero(bad)
             nb = len(bi)
             self.inmodel[bi, bj] = True
-            self.arc_i.extend(bi.tolist())
-            self.arc_j.extend(bj.tolist())
+            self.arc_i = np.concatenate((self.arc_i, bi.astype(np.int32)))
+            self.arc_j = np.concatenate((self.arc_j, bj.astype(np.int32)))
             starts = (2 * np.arange(nb)).astype(np.int32)
             idx = np.empty(2 * nb, dtype=np.int32)
             idx[0::2] = bj
             idx[1::2] = d.J + bi
-            h.addCols(nb, d.q[bi, bj], np.zeros(nb), np.full(nb, self.hs.kHighsInf), 2 * nb, starts, idx, np.ones(2 * nb))
+            h.addCols(
+                nb,
+                d.q[bi, bj],
+                np.zeros(nb),
+                np.full(nb, self.hs.kHighsInf),
+                2 * nb,
+                starts,
+                idx,
+                np.ones(2 * nb),
+            )
         raise RuntimeError("column generation did not converge")
 
-    def y_dense(self):
+    def shipments(self, k, x):
         d = self.data
         cv = np.asarray(self.sol.col_value)
-        Y = np.zeros((d.I, d.J))
-        np.add.at(Y, (np.asarray(self.arc_i), np.asarray(self.arc_j)), cv[d.J:])
-        return Y
-
-    def solve(self, k, want_duals=True, want_y=False):
-        d = self.data
-        self.set_k(k)
-        obj = self.run()
-        u = v = y = None
-        if want_duals:
-            rd = np.asarray(self.sol.row_dual)
-            u = np.maximum(rd[:d.J], 0.0)
-            v = np.maximum(-rd[d.J:], 0.0)
-        if want_y:
-            y = self.y_dense()
-        return obj, u, v, y
-
-
-class Evaluator:
-    def __init__(self, data, nthreads=2):
-        self.data = data
-        self.subs = [SubSolver(data) for _ in range(nthreads)]
-        self.nt = nthreads
-        self.ex = ThreadPoolExecutor(nthreads) if nthreads > 1 else None
-        self.cache = {}
-        self.nevals = 0
-
-    def _map(self, fn, args):
-        if self.ex is None:
-            return [fn(a) for a in args]
-        return list(self.ex.map(fn, args))
-
-    def exact(self, x, want_cuts=True, want_y=False, stop_at=None):
-        """Returns (total objective, A(K), B(K,I) or None, Y list or None); None if stopped."""
-        d = self.data
-        K = d.K
-        objs = np.zeros(K)
-        A = np.zeros(K) if want_cuts else None
-        B = np.zeros((K, d.I)) if want_cuts else None
-        Y = [None] * K if want_y else None
-        flag = [False]
-
-        def work(t):
-            sub = self.subs[t]
-            sub.set_x(x)
-            for k in range(t, K, self.nt):
-                if stop_at is not None and (k & 7) == 0 and time.time() > stop_at:
-                    flag[0] = True
-                    return
-                o, u, v, y = sub.solve(k, want_cuts, want_y)
-                objs[k] = o
-                if want_cuts:
-                    A[k] = float(np.dot(d.D[k], u))
-                    B[k] = d.s * v
-                if want_y:
-                    Y[k] = y
-
-        self._map(work, range(self.nt))
-        if flag[0]:
-            return None
-        self.nevals += 1
-        tot = float(np.dot(d.p, objs)) + float(np.dot(d.f, x))
-        xa = np.asarray(x, dtype=float)
-        if np.all(xa == np.round(xa)):
-            self.cache[tuple(int(v) for v in xa)] = tot
-        return tot, A, B, Y
-
-    def subset_many(self, xs, S, stop_at=None, w=None):
-        """Estimated objective of each x in xs using scenario subset S (weights w, default equal).
-        Loops scenario-outer so consecutive LPs differ only in capacities (warm start)."""
-        d = self.data
-        n = len(xs)
-        vals = np.zeros((n, len(S)))
-        flag = [False]
-
-        def work(t):
-            sub = self.subs[t]
-            for si in range(t, len(S), self.nt):
-                if stop_at is not None and time.time() > stop_at:
-                    flag[0] = True
-                    return
-                sub.set_k(S[si])
-                for a in range(n):
-                    sub.set_x(xs[a])
-                    vals[a, si] = sub.run()
-
-        self._map(work, range(self.nt))
-        if flag[0]:
-            return None
-        fx = np.array([float(np.dot(d.f, x)) for x in xs])
-        if w is None:
-            return fx + vals.mean(1)
-        return fx + vals @ np.asarray(w, dtype=float)
-
-    def many(self, xs, stop_at=None):
-        """Weighted objective (f x + sum_k p_k Q_k) of each x in xs over ALL scenarios of self.data;
-        candidates split across threads (meant for small surrogate scenario sets)."""
-        d = self.data
-        n = len(xs)
-        vals = np.zeros(n)
-        flag = [False]
-
-        def work(t):
-            sub = self.subs[t]
-            for a in range(t, n, self.nt):
-                if stop_at is not None and time.time() > stop_at:
-                    flag[0] = True
-                    return
-                sub.set_x(xs[a])
-                tot = 0.0
-                for k in range(d.K):
-                    sub.set_k(k)
-                    tot += d.p[k] * sub.run()
-                vals[a] = tot
-
-        self._map(work, range(self.nt))
-        if flag[0]:
-            return None
-        fx = np.array([float(np.dot(d.f, x)) for x in xs])
-        return fx + vals
-
-
-class SurData:
-    def __init__(self, data, D, p):
-        self.I, self.J, self.K = data.I, data.J, len(p)
-        self.f, self.s, self.q = data.f, data.s, data.q
-        self.D = np.ascontiguousarray(D)
-        self.p = np.asarray(p, dtype=float)
-
-
-def kmeans(X, C, iters=25, seed=0):
-    rng = np.random.default_rng(seed)
-    n = len(X)
-    C = min(C, n)
-    # k-means++ init
-    cent = [X[rng.integers(n)]]
-    d2 = ((X - cent[0]) ** 2).sum(1)
-    for _ in range(1, C):
-        if d2.sum() <= 0:
-            break
-        idx = rng.choice(n, p=d2 / d2.sum())
-        cent.append(X[idx])
-        d2 = np.minimum(d2, ((X - X[idx]) ** 2).sum(1))
-    cent = np.array(cent)
-    for _ in range(iters):
-        dist = ((X[:, None, :] - cent[None, :, :]) ** 2).sum(2)
-        lab = dist.argmin(1)
-        new = np.array([X[lab == c].mean(0) if np.any(lab == c) else cent[c] for c in range(len(cent))])
-        if np.allclose(new, cent):
-            break
-        cent = new
-    dist = ((X[:, None, :] - cent[None, :, :]) ** 2).sum(2)
-    lab = dist.argmin(1)
-    w = np.bincount(lab, minlength=len(cent)).astype(float)
-    keep = w > 0
-    return cent[keep], w[keep] / w.sum()
+        nz = np.flatnonzero(cv[d.J :] > 0)
+        i, j, a = self.arc_i[nz], self.arc_j[nz], cv[nz + d.J]
+        if (cv[: d.J] > 1e-8).any() or not x[i].all():
+            y = np.zeros((d.I, d.J))
+            y[i, j] = a
+            y = repair(d, x, y, d.D[k])
+            i, j = np.nonzero(y)
+            return i, j, y[i, j]
+        return i, j, a
 
 
 def key_of(x):
-    return tuple(int(v) for v in x)
+    return x.tobytes()
+
+
+class Policy:
+    """Exact recourse, along with certificates usable for nearby opening sets."""
+
+    def __init__(self, d, x):
+        self.x = x.copy()
+        self.cost = np.empty(d.K)
+        self.U = np.empty((d.K, d.J))
+        self.V = np.empty((d.K, d.I))
+        self.used = np.zeros((d.K, d.I), dtype=bool)
+        self.Y = [None] * d.K
+        self.obj = math.inf
+        self.gains = {}
+
+    def affected(self, d, x, until):
+        # A primal solution survives dropping an unused plant. A dual
+        # survives adding a plant if no new column has negative reduced cost.
+        changed = np.any(self.used[:, self.x > x], axis=1)
+        for i in np.flatnonzero(x > self.x):
+            guard(until)
+            if i not in self.gains:
+                self.gains[i] = np.any(self.U > d.q[i] + 1e-10, axis=1)
+            changed |= self.gains[i]
+        return changed
+
+
+def deletion_bounds(d, pol, until, alternatives=None):
+    """Scenario-wise lower bounds on the cost of closing each facility.
+
+    Keep optimal nonnegative capacity prices V. Each customer's minimum
+    adjusted price q+V can only increase upon deletion. Charge the gap
+    between the two cheapest suppliers to the first supplier. These
+    charges can be added over any subset of deletions from this policy.
+    """
+    loss = np.maximum(pol.V, 0) * d.s
+    opened = np.flatnonzero(pol.x)
+    if len(opened) < 2:
+        if alternatives is not None:
+            alternatives[0][:] = opened[0]
+            alternatives[1][:] = pol.U
+        return loss
+    batch = max(1, 600000 // (len(opened) * d.J))
+    for k in range(0, d.K, batch):
+        guard(until)
+        sl = slice(k, min(k + batch, d.K))
+        prices = d.q[opened] + pol.V[sl, opened, None]
+        first = prices.argmin(axis=1)
+        prices.partition(1, axis=1)
+        if alternatives is not None:
+            alternatives[0][sl] = opened[first]
+            alternatives[1][sl] = prices[:, 1]
+        delta = (prices[:, 1] - prices[:, 0]) * d.D[sl]
+        np.add.at(loss[sl], (np.arange(len(first))[:, None], opened[first]), delta)
+    return loss
+
+
+def addition_bounds(d, pol, until, prices=None):
+    """Strengthen Benders coefficients by limiting inflow to customer demand."""
+    gain = np.zeros((d.K, d.I))
+    for i in np.flatnonzero(pol.x == 0):
+        guard(until)
+        margin = np.maximum(0.0, pol.U - d.q[i])
+        # Fractional knapsack over customers with positive reduced savings.
+        active = np.flatnonzero(margin.max(1) > 0)
+        if not len(active):
+            continue
+        m = margin[active]
+        ordj = np.argsort(-m, axis=1)
+        load = np.take_along_axis(d.D[active], ordj, axis=1)
+        amount = np.maximum(0.0, np.minimum(load, d.s[i] - (np.cumsum(load, axis=1) - load)))
+        ranked = np.take_along_axis(m, ordj, axis=1)
+        gain[active, i] = (amount * ranked).sum(axis=1)
+        if prices is not None:
+            cutoff = (np.cumsum(load, axis=1) < d.s[i]).sum(1)
+            inside = np.flatnonzero(cutoff < d.J)
+            prices[active[inside], i] = ranked[inside, cutoff[inside]]
+    return gain
+
+
+def move_bounds(d, pol, savings, until):
+    """Linear dual bounds for drop, add and exchange moves at pol.
+    On swapping a out and b in, charge the second-supplier penalty only
+    up to the adjusted price of b. The same dual remains feasible.
+    """
+    first = np.empty(d.D.shape, dtype=np.int32)
+    second = np.empty_like(d.D)
+    drop = d.f - d.p @ deletion_bounds(d, pol, until, (first, second))
+    prices = np.zeros_like(pol.V)
+    add = d.p @ addition_bounds(d, pol, until, prices) - d.f
+    overlap = {}
+    gap = np.maximum(0.0, second - pol.U)
+    w = d.D * d.p[:, None]
+    for b in np.flatnonzero(pol.x == 0):
+        guard(until)
+        saved = np.clip(second - d.q[b] - prices[:, b, None], 0, gap)
+        overlap[b] = np.bincount(first.ravel(), (w * saved).ravel(), minlength=d.I)
+
+    def improvement(x):
+        removed = np.flatnonzero(pol.x > x)
+        inserted = np.flatnonzero(pol.x < x)
+        if not len(removed):
+            return add[inserted].sum()
+        if not len(inserted):
+            return drop[removed].sum()
+        a, b = removed[0], inserted[0]
+        return add[b] + min(savings[a], drop[a] + overlap[b][a])
+
+    return improvement
+
+
+class Evaluator:
+    def __init__(self, data, until, path, initial):
+        self.data = data
+        self.until = until
+        self.path = path
+        self.sub = SubSolver(data, until)
+        self.cache = {}
+        self.nevals = 0
+        self.written = initial
+        self.best = None
+        self.base = None
+        self.write_time = 0.0
+        self.lp_time = 0.0
+        self.loss = None
+        self.cuts = []
+
+    def publish(self, x, Y):
+        t = time.monotonic()
+        obj = checker_objective(self.data, x, Y, self.until)
+        if obj < self.written:
+            write_solution(self.path, self.data, x, Y, obj, self.until)
+            self.written = obj
+            self.write_time = max(self.write_time, time.monotonic() - t)
+            log("saved", round(obj, 7), "open", int(x.sum()))
+        return obj
+
+    def exact(self, x, reference=None):
+        """Price all scenarios. Reuse unchanged allocations and duals."""
+        d, sub = self.data, self.sub
+        key = key_of(x)
+        if key in self.cache:
+            return self.cache[key]
+        guard(self.until)
+        if not x.any() or not d.cap_ok(x):
+            return math.inf
+        t = time.monotonic()
+        pol = Policy(d, x)
+        if reference is None:
+            reference = self.best
+        if reference is None:
+            work = range(d.K)
+        else:
+            change = reference.affected(d, x, self.until)
+            work = np.flatnonzero(change)
+            keep = ~change
+            pol.cost[keep] = reference.cost[keep]
+            pol.U[keep] = reference.U[keep]
+            pol.V[keep] = reference.V[keep]
+            pol.used[keep] = reference.used[keep]
+            pol.Y[:] = reference.Y
+        sub.set_x(x)
+        for k in work:
+            guard(self.until)
+            sub.set_k(k)
+            pol.cost[k] = sub.run()
+            rd = np.asarray(sub.sol.row_dual)
+            pol.U[k] = rd[: d.J]
+            pol.V[k] = np.maximum(-rd[d.J :], 0.0)
+            pol.Y[k] = sub.shipments(k, x)
+            pol.used[k, pol.Y[k][0]] = True
+        pol.V[:, x == 0] = 0.0
+        pol.obj = float(d.f @ x + d.p @ pol.cost)
+        self.nevals += 1
+        if len(work):
+            self.lp_time = max(self.lp_time, (time.monotonic() - t) / len(work))
+        if self.path and pol.obj < self.written + 1e-8 * max(1, abs(self.written)):
+            pol.obj = self.publish(x, pol.Y)
+        if self.best is None or pol.obj < self.best.obj:
+            self.best = pol
+        if x.all():
+            self.base = pol
+        self.cache[key] = pol.obj
+        return pol.obj
+
+    def subset_many(self, xs, S, reference, stop_at):
+        """Common scenarios, exact incremental reoptimization only as needed."""
+        d, sub = self.data, self.sub
+        vals = np.broadcast_to(reference.cost[S], (len(xs), len(S))).copy()
+        work = np.empty(vals.shape, dtype=bool)
+        for a, x in enumerate(xs):
+            guard(stop_at)
+            work[a] = reference.affected(d, x, stop_at)[S]
+        for si, k in enumerate(S):
+            guard(stop_at)
+            ids = np.flatnonzero(work[:, si])
+            if len(ids) == 0:
+                continue
+            sub.set_k(k)
+            for a in ids:
+                guard(stop_at)
+                sub.set_x(xs[a])
+                vals[a, si] = sub.run()
+        return vals
+
+
+def run_mip(lp, end, hint):
+    import highspy
+
+    guard(end)
+    h = highspy.Highs()
+    h.setOptionValue("output_flag", False)
+    h.setOptionValue("threads", 1)
+    h.setOptionValue("random_seed", 0)
+    h.setOptionValue("mip_rel_gap", 1e-10)
+    h.setOptionValue("mip_abs_gap", 1e-10)
+    h.setOptionValue("mip_feasibility_tolerance", 1e-8)
+    h.passModel(lp)
+    if hint is not None:
+        h.setSolution(len(hint), np.arange(len(hint), dtype=np.int32), np.asarray(hint, dtype=float))
+    guard(end)
+    h.setOptionValue("time_limit", max(0.001, end - time.monotonic()))
+    h.run()
+    sol = h.getSolution()
+    info = h.getInfo()
+    optimal = h.getModelStatus() == highspy.HighsModelStatus.kOptimal and info.mip_gap <= 1e-9
+    if not sol.value_valid:
+        return None, False
+    return np.asarray(sol.col_value), optimal
+
+
+def master(d, cuts, hint, end, exclude=()):
+    """Exact binary Benders master. Each affine cut bounds total cost."""
+    import highspy
+
+    I = d.I
+    inf = highspy.kHighsInf
+    lp = highspy.HighsLp()
+    lp.num_col_ = I + 1
+    lp.col_cost_ = np.r_[np.zeros(I), 1.0]
+    lp.col_lower_ = np.r_[d.forced.astype(float), -inf]
+    lp.col_upper_ = np.r_[np.ones(I), inf]
+    lp.integrality_ = [highspy.HighsVarType.kInteger] * I + [highspy.HighsVarType.kContinuous]
+    rows = [np.r_[d.s, 0.0], np.r_[np.ones(I), 0.0]]
+    rhs = [d.Dmax, max(1, I - d.max_closed)]
+    for b, a in cuts:
+        rows.append(np.r_[-a, 1.0])
+        rhs.append(b)
+    for x in exclude:
+        rows.append(np.r_[1.0 - 2 * x, 0.0])
+        rhs.append(1 - int(x.sum()))
+    lp.num_row_ = len(rows)
+    lp.row_lower_ = np.asarray(rhs)
+    lp.row_upper_ = np.full(len(rows), inf)
+    r, c = np.nonzero(rows)
+    lp.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
+    lp.a_matrix_.start_ = np.r_[0, np.bincount(r, minlength=len(rows)).cumsum()].astype(np.int32)
+    lp.a_matrix_.index_ = c.astype(np.int32)
+    lp.a_matrix_.value_ = np.asarray(rows)[r, c]
+    sol, opt = run_mip(lp, end, hint)
+    if sol is None:
+        return None, -math.inf
+    x = np.rint(sol[:I]).astype(np.int8)
+    return (x if x.any() and d.cap_ok(x) else None), (sol[-1] if opt else -math.inf)
+
+
+def mean_value_mip(data, Dc, w, end, x_hint, exact=False, ev=None):
+    """Sparse extensive form with demand equalities and disaggregated links.
+    Can also optimize a surrogate distribution without changing peak capacity.
+    """
+    import highspy
+
+    guard(end)
+    I, J = data.I, data.J
+    C = len(w)
+    inf = highspy.kHighsInf
+    # Put x first. Shipment columns have two nonzeros each. Strengthening
+    # links y_ij <= min(d_j,s_i)*x_i cut off fractional openings.
+    left, right = np.nonzero((data.s[:, None] > 0) & (Dc.max(0)[None, :] > 0))
+    m = len(left)
+    if m * C > 350000:
+        return None, False
+    ii, jj = np.tile(left, C), np.tile(right, C)
+    kk = np.repeat(np.arange(C), m)
+    ub = np.minimum(data.s[ii], Dc[kk, jj])
+    link = np.flatnonzero(~data.forced[ii] & (ub < data.s[ii]) & (ub > 0))
+    if len(link) > 90000:
+        link = link[data.q[ii[link], jj[link]] <= np.quantile(data.q, 0.2)]
+    n = len(ii)
+    nv = I + n
+    r = 2 + (I + J) * C
+    nr = r + len(link)
+    starts = np.empty(nr + 1, dtype=np.int32)
+    starts[0] = 0
+    drows = 2 + kk * (J + I) + jj
+    crows = 2 + kk * (J + I) + J + ii
+    bases = 2 + np.arange(C)[:, None] * (J + I)
+    sel = np.arange(I)
+    col = np.arange(I, I + n)
+    # Assemble directly by sorting row indices, no modeling library.
+    rows = np.concatenate(
+        [
+            np.zeros(I, int),
+            np.ones(I, int),
+            drows,
+            crows,
+            (bases + J + sel).ravel(),
+            np.repeat(np.arange(r, nr), 2),
+        ]
+    )
+    cols = np.concatenate(
+        [sel, sel, col, col, np.tile(sel, C), np.column_stack((col[link], ii[link])).ravel()]
+    )
+    vals = np.concatenate(
+        [
+            data.s,
+            np.ones(I + 2 * n),
+            np.tile(-data.s, C),
+            np.column_stack((np.ones(len(link)), -ub[link])).ravel(),
+        ]
+    )
+    order = np.argsort(rows, kind="stable")
+    starts[1:] = np.bincount(rows, minlength=nr).cumsum()
+    lp = highspy.HighsLp()
+    lp.num_col_ = nv
+    lp.num_row_ = nr
+    lp.col_cost_ = np.concatenate([data.f, w[kk] * data.q[ii, jj]])
+    lp.col_lower_ = np.r_[data.forced.astype(float), np.zeros(n)]
+    lp.col_upper_ = np.r_[np.ones(I), ub]
+    lp.row_lower_ = np.r_[
+        data.Dmax,
+        max(1, I - data.max_closed),
+        np.column_stack((Dc, np.full((C, I), -inf))).ravel(),
+        np.full(len(link), -inf),
+    ]
+    lp.row_upper_ = np.r_[inf, inf, np.column_stack((Dc, np.zeros((C, I)))).ravel(), np.zeros(len(link))]
+    lp.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
+    lp.a_matrix_.start_ = starts
+    lp.a_matrix_.index_ = cols[order].astype(np.int32)
+    lp.a_matrix_.value_ = vals[order]
+    lp.integrality_ = [highspy.HighsVarType.kInteger] * I + [highspy.HighsVarType.kContinuous] * n
+    sol, opt = run_mip(lp, end, x_hint)
+    if sol is None:
+        return None, False
+    x = np.rint(sol[:I]).astype(np.int8)
+    if not x.any() or not data.cap_ok(x):
+        return None, False
+    if exact and opt and ev is not None:
+        Y = []
+        for k, flow in enumerate(sol[I:].reshape(C, m)):
+            guard(ev.until)
+            nz = np.flatnonzero((flow > 0) & (x[left] != 0))
+            Y.append((left[nz], right[nz], flow[nz]))
+        try:
+            ev.publish(x, Y)
+        except ValueError:
+            # A near-integer solver incumbent might need re-optimization
+            # at the actual binary capacities before it can be exported.
+            ev.exact(x)
+    return x, opt and exact
+
+
+def stratified_order(data):
+    """Nested, probability-weighted samples stratified on total demand."""
+    K = data.K
+    order = np.argsort(data.D.sum(1))
+    if K <= 1:
+        return order
+    rng = np.random.default_rng(517)
+    if not np.all(data.p == data.p[0]):
+        # Weighted sampling without replacement using exponential keys.
+        clocks = rng.exponential(size=K) / np.maximum(data.p, 1.0e-100)
+        data.sample_clocks = np.sort(clocks)
+        return np.argsort(clocks)
+    # Shuffle within strata. Bit reversal keeps prefixes well spread.
+    bits = max(0, (K // 4).bit_length() - 1)
+    count = 1 << bits
+    cum = np.cumsum(data.p[order])
+    splits = np.searchsorted(cum, np.arange(1, count) * (cum[-1] / count))
+    pools = np.split(order, splits)
+    rank = np.zeros(count, dtype=int)
+    for bit in range(bits):
+        rank = 2 * rank + ((np.arange(count) >> bit) & 1)
+    prio = np.empty(K)
+    for j, pool in enumerate(pools):
+        prio[pool] = rng.permutation(len(pool)) * count + rank[j]
+    return np.argsort(prio)
+
+
+class Surrogate:
+    """Nested SAA. Pairwise comparisons reuse all previously priced scenarios."""
+
+    def __init__(self, ev, stop_at):
+        self.ev, self.d, self.until = ev, ev.data, stop_at
+        self.order = stratified_order(self.d)
+        self.cache = {}
+        self.weights = {}
+
+    def weights_for(self, n):
+        if n in self.weights:
+            return self.weights[n]
+        d = self.d
+        S = self.order[:n]
+        w = d.p[S].copy()
+        if n < d.K and w.sum() > 0:
+            if hasattr(d, "sample_clocks"):
+                w /= np.maximum(-np.expm1(-w * d.sample_clocks[n]), 1.0e-100)
+            w *= d.mass / w.sum()
+            # Regularized calibration to the exact first moments.
+            D = d.D[S] - d.mean
+            D = D / max(1.0e-10, np.sqrt(np.mean(D * D)))
+            if min(d.J, n) < 600:
+                if n <= d.J:
+                    M = D @ D.T
+                    w = np.linalg.solve(np.eye(n) + M / (0.25 * d.J), w)
+                else:
+                    M = D.T @ D
+                    w -= D @ np.linalg.solve(M + np.eye(d.J) * (0.25 * d.J), D.T @ w)
+                w = np.maximum(w, 0.0)
+                w *= d.mass / max(w.sum(), 1e-100)
+        self.weights[n] = w
+        return w
+
+    def vals(self, xs, n, ref=None):
+        guard(self.until)
+        if ref is None:
+            ref = self.ev.best
+        keys = [key_of(x) for x in xs]
+        groups = {}
+        for key, x in zip(keys, xs):
+            if key == key_of(ref.x):
+                self.cache[key] = ref.cost[self.order]
+            size = len(self.cache.get(key, ()))
+            if size < n:
+                groups.setdefault(size, {})[key] = x
+        for m, todo in groups.items():
+            costs = self.ev.subset_many(list(todo.values()), self.order[m:n], ref, self.until)
+            for key, cost in zip(todo, costs):
+                self.cache[key] = np.r_[self.cache.get(key, ()), cost]
+        w = self.weights_for(n)
+        return np.asarray([self.d.f @ x + w @ self.cache[k][:n] for k, x in zip(keys, xs)])
+
+
+def greedy_drop(data, ev, sur, n, allowed):
+    """Lazy greedy descent using diminishing shipping savings from opening.
+    The upper bound on the net saving of a deletion decreases after a drop.
+    """
+    guard(sur.until)
+    x = ev.base.x.copy()
+    cur = sur.vals([x], n, ev.base)[0]
+    optimistic = data.f - sur.weights_for(n) @ ev.loss[sur.order[:n]]
+    heap = [(-optimistic[i], i, -1) for i in allowed if optimistic[i] > 0]
+    heapq.heapify(heap)
+    version = 0
+    while heap:
+        guard(sur.until)
+        neg, i, v = heapq.heappop(heap)
+        if neg >= 0 or version >= data.max_closed:
+            break
+        y = x.copy()
+        y[i] = 0
+        if not y.any() or not data.cap_ok(y):
+            continue
+        if v != version:
+            delta = sur.vals([y], n, ev.base)[0] - cur
+            if delta < 0:
+                heapq.heappush(heap, (delta, i, version))
+        else:
+            x = y
+            cur += neg
+            version += 1
+    return x
+
+
+def neighborhood(data, x, allowed, savings, until, limit=160):
+    drops = allowed[x[allowed] > 0]
+    adds = np.flatnonzero(x == 0)
+    out = []
+    slack = data.s @ x - data.Dmax
+    for b in adds:
+        guard(until)
+        y = x.copy()
+        y[b] = 1
+        out.append(y)
+    for a in drops:
+        guard(until)
+        if data.s[a] <= slack + 1e-7 and x.sum() > 1:
+            y = x.copy()
+            y[a] = 0
+            out.append(y)
+    if not len(adds) or not len(drops):
+        return out
+    # For big neighborhoods keep geographically nearby exchanges, plus
+    # those with the highest individual potential.
+    top = max(1, limit // len(drops))
+    for a in drops:
+        guard(until)
+        if len(adds) <= top:
+            near = adds
+        else:
+            dist = np.mean((data.q[adds] - data.q[a]) ** 2, axis=1)
+            near = np.union1d(adds[np.argsort(dist)[:top]], adds[np.argsort(savings[adds])[:2]])
+        for b in near:
+            if data.s[b] + slack + 1e-7 < data.s[a]:
+                continue
+            y = x.copy()
+            y[a], y[b] = 0, 1
+            out.append(y)
+    return out
+
+
+def search(data, ev, savings, end):
+    I, J, K = data.I, data.J, data.K
+    allowed = np.flatnonzero(~data.forced)
+    guard(end)
+    sur = Surrogate(ev, end)
+    work = max(1e-5, ev.lp_time)
+    first = min(
+        K, max(4, min(32, int(0.12 * (end - time.monotonic()) / (work * max(10, len(allowed) * 2)))))
+    )
+    t0 = time.monotonic()
+    x = greedy_drop(data, ev, sur, first, allowed)
+    log("sample greedy", first, int(x.sum()), round(time.monotonic() - t0, 2))
+    # Use a warm-started integer model to get a second seed, then compare
+    # the two designs on common scenarios before doing a full evaluation.
+    budget = min(1.3, 0.07 * (end - time.monotonic()))
+    if budget > 0.08 and I * J <= 90000:
+        x0, _ = mean_value_mip(
+            data, data.mean[None, :], np.array([data.mass]), time.monotonic() + budget, x
+        )
+        if x0 is not None and not np.array_equal(x0, x):
+            vals = sur.vals([x, x0], min(2 * first, K))
+            if vals[1] < vals[0]:
+                x = x0
+    ev.exact(x)
+    # Progressive exact neighbor checks, common scenarios for every design.
+    for _ in range(18):
+        guard(end)
+        ref = ev.best
+        x = ref.x
+        cands = [y for y in neighborhood(data, x, allowed, savings, end, 300) if key_of(y) not in ev.cache]
+        if not cands:
+            return
+        bound = move_bounds(data, ref, savings, end)
+        cands = [y for y in cands if bound(y) > 0]
+        if not cands:
+            return
+        n = first
+        while cands:
+            vals = sur.vals([x] + cands, n)
+            diffs = vals[1:] - vals[0]
+            if n == K:
+                j = int(np.argmin(diffs))
+                if diffs[j] >= -1e-8:
+                    return
+                ev.exact(cands[j])
+                break
+            w = sur.weights_for(n)
+            base = ref.cost[sur.order[:n]]
+            finalists = []
+            for j in np.argsort(diffs):
+                y = cands[j]
+                delta = sur.cache[key_of(y)][:n] - base
+                err = np.sqrt((w * w) @ ((delta - delta.mean()) ** 2) * (K - n) / max(1, K - 1))
+                if diffs[j] <= min(0, diffs.min()) + 2.1 * err + 1e-7 * abs(ref.obj):
+                    finalists.append(y)
+                if len(finalists) >= max(3, min(20, 1 + len(cands) // 3)):
+                    break
+            if not finalists:
+                return
+            if (
+                len(finalists) == 1
+                and diffs.min() < 0
+                and n >= first * 2
+                or n >= max(60, K // 5)
+                and len(finalists) <= 3
+            ):
+                ev.exact(finalists[0])
+                if ref is ev.best and len(finalists) == 1:
+                    return
+                break
+            cands = finalists
+            n = min(K, n * 3)
+    log("polish complete")
+
+
+def sample_design(d, order, seconds_per_lp, stop):
+    """For expensive recourse, re-price blocks of closures on a small SAA.
+    Each iteration tests a block, backtracking to smaller blocks if needed.
+    """
+    work = (stop - time.monotonic()) / max(seconds_per_lp, 1.0e-6)
+    count = max(1, min(32, d.K, int(work / 45)))
+    sd = copy.copy(d)
+    sd.K = count
+    if count == 1:
+        sd.D = d.mean[None, :]
+        sd.p = np.array([d.mass])
+    else:
+        sd.D = d.D[order[:count]]
+        sd.p = d.p[order[:count]].copy()
+        if hasattr(d, "sample_clocks") and count < d.K:
+            sd.p /= np.maximum(-np.expm1(-sd.p * d.sample_clocks[count]), 1.0e-100)
+        sd.p *= d.mass / max(sd.p.sum(), 1.0e-100)
+    guard(stop)
+    proxy = Evaluator(sd, stop, None, math.inf)
+    x = np.ones(d.I, dtype=np.int8)
+    try:
+        proxy.exact(x)
+        while time.monotonic() < stop and np.sum(x) > 1:
+            pol = proxy.best
+            x = pol.x
+            spare = d.s @ x - d.Dmax
+            candidates = np.flatnonzero((x == 1) & (~d.forced) & (d.s <= spare + 1.0e-7))
+            if not len(candidates):
+                break
+            safe = d.f - sd.p @ deletion_bounds(sd, pol, stop)
+            score = safe / np.sqrt(np.maximum(1.0e-10, d.s))
+            active = candidates[score[candidates] > 0]
+            if not len(active):
+                break
+            active = active[np.argsort(-score[active])]
+            left = max(1, int((stop - time.monotonic()) / (seconds_per_lp * count * 2)))
+            size = max(1, math.ceil(min(len(active), d.max_closed) / (min(9, left))))
+            pending = []
+            # Group geographically dispersed closures, re-pricing after each block.
+            remaining = spare
+            used = set()
+            for i in active:
+                guard(stop)
+                if d.s[i] > remaining + 1.0e-7:
+                    continue
+                nearest = int(d.q[i].argmin())
+                if nearest in used and left > 1:
+                    continue
+                used.add(nearest)
+                remaining -= d.s[i]
+                pending.append(i)
+                if len(pending) >= size or len(pending) >= x.sum() - 1:
+                    break
+            while pending:
+                guard(stop)
+                y = x.copy()
+                y[pending] = 0
+                if proxy.exact(y) < pol.obj:
+                    break
+                pending = pending[: len(pending) // 2]
+            if not pending:
+                for i in active[1:]:
+                    guard(stop)
+                    y = x.copy()
+                    y[i] = 0
+                    if proxy.exact(y) < pol.obj:
+                        break
+            if proxy.best is pol:
+                break
+    except TimeoutError:
+        pass
+    return proxy.best.x if proxy.best is not None else x
+
+
+def large_route(d, ev, seed_time):
+    """Detect throughput/memory limits before allocating any K-by-I arrays."""
+    available = ev.until - time.monotonic()
+    heavy = d.K * (d.I + d.J) > 6000000
+    if not heavy and max(d.K, d.max_closed) * (d.I * d.J + d.J * 100) < available * 1.0e5:
+        return False
+    order = stratified_order(d)
+    sub = ev.sub
+    sub.set_x(np.ones(d.I))
+    samples = []
+    for k in order[: min(d.K, 12)]:
+        guard(ev.until)
+        t = time.monotonic()
+        sub.set_k(k)
+        sub.run()
+        samples.append(time.monotonic() - t)
+        if len(samples) >= 3 and sum(samples) > available * 0.04:
+            break
+    per = max(1.0e-6, float(np.median(samples)))
+    estimate = per * d.K
+    if not heavy and estimate < available * 0.19 and per * d.max_closed < 0.018 * available:
+        return False
+    log("large regime", "estimated pass", round(estimate, 2))
+    x = np.ones(d.I, dtype=np.int8)
+    if not d.forced.all() and d.max_closed > 0:
+        budget = min(0.26 * available, max(0.07 * available, available - 1.45 * estimate - 2 * seed_time))
+        x = sample_design(d, order, per, min(ev.until, time.monotonic() + budget))
+    guard(ev.until)
+    log("sampled design", int(x.sum()))
+    # The greedy suffix makes every prefix of this rolling reoptimization
+    # a complete policy, even when not all LPs fit in the remaining time.
+    Y = greedy_plan(d, x, ev.until)
+    t = time.monotonic()
+    ev.publish(x, Y)
+    reserve = max(0.1, 1.35 * (time.monotonic() - t), seed_time)
+    stop = ev.until - reserve
+    if time.monotonic() >= stop:
+        return True
+    if not x.all() and np.mean(x) < 0.9:
+        # Discard inactive columns and start with the nearest open suppliers.
+        sub = SubSolver(d, stop, active=x)
+    sub.until = stop
+    sub.set_x(x)
+    done = 0
+    try:
+        for k in np.argsort(-d.p, kind="stable"):
+            guard(stop)
+            sub.set_k(k)
+            sub.run()
+            Y[k] = sub.shipments(k, x)
+            done += 1
+    except TimeoutError:
+        pass
+    log("priced scenarios", done, "of", d.K)
+    ev.publish(x, Y)
+    return True
+
+
+def optimize(d, ev, seed_time=0.0):
+    I, J, K = d.I, d.J, d.K
+    end = ev.until
+    xall = np.ones(I, dtype=np.int8)
+    guard(end)
+    if d.s.min() >= d.Dmax and K > 1 and I * J <= 90000:
+        # No single capacity can bind. Demand-weighted assignment costs
+        # are linear in the demands for every choice of open facilities.
+        tl = min(end - 0.1, time.monotonic() + 0.5 * (end - time.monotonic()))
+        x, proven = mean_value_mip(d, d.mean[None, :], np.array([d.mass]), tl, xall, True)
+        if x is not None:
+            ev.publish(x, greedy_plan(d, x, end))
+            if proven:
+                return
+    if large_route(d, ev, seed_time):
+        return
+    if d.max_closed == 0 or d.forced.all():
+        ev.exact(xall)
+        return
+    # Solve the entire extensive form for small instances.
+    if I * J * K <= 16000:
+        tl = min(end - 0.1, time.monotonic() + 0.4 * (end - time.monotonic()))
+        x, proven = mean_value_mip(d, d.D, d.p, tl, xall, True, ev)
+        if proven:
+            log("optimal extensive form")
+            return
+        if x is not None:
+            ev.exact(x)
+
+    # For many scenarios, price the relaxation at the all-open solution.
+    ev.exact(xall)
+    guard(end)
+    ev.loss = deletion_bounds(d, ev.base, end)
+    savings = d.f - d.p @ ev.loss
+    # Recourse is supermodular in the open set. In the dual, take two
+    # optimal price vectors. Their minimum prices are feasible for the
+    # union and their maxima for the intersection. Together the customer
+    # minima can only increase, and the capacity charge cannot increase.
+    # Hence a deletion is never cheaper in a smaller open set.
+    eps = 1.0e-10 * max(1, abs(ev.base.obj))
+    d.forced |= savings < -eps
+    free = np.flatnonzero(~d.forced)
+    if not len(free):
+        log("optimal all open")
+        return
+    b = ev.base.obj - savings.sum()
+    ev.cuts = [(b, savings)]
+    equal = np.all(d.s == d.s[0])
+    log("optional", len(free), "max closures", d.max_closed)
+    if equal:
+        # Solve the first linear binary master analytically. Also bound
+        # the runner-up by the cost of undoing the least profitable drop.
+        order = free[np.argsort(-savings[free])]
+        r = min(np.count_nonzero(savings[order] > 0), d.max_closed, I - 1)
+        if r == 0:
+            return
+        x = xall.copy()
+        x[order[:r]] = 0
+        lower = ev.base.obj - savings[order[:r]].sum()
+        second = lower + savings[order[r - 1]]
+        if len(order) > r:
+            second -= max(0.0, savings[order[r]])
+        if r <= 3 or r >= len(order) - 1 or second - lower > 0.04 * (ev.base.obj - lower):
+            ev.exact(x)
+            if ev.best.obj <= second + eps:
+                log("optimal by deletion bounds")
+                return
+    # A short exact master loop for a small core or a tight capacity budget.
+    if len(free) <= 8 or d.max_closed <= 3:
+        for it in range(10):
+            guard(end)
+            x, lb = master(
+                d,
+                ev.cuts,
+                ev.best.x,
+                min(end, time.monotonic() + 0.4),
+                [np.frombuffer(k, dtype=np.int8) for k in ev.cache],
+            )
+            if x is None:
+                break
+            if lb >= ev.best.obj - eps:
+                log("optimal by master bound")
+                return
+            ev.exact(x)
+            if ev.best.obj <= lb + eps:
+                return
+            if np.array_equal(ev.best.x, x):
+                a = savings.copy()
+                g = d.p @ addition_bounds(d, ev.best, end)
+                a[x == 0] = d.f[x == 0] - g[x == 0]
+                ev.cuts.append((ev.best.obj - a @ x, a))
+    search(d, ev, savings, end - max(0.08, ev.write_time))
 
 
 def main():
@@ -394,474 +1247,49 @@ def main():
     ap.add_argument("--time-limit", type=float, default=60.0)
     args = ap.parse_args()
     limit = args.time_limit
-    deadline = T0 + limit - max(3.0, 0.07 * limit)
-
+    deadline = T0 + limit - max(3.5, 0.08 * limit)
     with open(args.instance) as fh:
         raw = json.load(fh)
     data = Data(raw)
-    del raw
     I, J, K = data.I, data.J, data.K
     log("parsed", I, J, K)
-
-    state = {"written": float("inf")}
-
-    def write_with(x, Y):
-        Y = [repair(data, x, Y[k], data.D[k]) for k in range(K)]
-        obj = checker_objective(data, x, Y)
-        if obj < state["written"]:
-            write_solution(args.output, data, x, Y, obj)
-            state["written"] = obj
-        return obj
-
-    xall = np.ones(I, dtype=int)
-    try:
-        ev = Evaluator(data, 2)
-    except Exception as e:
-        log("evaluator failed", e)
-        ev = None
-
-    best = {"x": xall.copy(), "obj": float("inf")}
-    t_eval = 1.0
-    t_write = 2.0
-    try:
-        t0 = time.time()
-        r = ev.exact(xall, want_cuts=False, want_y=True)
-        t_eval = time.time() - t0
-        best["obj"] = r[0]
-        t1 = time.time()
-        write_with(xall, r[3])
-        t_write = time.time() - t1
-        log("all-open", r[0], "eval", round(t_eval, 2), "write", round(t_write, 2))
-        del r
-    except Exception as e:
-        log("LP all-open failed", e)
-        try:
-            write_with(xall, [greedy_alloc(data, xall, data.D[k]) for k in range(K)])
-        except Exception as e2:
-            log("greedy failed", e2)
-        if ev is None:
-            return
-    # time to reserve at the end for the final y-eval + write (closed facilities make LPs slower)
-    reserve = 2.0 * t_eval + 1.5 * t_write + 1.0
-
-    def time_left():
-        return deadline - reserve - time.time()
-
-    def exact(x):
-        k = key_of(x)
-        if k in ev.cache:
-            return ev.cache[k]
-        if time_left() < 0.2:
-            return None
-        r = ev.exact(x, want_cuts=False, stop_at=deadline - reserve)
-        if r is None:
-            return None
-        if r[0] < best["obj"] - 1e-9:
-            best["obj"] = r[0]
-            best["x"] = np.array(x, dtype=int).copy()
-        return r[0]
-
-    try:
-        search(data, ev, exact, best, time_left, t_eval, deadline)
-    except Exception:
-        import traceback
-        traceback.print_exc()
-
-    log("final best", best["obj"], "open", int(best["x"].sum()), "exact evals", ev.nevals)
-    try:
-        if best["obj"] < state["written"] - 1e-9:
-            r = ev.exact(best["x"], want_cuts=False, want_y=True, stop_at=deadline - 0.5 * t_write - 0.5)
-            if r is not None:
-                o = write_with(best["x"], r[3])
-                log("written", o)
-    except Exception as e:
-        log("final write failed", e)
-
-
-def mean_value_mip(data, Dc, w, time_limit, x_hint=None):
-    """Extensive-form MIP over a few (centroid) scenarios; returns binary x or None."""
-    import highspy
-    import scipy.sparse as sp
-    I, J = data.I, data.J
-    C = len(w)
-    inf = highspy.kHighsInf
-    nv = I + C * I * J
-    cost = np.concatenate([data.f] + [w[c] * data.q.ravel() for c in range(C)])
-    RI = [np.zeros(I, dtype=np.int64)]; CI = [np.arange(I)]; VV = [data.s.copy()]
-    LO = [np.array([data.Dmax])]; HI = [np.array([inf])]
-    r = 1
-    ii, jj = np.divmod(np.arange(I * J), J)
-    for c in range(C):
-        base = I + c * I * J
-        RI.append(r + jj); CI.append(base + np.arange(I * J)); VV.append(np.ones(I * J))
-        LO.append(Dc[c].copy()); HI.append(np.full(J, inf)); r += J
-        RI.append(r + ii); CI.append(base + np.arange(I * J)); VV.append(np.ones(I * J))
-        RI.append(r + np.arange(I)); CI.append(np.arange(I)); VV.append(-data.s)
-        LO.append(np.full(I, -inf)); HI.append(np.zeros(I)); r += I
-    M = sp.csc_matrix((np.concatenate(VV), (np.concatenate(RI), np.concatenate(CI))), shape=(r, nv))
-    lp = highspy.HighsLp()
-    lp.num_col_ = nv
-    lp.num_row_ = r
-    lp.col_cost_ = cost
-    lp.col_lower_ = np.zeros(nv)
-    lp.col_upper_ = np.concatenate([np.ones(I), np.full(nv - I, inf)])
-    lp.row_lower_ = np.concatenate(LO)
-    lp.row_upper_ = np.concatenate(HI)
-    lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
-    lp.a_matrix_.start_ = M.indptr.astype(np.int32)
-    lp.a_matrix_.index_ = M.indices.astype(np.int32)
-    lp.a_matrix_.value_ = M.data
-    lp.integrality_ = [highspy.HighsVarType.kInteger] * I + [highspy.HighsVarType.kContinuous] * (nv - I)
-    h = highspy.Highs()
-    h.setOptionValue("output_flag", False)
-    h.setOptionValue("threads", 1)
-    h.setOptionValue("random_seed", 0)
-    h.setOptionValue("time_limit", max(0.5, time_limit))
-    h.setOptionValue("mip_rel_gap", 1e-5)
-    h.passModel(lp)
-    h.run()
-    sol = h.getSolution()
-    if not sol.value_valid:
-        return None
-    x = (np.asarray(sol.col_value[:I]) > 0.5).astype(int)
-    if not data.cap_ok(x):
-        return None
-    return x
-
-
-def search(data, ev, exact, best, time_left, t_eval, deadline):
-    I, K = data.I, data.K
-    # ---- surrogates: mean scenario (fast) and k-means centroids (accurate) ----
-    sur1 = Evaluator(SurData(data, data.D.mean(0, keepdims=True), [1.0]), 2)
-    Fd = np.sqrt(((data.q[:, None, :] - data.q[None, :, :]) ** 2).mean(2))
-    np.fill_diagonal(Fd, np.inf)
-
-    # ---- start point: mean-value MIP ----
-    x0 = None
-    try:
-        tl = min(0.2 * time_left(), 20.0)
-        if tl > 1.0:
-            x0 = mean_value_mip(data, data.D.mean(0, keepdims=True), np.ones(1), tl)
-            log("mean-value MIP ->", None if x0 is None else int(x0.sum()))
-    except Exception as e:
-        log("MIP failed", e)
-    if x0 is None:
-        x0 = greedy_drop(data, sur1, time_left)
-    v0 = exact(x0)
-    log("start exact", v0, "open", int(x0.sum()))
-
-    def neigh_swaps(x, L=10):
-        opn = np.nonzero(x)[0]
-        cls = np.nonzero(x == 0)[0]
-        out = []
-        if len(cls) == 0 or len(opn) == 0:
-            return out
-        LL = min(L, len(cls))
-        for a in opn:
-            near = cls[np.argsort(Fd[a, cls])[:LL]]
-            for b in near:
-                y = x.copy(); y[a] = 0; y[b] = 1
-                if data.cap_ok(y):
-                    out.append(y)
-        return out
-
-    def sur_ls(x, sur, max_pass=50):
-        """Swap local search on surrogate (fixed cardinality)."""
-        cur = sur.many([x])[0]
-        for _ in range(max_pass):
-            if time_left() < 0.5:
-                break
-            cands = neigh_swaps(x)
-            if not cands:
-                break
-            vals = sur.many(cands, stop_at=time.time() + max(0.0, time_left()))
-            if vals is None:
-                break
-            i = int(np.argmin(vals))
-            if vals[i] < cur - 1e-7:
-                x, cur = cands[i], vals[i]
-            else:
-                break
-        return x, cur
-
-    # ---- cardinality scan ----
-    card_best = {}   # m -> (exact, x)
-    card_bias = {}   # m -> exact - sur1 at card_best[m]
-
-    def do_card(x):
-        x, sv = sur_ls(x, sur1)
-        v = exact(x)
-        if v is None:
-            return None, x
-        m = int(x.sum())
-        if m not in card_best or v < card_best[m][0]:
-            card_best[m] = (v, x.copy())
-            card_bias[m] = v - sv
-        log("card", m, "sur", round(sv, 2), "exact", round(v, 2), "best", round(best["obj"], 2))
-        return v, x
-
-    v, x = do_card(x0)
-    if v is None:
+    xall = np.ones(I, dtype=np.int8)
+    constant = np.all(data.q == data.q[0])
+    simple = constant and np.all(data.s == data.s[0])
+    if simple or data.Dmax <= 0:
+        xall[:] = 0
+        r = max(1, I - data.max_closed, np.count_nonzero(data.f <= 0))
+        xall[np.argsort(data.f)[:r]] = 1
+    seed_start = time.monotonic()
+    if data.expand is None and K * (I + J) > 300000:
+        value = stream_greedy(data, args.output, xall, raw, deadline)
+    else:
+        value = fallback(data, args.output, xall, deadline)
+    seed_time = time.monotonic() - seed_start
+    threading.Thread(target=watchdog, args=(deadline,), daemon=True).start()
+    log("fallback", round(value, 6))
+    del raw
+    if simple or data.Dmax <= 0:
         return
-    m0 = int(x.sum())
-
-    def step(x, direction):
-        if direction > 0:
-            cls = np.nonzero(x == 0)[0]
-            cands = []
-            for b in cls:
-                y = x.copy(); y[b] = 1; cands.append(y)
-        else:
-            opn = np.nonzero(x)[0]
-            cands = []
-            for a in opn:
-                y = x.copy(); y[a] = 0
-                if data.cap_ok(y):
-                    cands.append(y)
-        if not cands:
-            return None
-        vals = sur1.many(cands, stop_at=time.time() + max(0.0, time_left()))
-        if vals is None:
-            return None
-        return cands[int(np.argmin(vals))]
-
-    for direction in (+1, -1):
-        xc, vc = x, v
-        worse = 0
-        while time_left() > 1.5 * t_eval:
-            y = step(xc, direction)
-            if y is None:
-                break
-            vy, y = do_card(y)
-            if vy is None:
-                break
-            if vy < vc - 1e-9:
-                worse = 0
-            else:
-                worse += 1
-            # stop when clearly worse than the best design (cost is near-convex in the open count)
-            if worse >= 2 or (worse == 1 and vy > best["obj"] * (1.0 + 2e-3)):
-                break
-            xc, vc = y, vy
-
-    # ---- surrogate-driven descent + iterated local search ----
-    # Surrogate: fixed random scenario subset (common random numbers) -> differences between
-    # neighbouring designs are predicted very accurately at a fraction of the exact cost.
-    rng = np.random.default_rng(12345)
-
-    def make_sur(nS, seed):
-        if nS >= K:
-            S_idx = np.arange(K)
-            wS = data.p / data.p.sum()
-        else:
-            S_idx = np.sort(np.random.default_rng(seed).choice(K, nS, replace=False))
-            wS = np.full(nS, 1.0 / nS)
-        cache = {}
-
-        def vals(xs):
-            need, seen = [], set()
-            for x in xs:
-                kx = key_of(x)
-                if kx not in cache and kx not in seen:
-                    seen.add(kx)
-                    need.append(x)
-            if need:
-                v = ev.subset_many(need, S_idx, stop_at=time.time() + max(0.0, time_left()), w=wS)
-                if v is None:
-                    return None
-                for x, vv in zip(need, v):
-                    cache[key_of(x)] = float(vv)
-            return np.array([cache[key_of(x)] for x in xs])
-        return vals
-
-    sur_vals = make_sur(min(K, 30), 777)
-
-    def neighborhood(x, nd=8, na=5, nsw=20, L=8):
-        opn = np.nonzero(x)[0]
-        cls = np.nonzero(x == 0)[0]
-        groups = []
-        drops = []
-        for a in opn:
-            y = x.copy(); y[a] = 0
-            if data.cap_ok(y):
-                drops.append(y)
-        adds = []
-        for b in cls:
-            y = x.copy(); y[b] = 1; adds.append(y)
-        swaps = []
-        if len(cls):
-            LL = min(L, len(cls))
-            for a in opn:
-                for b in cls[np.argsort(Fd[a, cls])[:LL]]:
-                    y = x.copy(); y[a] = 0; y[b] = 1
-                    if data.cap_ok(y):
-                        swaps.append(y)
-        out = []
-        for lst, n in ((drops, nd), (adds, na), (swaps, nsw)):
-            if not lst:
-                continue
-            if len(lst) <= n:
-                out.extend(lst)
-                continue
-            v = sur1.many(lst, stop_at=time.time() + max(0.0, time_left()))
-            if v is None:
-                return None
-            out.extend(lst[i] for i in np.argsort(v)[:n])
-        return out
-
-    def descent(x, sx, max_steps=60):
-        for _ in range(max_steps):
-            if time_left() < 0.5:
-                break
-            cands = neighborhood(x)
-            if not cands:
-                break
-            sv = sur_vals(cands)
-            if sv is None:
-                break
-            i = int(np.argmin(sv))
-            if sv[i] < sx - 1e-7:
-                x, sx = cands[i], float(sv[i])
-            else:
-                break
-        return x, sx
-
-    def perturb(x, nmoves):
-        y = x.copy()
-        for _ in range(nmoves * 4):
-            if nmoves <= 0:
-                break
-            opn = np.nonzero(y)[0]
-            cls = np.nonzero(y == 0)[0]
-            r = rng.random()
-            z = y.copy()
-            if r < 0.6 and len(cls) and len(opn):
-                a = opn[rng.integers(len(opn))]
-                near = cls[np.argsort(Fd[a, cls])[:5]]
-                z[a] = 0; z[near[rng.integers(len(near))]] = 1
-            elif r < 0.8 and len(opn) > 1:
-                z[opn[rng.integers(len(opn))]] = 0
-            elif len(cls):
-                z[cls[rng.integers(len(cls))]] = 1
-            else:
-                continue
-            if data.cap_ok(z):
-                y = z
-                nmoves -= 1
-        return y
-
-    sv0 = sur_vals([best["x"]])
-    if sv0 is None:
+    end = deadline - min(0.5, max(0.14, 0.008 * limit))
+    guard(end)
+    if constant:
+        x, _ = master(data, [(0.0, data.f)], xall, end)
+        if x is not None and data.f @ x < data.f @ xall:
+            fallback(data, args.output, x, end)
         return
-    x, sx = descent(best["x"].copy(), float(sv0[0]))
-    if key_of(x) not in ev.cache and time_left() > 1.1 * t_eval:
-        vv = exact(x)
-        log("descent exact %.2f sur %.2f open %d (best %.2f)" % (vv if vv is not None else -1, sx, int(x.sum()), best["obj"]))
-    st = {"it": 0}
-
-    def ils(until):
-        fails = 0
-        t_ils0 = time.time()
-        while time_left() > max(until, 1.5 * t_eval):
-            fails += 1
-            if fails > 6 or time.time() - t_ils0 > 0.08 * (deadline - T0):   # stagnated: stop early (ties are broken by run time)
-                return False
-            st["it"] += 1
-            it = st["it"]
-            sb = sur_vals([best["x"]])
-            if sb is None:
-                return
-            sb = float(sb[0])
-            best_before = best["obj"]
-            y = perturb(best["x"], 2 + (it % 3 == 0))
-            sy = sur_vals([y])
-            if sy is None:
-                return
-            y, sy = descent(y, float(sy[0]))
-            if time_left() < 1.1 * t_eval:
-                return
-            if key_of(y) in ev.cache:
-                continue
-            if sy < sb + 1e-4 * abs(sb):
-                vv = exact(y)
-                if vv is None:
-                    return
-                improved = vv < best_before - 1e-9
-                log("ils %d exact %.2f sur %.2f vs sur_best %.2f open %d (best %.2f)"
-                    % (it, vv, sy, sb, int(y.sum()), best["obj"]))
-                if improved:
-                    return True
-        return False
-
-    # polish: exact-verified best-neighbour search ranked by a larger scenario subset
-    sur_big = make_sur(min(K, 100), 4242)
-    rejected = set()
-
-    def polish():
-        while time_left() > 1.2 * t_eval:
-            xb = best["x"].copy()
-            cur = best["obj"]
-            cands = neighborhood(xb, nd=30, na=30, nsw=30, L=10)
-            if cands is None:
-                return
-            cands = [c for c in cands if key_of(c) not in ev.cache and key_of(c) not in rejected]
-            if not cands:
-                return
-            sv = sur_big([xb] + cands)
-            if sv is None:
-                return
-            pred = sv[1:] - sv[0] + cur
-            order = np.argsort(pred)
-            improved = False
-            for j in order[:4]:
-                if pred[j] > cur + 1e-3 * abs(cur) or time_left() < 1.1 * t_eval:
-                    break
-                vv = exact(cands[j])
-                if vv is None:
-                    return
-                log("polish pred %.2f exact %.2f open %d (best %.2f)" % (pred[j], vv, int(cands[j].sum()), best["obj"]))
-                if vv < cur - 1e-9:
-                    improved = True
-                    break
-                rejected.add(key_of(cands[j]))
-            if not improved:
-                return
-
-    # polish to an exact-verified local optimum; a short ILS only on request (never paid off in tests)
-    polish()
-    if os.environ.get("SFLP_ILS"):
-        while time_left() > 1.2 * t_eval:
-            if not ils(0.0):
-                break
-            polish()
-    log("ils iterations", st["it"])
-
-
-def greedy_drop(data, sur, time_left):
-    x = np.ones(data.I, dtype=int)
-    cur = sur.many([x])[0]
-    while time_left() > 1.0:
-        opn = np.nonzero(x)[0]
-        cands = []
-        for a in opn:
-            y = x.copy(); y[a] = 0
-            if data.cap_ok(y):
-                cands.append(y)
-        if not cands:
-            break
-        vals = sur.many(cands)
-        i = int(np.argmin(vals))
-        if vals[i] < cur:
-            x, cur = cands[i], vals[i]
-        else:
-            break
-    return x
+    ev = Evaluator(data, end, args.output, value)
+    optimize(data, ev, seed_time)
+    log("final", ev.written, "exact evals", ev.nevals)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
+    except TimeoutError:
+        log("time budget exhausted")
+    except Exception:  # noqa: BLE001 - preserve the last atomic incumbent
         import traceback
+
         traceback.print_exc()
     sys.exit(0)
