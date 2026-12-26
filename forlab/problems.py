@@ -1,15 +1,17 @@
-"""Benchmark problems on disk: instances, references, direction, checker."""
+"""Benchmark and live round packets on disk, including starter-kit downloads."""
 
 from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
 from forlab import paths
+from forlab.scoring import normalize_direction
 
 
 @dataclass(frozen=True)
@@ -18,6 +20,11 @@ class Instance:
     path: Path
     reference: float | None = None
     reference_status: str | None = None  # optimal / incumbent / baseline / None
+    is_public: bool = False
+
+    @property
+    def public(self) -> bool:
+        return self.is_public or self.name == "tiny_instance"
 
 
 @dataclass
@@ -30,11 +37,18 @@ class Problem:
 
     @property
     def checker(self) -> Path:
-        return self.root / "feasibility_check.py"
+        direct = self.root / "feasibility_check.py"
+        nested = self.root / "checker" / direct.name
+        return nested if not direct.is_file() and nested.is_file() else direct
 
     def text(self, name: str) -> str:
         p = self.root / name
-        return p.read_text() if p.exists() else ""
+        if p.is_file():
+            return p.read_text()
+        # The starter kit stores the statement and schemas inline in problem.json.
+        key = "description" if name == "problem_description.txt" else p.stem
+        value = _read_json(self.root / "problem.json").get(key) or ""
+        return value if isinstance(value, str) else json.dumps(value)
 
     def instance(self, name: str) -> Instance:
         for inst in self.instances:
@@ -80,22 +94,60 @@ def _csv_refs() -> dict[tuple[str, str], tuple[float, str]]:
     return out
 
 
+def _read_json(path: Path):
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def _instance_files(root: Path) -> list[Path]:
+    files = [p for folder in ("instance", "instances") for p in (root / folder).glob("*.json")
+             if p.name not in {"index.json", "refs.json"}]
+    files.extend(root.glob("*_instance*.json"))
+    return sorted(files, key=_instance_sort_key)
+
+
+def _benchmark(root: Path) -> bool:
+    # A live round can reuse a paper slug with different instances and objectives.
+    return root.parent in (paths.TASKS, paths.FETCHED)
+
+
+def _direction(meta: dict) -> str | None:
+    for key in ("direction", "objective", "optimization_direction", "objective_sense"):
+        if key in meta:
+            try:
+                return normalize_direction(meta[key])
+            except ValueError:
+                continue
+    return None
+
+
 def direction_of(slug: str, root: Path | None = None) -> str:
-    meta = _meta().get(slug)
-    if meta and meta.get("direction"):
-        return "min" if str(meta["direction"]).lower().startswith("min") else "max"
-    # Fall back to the instance's own "objective" field.
     root = root or paths.TASKS / slug
-    for p in sorted((root / "instance").glob("*.json")):
+    packet = _read_json(root / "problem.json")
+    for meta in (packet, _read_json(root / "metadata.json"), _read_json(root / "paper_meta_info.json"),
+                 _meta().get(slug, {}) if _benchmark(root) else {}):
+        if isinstance(meta, list):
+            meta = next((row for row in meta if row.get("paper_id") == slug), {})
+        if direction := _direction(meta):
+            return direction
+
+    statement = root / "problem_description.txt"
+    description = statement.read_text() if statement.is_file() else packet.get("description") or ""
+    # Prefer an explicit optimization verb over bounds such as "maximum capacity".
+    match = re.search(r"\b(min|max)imi[sz](?:e[ds]?|ing|ation)\b", description, re.I)
+    if not match:
+        match = re.search(r"\b(?:objective|direction)\s*[:=]\s*(min|max)\b", description, re.I)
+    if not match:
+        match = re.search(r"\b(?:find|achieve|seek|obtain)\s+(?:(?:the|a)\s+)?(min|max)imum\b", description, re.I)
+    if match:
+        return match[1].lower()
+    for path in _instance_files(root):
         try:
-            obj = str(json.loads(p.read_text()).get("objective", "")).lower()
-        except Exception:
+            data = _read_json(path)
+        except ValueError:
             continue
-        if obj.startswith("max"):
-            return "max"
-        if obj.startswith("min"):
-            return "min"
-    raise ValueError(f"cannot determine direction for {slug}")
+        if isinstance(data, dict) and (direction := _direction(data)):
+            return direction
+    return "min"
 
 
 def load_problem(slug: str, tasks_dir: Path | None = None) -> Problem:
@@ -105,23 +157,28 @@ def load_problem(slug: str, tasks_dir: Path | None = None) -> Problem:
     if not root.exists():
         raise FileNotFoundError(f"no task folder {root}; run `forlab fetch {slug}`")
     problem = Problem(slug=slug, root=root, direction=direction_of(slug, root))
-    refs = _csv_refs()
+    refs = _csv_refs() if _benchmark(root) else {}
+    # Starter-kit index entries are public examples. Other files may be local private stand-ins.
+    index = {row["file"]: row for row in _read_json(root / "instances" / "index.json")}
     insts = []
-    for p in sorted((root / "instance").glob("*.json"), key=_instance_sort_key):
-        name = p.stem
+    for p in _instance_files(root):
+        row = index.get(p.name, {}) if p.parent.name == "instances" else {}
+        name = row.get("name", p.stem)
+        public = name == "tiny_instance" or row.get("is_public", bool(row))
         ref, status = None, None
         sol = root / "gurobi_solution" / f"{_solution_name(name)}.json"
         if sol.exists():
             try:
-                ref = float(json.loads(sol.read_text())["objective_value"])
-            except Exception:
+                value = float(json.loads(sol.read_text())["objective_value"])
+                ref = value if math.isfinite(value) else None
+            except (ValueError, TypeError, KeyError, OverflowError):
                 ref = None
         csv_ref = refs.get((slug, _csv_key(name)))
         if csv_ref:
             status = csv_ref[1]
             if ref is None:
                 ref = csv_ref[0]
-        insts.append(Instance(name=name, path=p, reference=ref, reference_status=status))
+        insts.append(Instance(name=name, path=p, reference=ref, reference_status=status, is_public=public))
     problem.instances = insts
     return problem
 
@@ -133,7 +190,9 @@ def _instance_sort_key(p: Path):
 
 def available_slugs(tasks_dir: Path | None = None) -> list[str]:
     dirs = [tasks_dir] if tasks_dir else [paths.TASKS, paths.FETCHED]
-    return sorted({p.name for d in dirs if d.exists() for p in d.iterdir() if (p / "feasibility_check.py").exists()})
+    return sorted({p.name for d in dirs if d.exists() for p in d.iterdir()
+                   if p.is_dir() and ((p / "problem.json").is_file() or (p / "feasibility_check.py").is_file()
+                                      or _instance_files(p))})
 
 
 def generated_instances(slug: str, gen_dir: Path | None = None) -> list[Instance]:
@@ -149,5 +208,5 @@ def generated_instances(slug: str, gen_dir: Path | None = None) -> list[Instance
         if p.name == "refs.json":
             continue
         r = refs.get(p.stem)
-        out.append(Instance(name=f"gen:{p.stem}", path=p, reference=r, reference_status="baseline" if r else None))
+        out.append(Instance(name=f"gen:{p.stem}", path=p, reference=r, reference_status="baseline" if r is not None else None))
     return out

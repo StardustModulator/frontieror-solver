@@ -49,3 +49,24 @@ def instance_score(objective: float | None, reference: float | None, direction: 
 def mean(values) -> float:
     values = list(values)
     return sum(values) / len(values) if values else 0.0
+
+
+def score_relative(objective: float | None, best_feasible: float | None, direction: str) -> float:
+    """Use the incumbent as the reference, with ties and new incumbents worth one."""
+    return min(1.0, instance_score(objective, best_feasible, direction))
+
+
+def rank_candidates_pairwise(candidate_objectives: dict[str, dict[str, float | None]],
+                             direction: str) -> dict[str, float]:
+    """Average over the same instance union for every candidate. Missing or infeasible runs earn zero."""
+    best = min if normalize_direction(direction) == "min" else max
+    incumbents: dict[str, float | None] = {}
+    for objectives in candidate_objectives.values():
+        for name, value in objectives.items():
+            current = incumbents.setdefault(name, None)
+            if value is not None and math.isfinite(value):
+                incumbents[name] = value if current is None else best(value, current)
+    return {
+        candidate: mean(score_relative(objectives.get(name), ref, direction) for name, ref in incumbents.items())
+        for candidate, objectives in candidate_objectives.items()
+    }

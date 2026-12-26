@@ -4,20 +4,23 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from forlab import paths
+from forlab.agent.synthesis import synthesize_self_checker
 from forlab.problems import Instance, Problem, generated_instances, load_problem
 from forlab.sandbox import rmtree, run_algorithm, run_checker, solver_budget
 from forlab.scoring import instance_score, mean
 
 # Which benchmark instances stand in for the site's public instances. The site lists 1-2 "test instances" per
 # testing problem but not their names; the benchmark's tiny instance is public for every problem we've seen.
-# Everything else is treated as a private stand-in. Override with --public.
+# Packet flags and --public can designate additional public examples.
 DEFAULT_PUBLIC = ["tiny_instance"]
 
 MAX_PARALLEL = 3
@@ -70,7 +73,8 @@ class CpuSlots:
 
 def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_limit: int, public: bool,
                       work_root: Path | None = None, cpus=None, keep_work: bool = False,
-                      mem_mode: str = "both", python: str | None = None, reserve_seconds: int = 0) -> InstanceEval:
+                      mem_mode: str = "both", python: str | None = None, reserve_seconds: int = 0,
+                      checker: Path | None = None) -> InstanceEval:
     safe = inst.name.replace(":", "_")
     work = (work_root or paths.RUNS / "eval") / problem.slug / f"{safe}-{os.getpid()}-{time.time_ns()}"
     run = run_algorithm(algo_dir, problem.slug, inst.path, time_limit=time_limit, workdir=work, cpus=cpus,
@@ -82,12 +86,14 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
         if run.status != "ok":
             return InstanceEval(status=run.status, score=0.0, objective=None, time_share=1.0,
                                 message=run.message, **base)
-        chk = run_checker(problem.checker, inst.path, Path(run.solution_path), python=python)
+        checker = checker or synthesize_self_checker(problem, work)
+        chk = run_checker(checker, inst.path, Path(run.solution_path), python=python)
         if not chk.feasible:
             return InstanceEval(status=chk.status, score=0.0, objective=chk.objective, time_share=1.0,
                                 message=chk.message, violations=chk.violations[:20], **base)
         score = instance_score(chk.objective, inst.reference, problem.direction) if inst.reference is not None else None
-        return InstanceEval(status="feasible", score=score,
+        note = "Local self-check only, feasibility unconfirmed" if not problem.checker.is_file() else ""
+        return InstanceEval(status="feasible", score=score, message=note,
                             objective=chk.objective, time_share=min(1.0, run.wall_s / time_limit), **base)
     finally:
         if not keep_work:
@@ -98,13 +104,14 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
                      time_limit: int | None = None, public: list[str] | None = None, jobs: int = 1,
                      skip_after_public_failure: bool = True, keep_work: bool = False, mem_mode: str = "both",
                      progress=None, slots: CpuSlots | None = None, python: str | None = None,
-                     reserve_seconds: int = 0) -> list[InstanceEval]:
+                     reserve_seconds: int = 0, checker: Path | None = None) -> list[InstanceEval]:
     """Evaluate one algorithm folder on a problem. Public instances run first; if one fails, the remaining
     instances are skipped and score 0 (the official rule) unless skip_after_public_failure is False."""
     instances = instances if instances is not None else problem.instances
     time_limit = time_limit or problem.time_limit_s
     solver_budget(time_limit, reserve_seconds)  # reject a bad reserve before any run
-    public_names = set(DEFAULT_PUBLIC if public is None else public)
+    public_names = {i.name for i in instances if i.public}
+    public_names.update(public or DEFAULT_PUBLIC)
     pub = [i for i in instances if i.name in public_names]
     priv = [i for i in instances if i.name not in public_names]
     jobs = max(1, min(jobs, MAX_PARALLEL))
@@ -114,7 +121,7 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
         slot = slots.acquire()
         try:
             r = evaluate_instance(algo_dir, problem, inst, time_limit, is_public, cpus=slot, keep_work=keep_work,
-                                  mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds)
+                                  mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker)
         finally:
             slots.release(slot)
         if progress:
@@ -122,7 +129,11 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
         return r
 
     results: list[InstanceEval] = []
-    with ThreadPoolExecutor(max_workers=jobs) as ex:
+    with ExitStack() as stack:
+        if instances and checker is None and not problem.checker.is_file():
+            temp = stack.enter_context(tempfile.TemporaryDirectory(prefix="forlab-check-"))
+            checker = synthesize_self_checker(problem, Path(temp))
+        ex = stack.enter_context(ThreadPoolExecutor(max_workers=jobs))
         results += list(ex.map(lambda i: one(i, True), pub))
         failed = next((r for r in results if r.status != "feasible"), None)
         if failed and skip_after_public_failure:
@@ -137,27 +148,49 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
     return results
 
 
-def summarize(results: list[InstanceEval], private_only: bool = False) -> dict:
-    """Per-problem means, overall mean (problems weighted equally), pass counts and time share."""
+def _score_mean(rows: list[InstanceEval]) -> float | None:
+    scores = [r.score for r in rows if r.score is not None]
+    return round(mean(scores), 4) if scores else None
+
+
+def summarize(results: list[InstanceEval], private_only: bool = True) -> dict:
+    """Weight problems equally. Public-only smoke tests fall back to their own score.
+
+    A public failure always zeros the problem, including diagnostic runs with skipping disabled.
+    all_mean is the raw diagnostic average, independent of the gate.
+    """
     by_problem: dict[str, list[InstanceEval]] = {}
     for r in results:
         by_problem.setdefault(r.problem, []).append(r)
     problems = {}
     for slug, rs in by_problem.items():
-        counted = [r for r in rs if (not private_only or not r.public)] or rs
-        scored = [r for r in counted if r.score is not None]
+        private = [r for r in rs if not r.public and r.instance not in DEFAULT_PUBLIC]
+        gate_failed = any((r.public or r.instance in DEFAULT_PUBLIC) and r.status != "feasible" for r in rs)
+        counted = private if private_only and private else rs
+        all_mean = _score_mean(rs)
+        private_mean = 0.0 if gate_failed and private else _score_mean(private)
+        headline = private_mean if private_only and private else all_mean
         problems[slug] = {
-            "mean_score": round(mean(r.score for r in scored), 4) if scored else None,
+            "mean_score": 0.0 if gate_failed else headline,
+            "private_mean": private_mean,
+            "all_mean": all_mean,
+            "public_failed": gate_failed,
             "feasible": sum(r.status == "feasible" for r in counted),
             "instances": len(counted),
-            "all_feasible": all(r.status == "feasible" for r in counted),
+            "all_feasible": all(r.status == "feasible" for r in rs),
             "mean_time_share": round(mean(r.time_share for r in counted), 4),
             "mean_runtime_s": round(mean(r.runtime_s for r in counted), 2),
         }
-    scored_problems = [p["mean_score"] for p in problems.values() if p["mean_score"] is not None]
+
+    def overall(field: str) -> float | None:
+        scores = [p[field] for p in problems.values() if p[field] is not None]
+        return round(mean(scores), 4) if scores else None
+
     return {
         "problems": problems,
-        "overall_mean_score": round(mean(scored_problems), 4) if scored_problems else None,
+        "overall_mean_score": overall("mean_score"),
+        "private_mean": overall("private_mean"),
+        "all_mean": overall("all_mean"),
         "overall_time_share": round(mean(p["mean_time_share"] for p in problems.values()), 4) if problems else None,
         "passed_problems": sum(p["all_feasible"] for p in problems.values()),
         "num_problems": len(problems),
@@ -221,9 +254,8 @@ def bench(algo_root: Path, slugs: list[str], instance_filter: list[str] | None =
 
 def write_reports(results: list[InstanceEval], out_prefix: Path, title: str, meta: dict | None = None) -> dict:
     summary = summarize(results)
-    summary_private = summarize(results, private_only=True)
     out_prefix.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"meta": meta or {}, "summary": summary, "summary_private_only": summary_private,
+    payload = {"meta": meta or {}, "summary": summary, "summary_private_only": summary,
                "results": [r.to_dict() for r in results]}
     out_prefix.with_suffix(".json").write_text(json.dumps(payload, indent=2) + "\n")
     md = markdown_report(results, summary, title)
