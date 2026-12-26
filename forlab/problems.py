@@ -21,6 +21,7 @@ class Instance:
     reference: float | None = None
     reference_status: str | None = None  # optimal / incumbent / baseline / None
     is_public: bool = False
+    time_limit_s: int | None = None
 
     @property
     def public(self) -> bool:
@@ -34,6 +35,7 @@ class Problem:
     direction: str
     time_limit_s: int = 60
     instances: list[Instance] = field(default_factory=list)
+    formulation_type: str | None = None
 
     @property
     def checker(self) -> Path:
@@ -156,15 +158,27 @@ def load_problem(slug: str, tasks_dir: Path | None = None) -> Problem:
         root = paths.FETCHED / slug
     if not root.exists():
         raise FileNotFoundError(f"no task folder {root}; run `forlab fetch {slug}`")
-    problem = Problem(slug=slug, root=root, direction=direction_of(slug, root))
+    packet = _read_json(root / "problem.json")
+    formulation_type = packet.get("formulation_type") if isinstance(packet, dict) else None
+    if isinstance(formulation_type, str):
+        formulation_type = formulation_type.strip() or None
+    else:
+        formulation_type = None
+    problem = Problem(slug=slug, root=root, direction=direction_of(slug, root), formulation_type=formulation_type)
     refs = _csv_refs() if _benchmark(root) else {}
     # Starter-kit index entries are public examples. Other files may be local private stand-ins.
-    index = {row["file"]: row for row in _read_json(root / "instances" / "index.json")}
+    raw_index = _read_json(root / "instances" / "index.json")
+    index = {row["file"]: row for row in raw_index} if isinstance(raw_index, list) else {}
+    inst_limits: list[int] = []
     insts = []
     for p in _instance_files(root):
         row = index.get(p.name, {}) if p.parent.name == "instances" else {}
         name = row.get("name", p.stem)
         public = name == "tiny_instance" or row.get("is_public", bool(row))
+        raw_limit = row.get("time_limit_s")
+        inst_limit = int(raw_limit) if raw_limit is not None and int(raw_limit) > 0 else None
+        if inst_limit is not None:
+            inst_limits.append(inst_limit)
         ref, status = None, None
         sol = root / "gurobi_solution" / f"{_solution_name(name)}.json"
         if sol.exists():
@@ -178,7 +192,10 @@ def load_problem(slug: str, tasks_dir: Path | None = None) -> Problem:
             status = csv_ref[1]
             if ref is None:
                 ref = csv_ref[0]
-        insts.append(Instance(name=name, path=p, reference=ref, reference_status=status, is_public=public))
+        insts.append(Instance(name=name, path=p, reference=ref, reference_status=status, is_public=public,
+                              time_limit_s=inst_limit))
+    if inst_limits:
+        problem.time_limit_s = max(inst_limits)
     problem.instances = insts
     return problem
 

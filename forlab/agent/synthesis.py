@@ -6,6 +6,7 @@ Use the same sandbox-like harness as solver trials to test code before publishin
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import inspect
 import json
@@ -15,6 +16,8 @@ import re
 import subprocess
 import tempfile
 import warnings
+from dataclasses import dataclass
+from dataclasses import field as dc_field
 from functools import wraps
 from pathlib import Path
 
@@ -33,6 +36,27 @@ class SynthesisError(ValueError):
 
 class _ProbeTimeout(SynthesisError):
     """Retry a timed-out probe at a smaller scale before giving up."""
+
+
+OOD_BUCKETS = (
+    "degenerate",
+    "scale_up",
+    "density_extreme",
+    "tight_cliff",
+    "numeric_scale",
+)
+
+
+@dataclass
+class OodSuite:
+    dev: list[Instance] = dc_field(default_factory=list)
+    held_out: list[Instance] = dc_field(default_factory=list)
+    buckets: dict[str, list[str]] = dc_field(default_factory=dict)
+    mode: str = "schema_fallback"  # llm_witness | builtin | schema_fallback
+    llm_succeeded: bool = False
+    warnings: list[str] = dc_field(default_factory=list)
+    generator_path: Path | None = None
+    witness_source: str | None = None
 
 
 def _guard_synthesis(func):
@@ -669,6 +693,10 @@ def _probe_published_checker(problem: Problem, tiny: Instance, examples: dict, t
             path.write_text(json.dumps(instance, allow_nan=False))
             if sample and size == "tiny":
                 witness = sample
+            elif witness_source and size != "tiny":
+                solution = _trial(witness_source, instance, "module.witness(data)", timeout)
+                witness = root / f"{size}-witness.json"
+                witness.write_text(json.dumps(solution, allow_nan=False))
             elif solver and (folder := paths.ROOT / "fallbacks" / solver).is_dir():
                 run = run_algorithm(folder, problem.slug, path, time_limit=timeout, workdir=root / f"{size}-run")
                 if run.status == "timeout":
@@ -676,10 +704,6 @@ def _probe_published_checker(problem: Problem, tiny: Instance, examples: dict, t
                 if run.status != "ok":
                     raise ValueError(f"{size}: could not construct a feasible witness: {run.status}")
                 witness = Path(run.solution_path)
-            elif witness_source:
-                solution = _trial(witness_source, instance, "module.witness(data)", timeout)
-                witness = root / "probe.json"
-                witness.write_text(json.dumps(solution, allow_nan=False))
             elif sample:
                 witness = sample
             else:
@@ -700,6 +724,18 @@ def _probe_published_checker(problem: Problem, tiny: Instance, examples: dict, t
 
 def _digest(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True, allow_nan=False).encode()).digest()
+
+
+def _call_generate(source: str, seed: int, scale: str, timeout: int, regime: str = "scale_up"):
+    """Invoke module.generate supporting both (seed, regime, scale) and legacy (seed, size)."""
+    expr = (
+        "(lambda fn, p: ("
+        "fn(seed=p['seed'], regime=p['regime'], scale=p['scale']) "
+        "if 'regime' in __import__('inspect').signature(fn).parameters "
+        "else fn(seed=p['seed'], size=p['scale'])"
+        "))(module.generate, data)"
+    )
+    return _trial(source, {"seed": seed, "regime": regime, "scale": scale}, expr, timeout)
 
 
 def _offline_source(data, schema, scale, large):
@@ -741,7 +777,7 @@ def synthesize_generator(problem: Problem, out_dir: Path, backend: Backend | Non
         for size in targets:
             for attempt in range(3):
                 trial_seed = seed + attempt * 1_000_003
-                item = _trial(source, {"seed": trial_seed, "size": size}, "module.generate(**data)", timeout)
+                item = _call_generate(source, trial_seed, size, timeout)
                 digest = _digest(item)
                 if digest not in seen:
                     seen.add(digest)
@@ -757,7 +793,7 @@ def synthesize_generator(problem: Problem, out_dir: Path, backend: Backend | Non
             if not 5 <= growth <= 50 or growth <= previous:
                 raise ValueError(f"{size}: expected increasing 5x–50x stress sizes, got {growth}x")
             if from_backend:
-                other = _trial(source, {"seed": trial_seed + 1, "size": size}, "module.generate(**data)", timeout)
+                other = _call_generate(source, trial_seed + 1, size, timeout)
                 if _digest(other) in seen:
                     raise ValueError(f"{size}: backend generated duplicate instances across seeds")
             examples[size] = item
@@ -776,11 +812,12 @@ def synthesize_generator(problem: Problem, out_dir: Path, backend: Backend | Non
     if backend:
         try:
             instructions = (
-                "Implement generate(seed: int, size: str = 'medium') -> dict. Preserve schema, ID relationships, "
-                "feasibility and matrix dimensions. Generate distinct deterministic medium (5x) and large "
-                f"({limit}x) instances relative to tiny_instance.json. Embed any data needed.")
-            if problem.checker.is_file():
-                instructions += " Also implement witness(instance: dict) -> dict giving a feasible solution for each input."
+                "Implement BOTH generate(seed: int, regime: str = 'scale_up', scale: str = 'medium', "
+                "*, size: str | None = None) -> dict AND witness(data: dict) -> dict returning a certified "
+                "feasible solution for any generated instance. Support all 5 adversarial OOD regimes: "
+                "degenerate, scale_up, density_extreme, tight_cliff, numeric_scale. Preserve schema, ID "
+                "relationships, feasibility and matrix dimensions. Generate distinct deterministic medium (5x) "
+                f"and large ({limit}x) instances relative to tiny_instance.json. Embed any data needed.")
             source = _backend_source(backend, problem, tiny, filename, instructions)
             source, examples = test(source, from_backend=True)
         except _SYNTHESIS_ERRORS as exc:
@@ -924,3 +961,303 @@ def synthesize_self_checker(problem: Problem, out_dir: Path, backend: Backend | 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(source)
     return path
+
+
+_COST_KEYS = ("cost", "price", "fee", "rebate", "weight", "penalty", "lost", "expire", "hold", "profit", "reward", "value")
+_CAP_KEYS = ("capacity", "budget", "limit", "quota", "cold_capacity", "regular_capacity", "express_capacity")
+_DEMAND_KEYS = ("demand", "demands", "counts", "arrivals", "load", "loads", "requirement")
+_PROTECTED_KEYS = ("id", "seed", "days", "horizon", "lead", "pack", "fleet_size", "last_departure", "stops", "supplier",
+                   "route", "vehicle", "time", "duration", "ride_times", "threshold", "minimum", "min_packs", "express_days")
+
+
+def _clamp_schema(val, spec: dict):
+    is_int = spec.get("type") == "integer" or type(val) is int
+    if is_int:
+        val = int(round(val))
+    else:
+        val = float(val)
+    if "minimum" in spec and val < spec["minimum"]:
+        val = int(math.ceil(spec["minimum"])) if is_int else float(spec["minimum"])
+    if "exclusiveMinimum" in spec and val <= spec["exclusiveMinimum"]:
+        val = int(math.floor(spec["exclusiveMinimum"]) + 1) if is_int else float(spec["exclusiveMinimum"]) + 1e-6
+    if "maximum" in spec and val > spec["maximum"]:
+        val = int(math.floor(spec["maximum"])) if is_int else float(spec["maximum"])
+    return val
+
+
+def _is_cost_key(key: str) -> bool:
+    low = key.lower()
+    return any(tok in low for tok in _COST_KEYS) and not any(tok == low or low.endswith("_id") for tok in _PROTECTED_KEYS)
+
+
+def _is_cap_key(key: str) -> bool:
+    low = key.lower()
+    return any(tok in low for tok in _CAP_KEYS)
+
+
+def _is_demand_key(key: str) -> bool:
+    low = key.lower()
+    return any(tok in low for tok in _DEMAND_KEYS)
+
+
+def _walk_transform(value, spec: dict, key: str, fn):
+    """Schema-aware recursive transform over JSON dicts/lists/scalars."""
+    if isinstance(value, dict):
+        props = spec.get("properties", {}) if isinstance(spec, dict) else {}
+        return {k: _walk_transform(v, props.get(k, {}), k, fn) for k, v in value.items()}
+    if isinstance(value, list):
+        item_spec = spec.get("items", {}) if isinstance(spec, dict) else {}
+        return [_walk_transform(v, item_spec, key, fn) for v in value]
+    if type(value) in (int, float) and not isinstance(value, bool):
+        return fn(value, spec if isinstance(spec, dict) else {}, key)
+    return value
+
+
+def _scale_stocksim_tree(data: dict, rng: random.Random, scale_items: int) -> dict:
+    """True structural scale-up for branching-tree inventory schemas (e.g., stocksim2026)."""
+    out = copy.deepcopy(data)
+    items = out.get("items", [])
+    if not items:
+        return out
+    orig_n = len(items)
+    new_items = []
+    for idx in range(orig_n * scale_items):
+        base = copy.deepcopy(items[idx % orig_n])
+        if idx >= orig_n:
+            for k in ("regular_price", "express_price", "lost", "expire", "hold", "volume"):
+                if k in base and type(base[k]) is int and base[k] > 0:
+                    base[k] = max(1, int(round(base[k] * rng.uniform(0.8, 1.3))))
+            if "initial" in base and isinstance(base["initial"], list):
+                base["initial"] = [max(0, int(round(x * rng.uniform(0.7, 1.3)))) for x in base["initial"]]
+        new_items.append(base)
+    out["items"] = new_items
+    if isinstance(out.get("demand"), list):
+        new_demand = []
+        for row in out["demand"]:
+            if isinstance(row, list) and len(row) == orig_n:
+                expanded = []
+                for idx in range(orig_n * scale_items):
+                    base_d = row[idx % orig_n]
+                    if idx < orig_n:
+                        expanded.append(base_d)
+                    else:
+                        expanded.append(max(0, int(round(base_d * rng.uniform(0.6, 1.4)))))
+                new_demand.append(expanded)
+            else:
+                new_demand.append(row)
+        out["demand"] = new_demand
+    for cap_key in ("cold_capacity",):
+        if cap_key in out and type(out[cap_key]) is int:
+            out[cap_key] = int(round(out[cap_key] * scale_items * rng.uniform(1.02, 1.12)))
+    for arr_key in ("regular_capacity", "express_capacity"):
+        if isinstance(out.get(arr_key), list):
+            out[arr_key] = [int(round(v * scale_items * rng.uniform(1.02, 1.12))) for v in out[arr_key]]
+    return out
+
+
+def _scale_lmts_routes(data: dict, rng: random.Random, factor: int) -> dict:
+    """True structural scale-up for fixed-route timetable schemas (e.g., wang2019_lmts)."""
+    out = copy.deepcopy(data)
+    if type(out.get("fleet_size")) is int:
+        out["fleet_size"] = max(1, out["fleet_size"] * factor)
+    if type(out.get("last_departure")) is int:
+        out["last_departure"] = max(out["last_departure"], out["last_departure"] * min(factor, 3))
+    arrivals = out.get("arrivals", [])
+    if isinstance(arrivals, list) and arrivals:
+        nstops = len(arrivals[0].get("counts", []))
+        max_t = max(int(a["time"]) for a in arrivals)
+        horizon = max(1, out.get("last_departure", max_t + 5) - 2)
+        new_arrivals = copy.deepcopy(arrivals)
+        for rep in range(1, factor):
+            for a in arrivals:
+                t_new = min(horizon, int(a["time"]) + rep * max(1, horizon // (factor + 1)))
+                counts = [max(0, int(c) + rng.randint(0, 1)) if c > 0 else (1 if rng.random() < 0.25 else 0)
+                          for c in a["counts"]]
+                if sum(counts) == 0 and nstops > 0:
+                    counts[rng.randrange(nstops)] = 1
+                new_arrivals.append({"time": t_new, "counts": counts})
+        new_arrivals.sort(key=lambda row: row["time"])
+        out["arrivals"] = new_arrivals
+    return out
+
+
+def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed: int) -> dict:
+    """Schema-aware deterministic OOD adversarial variant across all 5 Valkyrie buckets."""
+    rng = random.Random(seed)
+    data = copy.deepcopy(tiny_data)
+
+    if bucket == "degenerate":
+        # Equal-cost symmetry and zero optional fees while preserving structural feasibility.
+        sym_val = 1 + (abs(seed) % 5)
+        def deg_fn(val, spec, key):
+            low = key.lower()
+            if low in ("fee", "express_fee", "rebate"):
+                return _clamp_schema(0, spec)
+            if _is_cost_key(key) and val > 0:
+                const = sym_val if type(val) is int else float(sym_val)
+                return _clamp_schema(const, spec)
+            return val
+        return _walk_transform(data, schema, "", deg_fn)
+
+    if bucket == "numeric_scale":
+        # Alternate 1e4x (large integer/float) and 1e-3x (for floats, or 100x for integer-only schemas).
+        mult = 10000.0 if (seed % 2 == 0) else 1e-3
+        def num_fn(val, spec, key):
+            if _is_cost_key(key) and val != 0:
+                is_int = spec.get("type") == "integer" or type(val) is int
+                eff = 10000 if (is_int and mult >= 1.0) else (100 if is_int else mult)
+                return _clamp_schema(val * eff, spec)
+            return val
+        return _walk_transform(data, schema, "", num_fn)
+
+    if bucket == "density_extreme":
+        # Even seeds: sparse (<5% active demand/weights where non-critical); odd seeds: dense (>60% active).
+        sparse = (seed % 2 == 0)
+        def dens_fn(val, spec, key):
+            if _is_demand_key(key):
+                if sparse:
+                    return _clamp_schema(val if rng.random() < 0.05 else 0, spec)
+                if val == 0 and rng.random() < 0.7:
+                    return _clamp_schema(1, spec)
+                return _clamp_schema(max(val, 1) * (1 + (rng.random() < 0.3)), spec)
+            return val
+        variant = _walk_transform(data, schema, "", dens_fn)
+        # Ensure at least one nonzero demand/arrival count so instances are not vacuously empty
+        if isinstance(variant.get("arrivals"), list) and variant["arrivals"]:
+            if all(sum(a.get("counts", [])) == 0 for a in variant["arrivals"]):
+                if variant["arrivals"][0].get("counts"):
+                    variant["arrivals"][0]["counts"][0] = 1
+        return variant
+
+    if bucket == "tight_cliff":
+        # Tighten slack conservatively (1.01x-1.05x) by reducing capacity or nudging demand upward.
+        tight_factor = rng.uniform(0.92, 0.98)
+        step = 1 + (abs(seed) % 2)
+        def tight_fn(val, spec, key):
+            if _is_cap_key(key) and val > 1:
+                is_int = spec.get("type") == "integer" or type(val) is int
+                if is_int:
+                    reduced = min(val - 1, int(math.floor(val * tight_factor)))
+                    return _clamp_schema(max(1, reduced), spec)
+                return _clamp_schema(max(1e-6, val * tight_factor), spec)
+            return val
+        variant = _walk_transform(data, schema, "", tight_fn)
+        # Also nudge one demand/cost field by seed-dependent delta so dev and held-out stay distinct.
+        bumped = False
+        def nudge_fn(val, spec, key):
+            nonlocal bumped
+            if not bumped and (_is_demand_key(key) or _is_cost_key(key)) and val > 0:
+                bumped = True
+                is_int = spec.get("type") == "integer" or type(val) is int
+                return _clamp_schema(val + step if is_int else val * (1.0 + 0.02 * step), spec)
+            return val
+        return _walk_transform(variant, schema, "", nudge_fn)
+
+    # bucket == "scale_up": true structural scale-up (never raw identical tiling)
+    if {"days", "items", "demand", "cold_capacity"}.issubset(data.keys()):
+        return _scale_stocksim_tree(data, rng, scale_items=3 + (seed % 3))
+    if {"fleet_size", "capacity", "arrivals", "routes"}.issubset(data.keys()):
+        return _scale_lmts_routes(data, rng, factor=3 + (seed % 3))
+    scale_fn, _, limit = _profile(data)
+    factor = min(max(5, limit), 8)
+    if scale_fn is not None:
+        return scale_fn(data, seed, factor)
+    scaled = _scale(data, schema, seed, "medium", factor)
+    # Perturb cost/demand entries slightly so scaled copies are structurally distinct, not raw tiles.
+    def jitter_fn(val, spec, key):
+        if (_is_cost_key(key) or _is_demand_key(key)) and val > 0:
+            return _clamp_schema(val * rng.uniform(0.85, 1.25), spec)
+        return val
+    return _walk_transform(scaled, schema, "", jitter_fn)
+
+
+def synthesize_ood_suite(
+    problem: Problem,
+    out_dir: Path,
+    *,
+    backend: Backend | None = None,
+    seed: int = 42,
+    timeout: int = 10,
+    dev_dir: Path | None = None,
+    held_out_dir: Path | None = None,
+) -> OodSuite:
+    """Build a 5-bucket adversarial OOD stress suite split into disjoint dev + frozen held-out sets.
+
+    Works on ANY unseen problem (including stocksim2026, wang2019_lmts, and all Stage-1 problems).
+    Never silently swallows synthesis errors: records exact mode, llm_succeeded flag, and warnings.
+    """
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dev_root = Path(dev_dir) if dev_dir is not None else out_dir / "dev"
+    held_root = Path(held_out_dir) if held_out_dir is not None else out_dir / "heldout"
+    dev_root.mkdir(parents=True, exist_ok=True)
+    held_root.mkdir(parents=True, exist_ok=True)
+
+    tiny = _tiny(problem)
+    tiny_data = json.loads(tiny.path.read_text(encoding="utf-8"))
+    raw_schema = json.loads(problem.text("instance_schema.json") or "{}")
+    schema = _schema(raw_schema, tiny_data)
+    suite = OodSuite(buckets={b: [] for b in OOD_BUCKETS})
+    reserved = {_digest(tiny_data)}
+
+    # Attempt LLM witness-certified generator synthesis when a backend is supplied.
+    gen_source: str | None = None
+    if backend is not None and problem.slug not in generators.KINDS:
+        try:
+            gen_path = synthesize_generator(problem, out_dir / "llm", backend=backend, seed=seed, timeout=timeout)
+            src = gen_path.read_text(encoding="utf-8")
+            suite.generator_path = gen_path
+            if re.search(r"(?m)^def witness\(", src):
+                suite.witness_source = src
+                suite.llm_succeeded = True
+                suite.mode = "llm_witness"
+                gen_source = src
+            else:
+                suite.warnings.append("LLM generator omitted def witness(data); supplementing with schema-aware OOD suite.")
+        except SynthesisError as exc:
+            suite.warnings.append(f"LLM generator synthesis failed ({exc}); using deterministic schema-aware OOD fallback.")
+
+    def _produce(bucket: str, split: str, idx_seed: int) -> dict | None:
+        if gen_source is not None:
+            try:
+                scale = "large" if split == "heldout" else "medium"
+                item = _call_generate(gen_source, idx_seed, scale, timeout, regime=bucket)
+                _validate(item, schema)
+                return item
+            except _SYNTHESIS_ERRORS as exc:
+                suite.warnings.append(f"LLM generate({bucket}/{split}) failed ({exc}); falling back to deterministic variant.")
+        try:
+            item = _deterministic_ood_variant(tiny_data, schema, bucket, idx_seed)
+            _validate(item, schema)
+            return item
+        except _SYNTHESIS_ERRORS as exc:
+            suite.warnings.append(f"Deterministic OOD variant failed for {bucket}/{split}: {exc}")
+            return None
+
+    # Generate held-out first so dev can never duplicate a frozen held-out instance.
+    for b_idx, bucket in enumerate(OOD_BUCKETS):
+        for split, root, group, base_seed in (
+            ("heldout", held_root, suite.held_out, seed + 5000 + b_idx * 100),
+            ("dev", dev_root, suite.dev, seed + 1000 + b_idx * 100),
+        ):
+            chosen = None
+            for attempt in range(4):
+                cand = _produce(bucket, split, base_seed + attempt * 17)
+                if cand is None:
+                    continue
+                digest = _digest(cand)
+                if digest not in reserved:
+                    reserved.add(digest)
+                    chosen = cand
+                    break
+            if chosen is None:
+                continue
+            name = f"ood_{bucket}_{split}_s{base_seed}"
+            dest = root / f"{name}.json"
+            dest.write_text(json.dumps(chosen, sort_keys=True, allow_nan=False), encoding="utf-8")
+            group.append(Instance(name=name, path=dest, is_public=False))
+            suite.buckets[bucket].append(name)
+
+    if not suite.llm_succeeded:
+        suite.mode = "builtin" if problem.slug in generators.KINDS else "schema_fallback"
+    return suite

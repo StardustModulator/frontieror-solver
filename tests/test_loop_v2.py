@@ -93,7 +93,7 @@ def row(problem, inst, score, objective=None, reference=1.0, status="feasible"):
 @pytest.mark.parametrize("evolutionary", [False, True])
 def test_only_dev_selects_winner_then_held_out_runs_once(tmp_path, monkeypatch, evolutionary):
     backend = RecordingMock()
-    cfg = config(tmp_path, evolutionary=evolutionary, population_size=1, iterations=3)
+    cfg = config(tmp_path, evolutionary=evolutionary, population_size=1, iterations=3, enforce_promotion_gates=False)
     dev, held = split_dev_held_out(load_problem(SLUG).instances)
     held_names = [i.name for i in held]
     evaluations = []
@@ -166,7 +166,7 @@ def test_exact_dev_tie_keeps_original_snapshot_across_islands(tmp_path, monkeypa
 
 def test_rescore_keeps_pairwise_and_official_scales_separate(tmp_path, monkeypatch):
     backend = RecordingMock()
-    cfg = config(tmp_path, held_out=1, held_out_size="tiny")
+    cfg = config(tmp_path, held_out=1, held_out_size="tiny", enforce_promotion_gates=False)
     _, frozen = loop._stress_plan(SLUG, cfg)
 
     def evaluate(snapshot, problem, instances, **kwargs):
@@ -298,7 +298,7 @@ out.write_text(json.dumps({"objective_value": 2, "selected": [0, 1]}))
 def test_unseen_synthesizes_validated_stress_and_checks_real_solutions(unseen, tmp_path, monkeypatch):
     backend = PacketBackend()
     monkeypatch.setattr(paths, "TASKS", tmp_path / "different-tasks")
-    cfg = config(tmp_path, iterations=1, held_out=1, tasks_dir=unseen.parent)
+    cfg = config(tmp_path, iterations=1, held_out=1, tasks_dir=unseen.parent, enforce_promotion_gates=False)
     guard = Mock(wraps=assert_no_leakage)
     monkeypatch.setattr(loop, "assert_no_leakage", guard)
     result = run_agent(unseen.name, cfg, backend)
@@ -336,7 +336,7 @@ def test_synthesis_usage_limit_stops_all_calls(unseen, tmp_path):
 def test_offline_synthesis_never_exposes_seed_independent_holdout(unseen, tmp_path):
     # With constant weights every permutation of the scaled vector yields the same case.
     (unseen / "instances" / "demo.json").write_text(json.dumps({"n": 2, "weights": [3, 3]}))
-    cfg = config(tmp_path, iterations=1, held_out=1)
+    cfg = config(tmp_path, iterations=1, held_out=1, enforce_promotion_gates=False)
     work, _, prov = artifacts(run_agent(unseen.name, cfg))
     assert any(name.endswith("_large") for name in prov["held_out_instances"])
     assert not (work / "heldout").exists()

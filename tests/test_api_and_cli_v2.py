@@ -560,7 +560,7 @@ def test_cli_submit_requires_explicit_confirmation(http, token, archive_path, ca
     argv = ["api", "submit", str(archive_path)]
     assert main(argv) == 2
     err = capsys.readouterr().err
-    assert "--confirm" in err and "1/day Mon-Fri" in err
+    assert "--confirm" in err and "1/day, 7/week" in err
     with pytest.raises(SystemExit) as usage:
         main([*argv, "--conf"])
     assert usage.value.code == 2

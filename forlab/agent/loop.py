@@ -14,11 +14,11 @@ import subprocess
 import tempfile
 import time
 import warnings
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from forlab import generators, paths
-from forlab.agent import prompts, synthesis
+from forlab.agent import prompts, reference, synthesis
 from forlab.agent.backends import (
     CLAUDE_EFFORT,
     CLAUDE_MODEL,
@@ -43,11 +43,11 @@ HERE = Path(__file__).resolve().parent
 
 @dataclass
 class AgentConfig:
-    backend: str = "claude"
+    backend: str = "codex"
     model: str = CLAUDE_MODEL
     effort: str = CLAUDE_EFFORT
     iterations: int = 3
-    time_limit: int = 60
+    time_limit: int | None = None
     eval_instances: list[str] | None = None  # benchmark pool before the split (None = all)
     held_out: int = 2  # extra generated holdouts per run
     held_out_size: str = "large"
@@ -68,6 +68,13 @@ class AgentConfig:
     formulation: str | None = None  # technique note to include in evolutionary prompts
     bypass_sandbox: bool = False
     split_seed: int = 42  # seed for the dev/held-out split; change it between repeated runs on one problem
+    enforce_promotion_gates: bool = True
+    ood_fallback: bool = True
+    use_frozen_references: bool = True
+    max_rss_mb: float = 3200.0
+    max_generalization_gap: float = 0.05
+    min_score_lift: float = 1e-4
+    min_time_share_cut: float = 0.05
 
     def build_backend(self, slug: str) -> Backend:
         return make_backend(
@@ -247,6 +254,131 @@ def save_algorithm(slug: str, src_dir: Path, out_root: Path, provenance: dict, *
     return dest
 
 
+
+MAX_SOLVER_BYTES = 4 * 1024 * 1024
+
+
+def _load_incumbent_metrics(out_root: Path, slug: str) -> tuple[float | None, float | None]:
+    prov_path = out_root / slug / "provenance.json"
+    if not prov_path.is_file():
+        return None, None
+    try:
+        data = json.loads(prov_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, None
+    score = data.get("held_out_score")
+    if score is None:
+        score = data.get("dev_score")
+    if score is not None:
+        try:
+            score = float(score)
+        except (TypeError, ValueError):
+            score = None
+    eval_rows = data.get("eval")
+    ts = None
+    if isinstance(eval_rows, list) and eval_rows:
+        shares = [float(r["time_share"]) for r in eval_rows if isinstance(r, dict) and r.get("time_share") is not None]
+        if shares:
+            ts = mean(shares)
+    return score, ts
+
+
+def evaluate_promotion_gates(
+    *,
+    slug: str,
+    snapshot: Path,
+    out_root: Path,
+    public_ok: bool,
+    dev_rows: list[InstanceEval],
+    held_rows: list[InstanceEval],
+    dev_score: float,
+    dev_scores: dict[str, float],
+    held_score: float | None,
+    held_scores: dict[str, float],
+    cfg: AgentConfig,
+) -> dict:
+    """Enforce all 5 hard promotion gates before save_algorithm() may write algorithms/<slug>."""
+    all_rows = [*dev_rows, *held_rows]
+    max_rss = max((float(r.peak_rss_mb) for r in all_rows), default=0.0)
+    g1_ok = bool(public_ok and max_rss < cfg.max_rss_mb)
+
+    # Gate 2: Zero tolerance on held-out / OOD failures or held_out_score == 0.0
+    ood_buckets: dict[str, bool] = {}
+    for r in held_rows:
+        if r.instance.startswith("ood_"):
+            parts = r.instance.split("_")
+            bucket = "_".join(parts[1:-2]) if len(parts) >= 4 else r.instance
+            ood_buckets[bucket] = ood_buckets.get(bucket, True) and (r.status == "feasible")
+    if held_rows:
+        held_all_feas = all(r.status == "feasible" for r in held_rows)
+        held_positive = held_score is not None and held_score > 0.0
+        g2_ok = bool(held_all_feas and held_positive)
+    else:
+        held_all_feas = True
+        held_positive = True
+        g2_ok = True
+
+    # Gate 3: Overfitting gap <= 0.05 when both dev and held-out are reference-scored
+    ref_scored = ("official" in dev_scores) and ("official" in held_scores) and (held_score is not None)
+    gap = abs(float(held_score) - float(dev_score)) if ref_scored else None
+    g3_ok = (gap <= cfg.max_generalization_gap) if gap is not None else True
+
+    # Gate 4: Real improvement over incumbent (score lift >= 1e-4 OR tie + time_share cut >= 0.05)
+    inc_score, inc_ts = _load_incumbent_metrics(out_root, slug)
+    cand_score = float(held_score) if held_score is not None else float(dev_score)
+    cand_ts = mean(float(r.time_share) for r in all_rows) if all_rows else 0.0
+    if inc_score is None:
+        g4_ok = True
+        g4_detail = {"first_incumbent": True, "candidate_score": cand_score, "candidate_time_share": round(cand_ts, 4)}
+    else:
+        score_delta = cand_score - inc_score
+        ts_cut = (inc_ts - cand_ts) if inc_ts is not None else 0.0
+        g4_ok = (score_delta >= cfg.min_score_lift) or (
+            abs(score_delta) <= cfg.min_score_lift and ts_cut >= cfg.min_time_share_cut
+        )
+        g4_detail = {
+            "first_incumbent": False,
+            "incumbent_score": inc_score,
+            "candidate_score": cand_score,
+            "score_delta": round(score_delta, 6),
+            "incumbent_time_share": round(inc_ts, 4) if inc_ts is not None else None,
+            "candidate_time_share": round(cand_ts, 4),
+            "time_share_reduction": round(ts_cut, 4),
+        }
+
+    # Gate 5: audit_dir clean & unpacked solver size <= 4 MB
+    audit_report = audit_dir(snapshot)
+    total_bytes = sum(p.stat().st_size for p in snapshot.rglob("*") if p.is_file())
+    g5_ok = bool(audit_report["passed"] and total_bytes <= MAX_SOLVER_BYTES)
+
+    gates = {
+        "public_and_rss": {"passed": g1_ok, "public_ok": public_ok, "max_rss_mb": round(max_rss, 1), "limit_mb": cfg.max_rss_mb},
+        "ood_zero_tolerance": {
+            "passed": g2_ok,
+            "held_out_count": len(held_rows),
+            "all_feasible": held_all_feas,
+            "held_out_score": held_score,
+            "ood_buckets": ood_buckets,
+        },
+        "generalization_gap": {
+            "passed": g3_ok,
+            "reference_scored": ref_scored,
+            "gap": round(gap, 6) if gap is not None else None,
+            "limit": cfg.max_generalization_gap,
+        },
+        "incumbent_improvement": {"passed": g4_ok, **g4_detail},
+        "audit_compat": {
+            "passed": g5_ok,
+            "audit_passed": bool(audit_report["passed"]),
+            "bytes": total_bytes,
+            "limit_bytes": MAX_SOLVER_BYTES,
+            "problems": audit_report.get("problems", []),
+        },
+    }
+    failed = [name for name, g in gates.items() if not g["passed"]]
+    return {"passed": not failed, "failed_gates": failed, "gates": gates}
+
+
 def _cfg_dict(cfg: AgentConfig) -> dict:
     d = asdict(cfg)
     return {k: (str(v) if isinstance(v, Path) else v) for k, v in d.items()}
@@ -363,6 +495,7 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
     session_id = None
     prompt = task
     population = cfg.population_size if cfg.evolutionary else 1
+    gen_summaries: list[dict] = []
     for it in range(1, cfg.iterations * population + 1):
         generation = (it - 1) // population + 1
         entry = {"iteration": it, "generation": generation, "dev_score": None, "held_out_score": None}
@@ -425,6 +558,15 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         else:
             best = max(candidates.values(), key=lambda c: c.entry["key"])
             prompt = _feedback(candidate, best, cfg)
+        if it % population == 0 and candidates:
+            cur_best = max(candidates.values(), key=lambda c: c.entry["key"])
+            cur_ts = mean(r.time_share for r in cur_best.dev) if cur_best.dev else 1.0
+            gen_summaries.append({"generation": generation, "best_score": cur_best.entry["dev_score"], "best_time_share": cur_ts})
+            stop_now, reason = reference.should_early_stop(gen_summaries, mean_time_share=cur_ts)
+            if stop_now and it < cfg.iterations * population:
+                entry["early_stop_reason"] = reason
+                stopped = reason
+                break
     return history, candidates, stopped
 
 
@@ -457,6 +599,9 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     runs_root = cfg.runs_root or paths.RUNS / "agent"
     run_dir = runs_root / slug / stamp
     problem = load_problem(slug, tasks_dir=cfg.tasks_dir)
+    effective_time_limit = cfg.time_limit if cfg.time_limit is not None else problem.time_limit_s
+    effective_formulation = cfg.formulation or problem.formulation_type
+    cfg = replace(cfg, time_limit=effective_time_limit, formulation=effective_formulation)
     provider = backend or cfg.build_backend(slug)
     selected = problem.instances if cfg.eval_instances is None else [problem.instance(n) for n in cfg.eval_instances]
     public = [i for i in selected if i.public]
@@ -479,25 +624,74 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         artifacts = private / "artifacts"
         artifacts.mkdir()
         examples = prepare_workdir(slug, cfg, workdir, problem)
+        synthesis_status: dict = {"mode": "builtin" if slug in generators.KINDS else "standard",
+                                  "llm_succeeded": False, "error": None, "warnings": [], "buckets": {}}
+        witness_source: str | None = None
         try:
             try:
                 extra_dev, extra_held = _generate(problem, synth_backend, workdir, private, practice, frozen)
+                synth_mod = private / "synthesis" / "gen_instances.py"
+                if synth_mod.is_file():
+                    src_txt = synth_mod.read_text(encoding="utf-8")
+                    if "def witness(" in src_txt:
+                        witness_source = src_txt
+                        synthesis_status["llm_succeeded"] = True
+                        synthesis_status["mode"] = "llm_witness"
             except synthesis.SynthesisError as exc:
-                warnings.warn(f"Synthetic stress generation skipped for {slug}: {exc}", stacklevel=2)
-                extra_dev, extra_held = [], []
+                msg = f"Synthetic stress generation failed for {slug}: {exc}"
+                warnings.warn(msg, stacklevel=2)
+                synthesis_status["error"] = str(exc)
+                synthesis_status["warnings"].append(msg)
+                if cfg.ood_fallback and (cfg.held_out > 0 or slug not in generators.KINDS):
+                    suite = synthesis.synthesize_ood_suite(
+                        problem,
+                        private / "ood_synthesis",
+                        backend=None,
+                        seed=cfg.split_seed,
+                        dev_dir=workdir / "practice",
+                        held_out_dir=private / "heldout",
+                    )
+                    extra_dev, extra_held = suite.dev, suite.held_out
+                    synthesis_status.update(
+                        mode=suite.mode,
+                        llm_succeeded=suite.llm_succeeded,
+                        buckets=suite.buckets,
+                        ood_dev_count=len(extra_dev),
+                        ood_held_out_count=len(extra_held),
+                    )
+                    synthesis_status["warnings"].extend(suite.warnings)
+                    checked.held_out_names.extend(i.name for i in extra_held)
+                else:
+                    extra_dev, extra_held = [], []
             dev.extend(extra_dev)
             held.extend(extra_held)
             checker = problem.checker
             if not checker.is_file():
                 checker = synthesize_self_checker(problem, artifacts, backend=synth_backend)
                 shutil.copyfile(checker, workdir / "problem" / "feasibility_check.py")
+            frozen_refs: dict[str, reference.ReferenceEntry] = {}
+            if cfg.use_frozen_references and (not isinstance(provider, MockBackend) or witness_source is not None):
+                unreferenced_pool = [i for i in [*dev, *held] if i.reference is None]
+                if unreferenced_pool:
+                    frozen_refs = reference.compute_or_load_references(
+                        problem,
+                        unreferenced_pool,
+                        cache_path=private / "references.json",
+                        time_limit_s=min(30, cfg.time_limit),
+                        witness_source=witness_source,
+                        checker=checker,
+                    )
         except _UsageLimit:
             history, candidates, stopped = [], {}, "usage_limit"
+            frozen_refs = {}
         else:
             def evaluate(snapshot: Path, instances: list[Instance]) -> list[InstanceEval]:
-                return evaluate_problem(snapshot, problem, instances, time_limit=cfg.time_limit,
+                rows = evaluate_problem(snapshot, problem, instances, time_limit=cfg.time_limit,
                                         public=[i.name for i in public], jobs=cfg.jobs,
                                         skip_after_public_failure=False, checker=checker)
+                if frozen_refs:
+                    rows = reference.score_against_references(rows, frozen_refs, problem.direction)
+                return rows
 
             task = _task(problem, cfg, workdir, examples)
             history, candidates, stopped = _search(cfg, checked, workdir, artifacts, task, problem.direction,
@@ -512,7 +706,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             entry.update(split)
         (run_dir / "history.json").write_text(json.dumps(history, indent=2) + "\n")
         out = {"slug": slug, "workdir": str(run_dir), "iterations_run": len(history), "stopped": stopped,
-               "total_cost_usd": round(checked.total_cost, 4), "best": None}
+               "total_cost_usd": round(checked.total_cost, 4), "synthesis_status": synthesis_status,
+               "promoted": False, "best": None}
         if best is None:
             return out
 
@@ -526,12 +721,40 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         summary = "Dev " + winner["summary"]
         if held_rows:
             summary += " | Held-out " + summary_text(held_rows, held_scores)
+        target_root = cfg.out_root or paths.ALGORITHMS
+        gate_verdicts = evaluate_promotion_gates(
+            slug=slug,
+            snapshot=best.snapshot,
+            out_root=target_root,
+            public_ok=best.public_ok,
+            dev_rows=best.dev,
+            held_rows=held_rows,
+            dev_score=float(winner["dev_score"]),
+            dev_scores=winner.get("dev_scores", {}),
+            held_score=held_score,
+            held_scores=held_scores,
+            cfg=cfg,
+        )
+        (run_dir / "promotion_gates.json").write_text(json.dumps(gate_verdicts, indent=2) + "\n")
+        out["promotion_gates"] = gate_verdicts
+        if cfg.enforce_promotion_gates and not gate_verdicts["passed"]:
+            out["blocked_candidate"] = {
+                "iteration": winner["iteration"],
+                "summary": summary,
+                "dev_score": winner["dev_score"],
+                "held_out_score": held_score,
+                "failed_gates": gate_verdicts["failed_gates"],
+            }
+            return out
+
         prov = {
             "workflow": "forlab.agent.loop", "workflow_git_commit": git_commit(), "iterations_run": len(history),
             "timestamp": dt.datetime.now(dt.UTC).isoformat(), "config": _cfg_dict(cfg), "run_dir": str(run_dir),
             "eval_summary": summary, **split, "held_out_instances": [i.name for i in held],
             "eval": winner["eval"] + [r.to_dict() for r in held_rows],
             "held_out_scores": held_scores, "held_out_score": held_score,
+            "synthesis_status": synthesis_status,
+            "promotion_gates": gate_verdicts,
             "human_edits": "none (algorithms/* is written only by forlab.agent.loop.save_algorithm)",
         }
         for key in ("backend", "model", "effort", "iteration", "prompt_sha256", "session_id",
@@ -539,7 +762,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             if key in winner:
                 prov[key] = winner[key]
         backup_root = runs_root.parent / f"{runs_root.name}-backups"
-        dest = save_algorithm(slug, best.snapshot, cfg.out_root or paths.ALGORITHMS, prov, backup_root=backup_root)
+        dest = save_algorithm(slug, best.snapshot, target_root, prov, backup_root=backup_root)
+        out["promoted"] = True
         out["best"] = {"iteration": winner["iteration"], "summary": summary, "path": str(dest),
                        "dev_score": winner["dev_score"], "held_out_score": held_score}
     return out
