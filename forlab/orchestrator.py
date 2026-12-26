@@ -1,0 +1,187 @@
+"""Run independent problem pipelines in parallel and report their local results."""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from functools import partial
+from pathlib import Path
+
+from forlab import paths
+from forlab.agent import loop, synthesis
+from forlab.api import redact
+from forlab.evaluate import CpuSlots, evaluate_problem, summarize
+from forlab.problems import Instance, Problem, load_problem
+from forlab.scoring import normalize_direction
+
+Solver = Callable[[Path, Path], dict | float | None]
+
+
+def _downloaded_problem(folder: Path) -> Problem:
+    """Read the starter kit layout written by api.pull_round. All instances are public."""
+    meta = json.loads((folder / "problem.json").read_text())
+    index = json.loads((folder / "instances" / "index.json").read_text())
+    if meta["slug"] != folder.name or not index:
+        raise ValueError("Problem slug mismatch or no public instances")
+    instances = []
+    for item in index:
+        if Path(item["file"]).name != item["file"] or Path(item["name"]).name != item["name"]:
+            raise ValueError("Invalid instance path")
+        instances.append(Instance(item["name"], folder / "instances" / item["file"], is_public=True))
+    limits = {int(item["time_limit_s"]) for item in index}
+    if len(limits) != 1 or min(limits) <= 0:
+        raise ValueError("Expected one positive time limit for this problem")
+    return Problem(folder.name, folder, normalize_direction(meta["objective"]), limits.pop(), instances)
+
+
+def _evaluate(
+    folder: Path, output: Path, algo_root: Path | None, time_limit: int | None, slots: CpuSlots,
+    agent_config: loop.AgentConfig | None,
+) -> dict:
+    slug = folder.name
+    algo = (algo_root or paths.ALGORITHMS) / slug
+    if (folder / "problem.json").is_file():
+        problem = _downloaded_problem(folder)
+    elif agent_config is None and (folder / "solve.py").is_file() and not (folder / "instance").is_dir():
+        # A pack-style round of algorithms can also be evaluated against the local benchmarks.
+        problem = load_problem(slug)
+        if algo_root is None:
+            algo = folder
+    else:
+        problem = load_problem(slug, tasks_dir=folder.parent)
+    if not problem.instances:
+        raise ValueError("No instances found")
+    checker = problem.checker
+    if agent_config is not None:
+        cfg = replace(agent_config, time_limit=time_limit or problem.time_limit_s)
+        result = loop.run_agent(slug, cfg)
+        if not result.get("best"):
+            raise ValueError(f"Agent produced no algorithm ({result.get('stopped') or 'no candidate'})")
+        algo = Path(result["best"]["path"])
+        if not checker.is_file() and result.get("workdir"):
+            # Reuse the checker tested by this agent, including any synthesized decision model.
+            checker = Path(result["workdir"]) / "self_checker.py"
+    if not (algo / "solve.py").is_file():
+        raise FileNotFoundError(f"Missing {algo / 'solve.py'}")
+    if not checker.is_file():
+        checker = synthesis.synthesize_self_checker(problem, output)
+    results = evaluate_problem(algo, problem, time_limit=time_limit, jobs=1, slots=slots, checker=checker)
+    rows = [r.to_dict() for r in results]
+    for row in rows:
+        row["message"] = redact(row["message"])
+        row["violations"] = [redact(v) for v in row["violations"]]
+    (output / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
+    stats = summarize(results)["problems"][slug]
+    return {"status": "ok" if stats["all_feasible"] else "failed", "score": stats["mean_score"]}
+
+
+def run_round(
+    round_dir: Path | str,
+    out_dir: Path | str,
+    workers: int = 3,
+    solver_fn: Solver | None = None,
+    *,
+    algo_root: Path | str | None = None,
+    time_limit: int | None = None,
+    solve: bool = False,
+    agent_config: loop.AgentConfig | None = None,
+    backend: str | None = None,
+    evolutionary: bool | None = None,
+    iterations: int | None = None,
+    out_root: Path | str | None = None,
+) -> dict:
+    """Run each problem directory once and return the contents of round_summary.json.
+
+    By default evaluate algorithms/<slug>/solve.py against downloaded or benchmark
+    problems. With solve=True, each worker runs an agent on the round packet
+    and evaluates its winner. The round supplies the task root and time limits.
+    Generated solvers default to out_dir/algorithms. A custom solver_fn(problem_dir,
+    problem_out_dir) may return a score, None (unscored), or a dict with optional status
+    ("ok" on success), score and error. Exceptions affect only that problem.
+    """
+    if workers < 1:
+        raise ValueError("workers must be positive")
+    if time_limit is not None and time_limit < 1:
+        raise ValueError("time limit must be positive")
+    start = time.monotonic()
+    root, output = Path(round_dir).resolve(), Path(out_dir).resolve()
+    if root == output:
+        raise ValueError("Use a separate output directory")
+    cfg = None
+    destinations = [output]
+    if solve:
+        if solver_fn is not None:
+            raise ValueError("solve and a custom solver_fn cannot be used together")
+        base = agent_config or loop.AgentConfig(jobs=1)
+        cfg = replace(
+            base,
+            tasks_dir=root,
+            backend=backend if backend is not None else base.backend,
+            evolutionary=evolutionary if evolutionary is not None else base.evolutionary,
+            iterations=iterations if iterations is not None else base.iterations,
+            out_root=Path(out_root or base.out_root or output / "algorithms").resolve(),
+            runs_root=base.runs_root or output / "agent",
+        )
+        if cfg.iterations < 1:
+            raise ValueError("iterations must be positive")
+        if cfg.out_root == root:
+            raise ValueError("Use a separate algorithm output directory")
+        destinations.extend([cfg.out_root, cfg.runs_root.resolve()])
+    folders = sorted(
+        p
+        for p in root.iterdir()
+        if p.is_dir()
+        and not p.is_symlink()
+        and not p.name.startswith(".")
+        and p.name != "__pycache__"
+        and not any(dest.is_relative_to(p) for dest in destinations)
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    if solver_fn is None:
+        solver_fn = partial(
+            _evaluate,
+            algo_root=Path(algo_root) if algo_root is not None else None,
+            time_limit=time_limit,
+            slots=CpuSlots(workers),
+            agent_config=cfg,
+        )
+
+    def one(folder: Path) -> dict:
+        t0 = time.monotonic()
+        try:
+            dest = output / folder.name
+            dest.mkdir(exist_ok=True)
+            result = solver_fn(folder, dest)
+            if not isinstance(result, dict):
+                result = {"score": result}
+            score = result.get("score")
+            if score is not None and (type(score) not in (float, int) or not math.isfinite(score)):
+                raise ValueError("Invalid problem score")
+            status = result.get("status", "error" if result.get("error") else "ok")
+            row = {"status": redact(str(status)), "score": score}
+            if result.get("error"):
+                row["error"] = redact(str(result["error"]))
+        except (Exception, SystemExit) as exc:
+            row = {"status": "error", "score": None, "error": redact(f"{type(exc).__name__}: {exc}")}
+        row["runtime_s"] = round(time.monotonic() - t0, 6)
+        return row
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        problems = {p.name: row for p, row in zip(folders, pool.map(one, folders))}
+    passed = sum(row["status"] == "ok" for row in problems.values())
+    summary = {
+        "workers": workers,
+        "wall_s": round(time.monotonic() - start, 6),
+        "num_problems": len(problems),
+        "passed_problems": passed,
+        "failed_problems": len(problems) - passed,
+        "problems": problems,
+    }
+    if cfg is not None:
+        summary["out_root"] = str(cfg.out_root)
+    (output / "round_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return summary

@@ -1,8 +1,7 @@
-"""The agent loop: for one problem, Claude Code writes candidate/solve.py, the harness evaluates it, results are fed
-back, repeat for N iterations; the best candidate is saved to algorithms/<slug>/ with provenance.json.
+"""Linear and island-based solver search. Only development results inform model calls.
 
-Selection key: (all instances feasible, mean score over scored instances, lower mean time share).
-Humans never edit algorithms/*: the only writer of those files is save_algorithm() below.
+Freeze the split once, then evaluate only the dev winner on the held-out set after search ends.
+Only save_algorithm() writes algorithms/<slug>/.
 """
 
 from __future__ import annotations
@@ -12,16 +11,31 @@ import hashlib
 import json
 import shutil
 import subprocess
+import tempfile
 import time
-from dataclasses import asdict, dataclass
+import warnings
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from forlab import paths
-from forlab.agent import prompts
-from forlab.agent.backends import Backend, make_backend
-from forlab.evaluate import DEFAULT_PUBLIC, evaluate_problem
-from forlab.problems import Instance, load_problem
-from forlab.scoring import mean
+from forlab import generators, paths
+from forlab.agent import prompts, synthesis
+from forlab.agent.backends import (
+    CLAUDE_EFFORT,
+    CLAUDE_MODEL,
+    CODEX_EFFORT,
+    CODEX_MODEL,
+    Backend,
+    BackendResult,
+    MockBackend,
+    make_backend,
+)
+from forlab.agent.evolution import PARADIGMS, CandidateRecord, EvolutionaryArchive, Paradigm, dev_rank
+from forlab.agent.synthesis import assert_no_leakage, split_dev_held_out, synthesize_generator, synthesize_self_checker
+from forlab.audit import audit_dir
+from forlab.evaluate import InstanceEval, evaluate_problem
+from forlab.pack import SKIP_NAMES, SKIP_SUFFIXES, SLUG_RE
+from forlab.problems import Instance, Problem, load_problem
+from forlab.scoring import mean, rank_candidates_pairwise
 
 MIN_MEM_AVAILABLE_MB = 5000
 HERE = Path(__file__).resolve().parent
@@ -30,12 +44,12 @@ HERE = Path(__file__).resolve().parent
 @dataclass
 class AgentConfig:
     backend: str = "claude"
-    model: str = "claude-opus-5-5"
-    effort: str = "medium"
+    model: str = CLAUDE_MODEL
+    effort: str = CLAUDE_EFFORT
     iterations: int = 3
     time_limit: int = 60
-    eval_instances: list[str] | None = None  # benchmark instance names used for feedback (None = all)
-    held_out: int = 2  # generated held-out instances per iteration
+    eval_instances: list[str] | None = None  # benchmark pool before the split (None = all)
+    held_out: int = 2  # extra generated holdouts per run
     held_out_size: str = "large"
     seed_from: str | None = None  # optional folder with a solve.py the agent may start from
     max_budget_usd: float | None = None
@@ -45,6 +59,22 @@ class AgentConfig:
     runs_root: Path | None = None
     min_mem_mb: int = MIN_MEM_AVAILABLE_MB
     quick_limit: int = 20
+    codex_model: str = CODEX_MODEL
+    codex_effort: str = CODEX_EFFORT
+    evolutionary: bool = False
+    paradigms: tuple[Paradigm, ...] = PARADIGMS
+    population_size: int = 3  # candidates per generation across all active islands
+    tasks_dir: Path | None = None
+    formulation: str | None = None  # technique note to include in evolutionary prompts
+    bypass_sandbox: bool = False
+    split_seed: int = 42  # seed for the dev/held-out split; change it between repeated runs on one problem
+
+    def build_backend(self, slug: str) -> Backend:
+        return make_backend(
+            self.backend, slug, model=self.model if self.backend == "claude" else self.codex_model,
+            reasoning_effort=self.codex_effort, claude_model=self.model, claude_effort=self.effort,
+            timeout_s=self.agent_timeout_s, max_budget_usd=self.max_budget_usd, bypass_sandbox=self.bypass_sandbox,
+        )
 
 
 def mem_available_mb() -> int:
@@ -69,19 +99,18 @@ def git_commit() -> str | None:
         return None
 
 
-def prepare_workdir(slug: str, cfg: AgentConfig, workdir: Path) -> list[Instance]:
-    problem = load_problem(slug)
+def prepare_workdir(slug: str, cfg: AgentConfig, workdir: Path, problem: Problem | None = None) -> list[Instance]:
+    problem = problem or load_problem(slug, tasks_dir=cfg.tasks_dir)
     (workdir / "problem").mkdir(parents=True, exist_ok=True)
-    for name in ("problem_description.txt", "instance_schema.json", "solution_schema.json", "feasibility_check.py"):
-        src = problem.root / name
-        if src.exists():
-            shutil.copyfile(src, workdir / "problem" / name)
+    for name in ("problem_description.txt", "instance_schema.json", "solution_schema.json"):
+        (workdir / "problem" / name).write_text(problem.text(name))
     # Helper modules a checker imports (never the Gurobi model or the formulation: those stay private).
-    for src in problem.root.glob("*.py"):
-        if src.name not in ("gurobi_code.py", "feasibility_check.py", "solution_logger.py"):
-            shutil.copyfile(src, workdir / "problem" / src.name)
+    if problem.checker.is_file():
+        for src in problem.checker.parent.glob("*.py"):
+            if src.name not in ("gurobi_code.py", "solution_logger.py"):
+                shutil.copyfile(src, workdir / "problem" / src.name)
     (workdir / "instances").mkdir(exist_ok=True)
-    public = [i for i in problem.instances if i.name in DEFAULT_PUBLIC]
+    public = [i for i in problem.instances if i.public]
     for inst in public:
         shutil.copyfile(inst.path, workdir / "instances" / inst.path.name)
     (workdir / "notes").mkdir(exist_ok=True)
@@ -98,160 +127,419 @@ def prepare_workdir(slug: str, cfg: AgentConfig, workdir: Path) -> list[Instance
     return public
 
 
-def _write_practice_instances(slug: str, cfg: AgentConfig, workdir: Path) -> None:
-    """Generated large instances the agent may test on itself (seeds disjoint from the held-out eval seeds)."""
-    try:
-        from forlab.generators import make
-    except Exception:
-        return
-    d = workdir / "practice"
-    if d.exists():
-        return
-    d.mkdir(exist_ok=True)
-    for seed in (900001, 900002):
-        try:
-            inst = make(slug, seed, cfg.held_out_size)
-        except Exception:
-            return
-        (d / f"practice_s{seed}.json").write_text(json.dumps(inst))
+class _UsageLimit(Exception):
+    """Stop synthesis immediately, before its normal offline fallback can start another call."""
 
 
-def held_out_instances(slug: str, cfg: AgentConfig, workdir: Path, iteration: int) -> list[Instance]:
-    """Fresh generated instances each iteration (different seeds), so the agent cannot overfit them."""
-    if cfg.held_out <= 0:
-        return []
-    try:
-        from forlab.generators import make
-    except Exception:
-        return []
-    out = []
-    d = workdir / "heldout"
-    d.mkdir(exist_ok=True)
-    _write_practice_instances(slug, cfg, workdir)
-    for k in range(cfg.held_out):
-        seed = 1000 * iteration + k
-        try:
-            inst = make(slug, seed, cfg.held_out_size)
-        except Exception:
-            return out
-        p = d / f"gen_s{seed}.json"
-        p.write_text(json.dumps(inst))
-        out.append(Instance(name=f"gen:s{seed}", path=p))
-    return out
+@dataclass
+class _CheckedBackend(Backend):
+    """Apply the same prompt guard and cost accounting to synthesis and solver calls."""
+
+    provider: Backend
+    held_out_names: list[str]
+    total_cost: float = 0.0
+
+    def run(self, prompt: str, workdir: Path, *, solver: bool = False, **kwargs) -> BackendResult:
+        assert_no_leakage(prompt, self.held_out_names)
+        result = self.provider.run(prompt, workdir, **kwargs)
+        self.total_cost += result.cost_usd or 0.0
+        if result.usage_limited and not solver:
+            raise _UsageLimit
+        return result
 
 
-def candidate_key(results) -> tuple:
-    all_ok = all(r.status == "feasible" for r in results)
-    scored = [r.score for r in results if r.score is not None]
-    n_feasible = sum(r.status == "feasible" for r in results)
-    return (all_ok, n_feasible, round(mean(scored), 6) if scored else 0.0, -mean(r.time_share for r in results))
+@dataclass(frozen=True)
+class _StressCase:
+    seed: int
+    size: str
+
+    @property
+    def name(self) -> str:
+        return f"gen_s{self.seed}_{self.size}"
 
 
-def summary_text(results) -> str:
-    scored = [r.score for r in results if r.score is not None]
-    feas = sum(r.status == "feasible" for r in results)
-    return (f"{feas}/{len(results)} feasible, mean score {mean(scored):.4f} over {len(scored)} scored instances, "
-            f"mean time share {mean(r.time_share for r in results):.3f}")
+def _stress_plan(slug: str, cfg: AgentConfig) -> tuple[list[_StressCase], list[_StressCase]]:
+    """Partition generated seeds separately so they never change the benchmark split."""
+    builtin = slug in generators.KINDS
+    if builtin and not cfg.held_out:
+        return [], []
+    seeds = [str(1000 + i) for i in range(cfg.held_out + (2 if builtin else 1))]
+    train, test = split_dev_held_out(seeds, held_out_fraction=0, min_held_out=cfg.held_out, seed=cfg.split_seed)
+    if builtin:
+        practice = [_StressCase(int(s), cfg.held_out_size) for s in train]
+    else:
+        practice = [_StressCase(int(train[0]), size) for size in ("medium", "large")]
+    frozen = [_StressCase(int(s), cfg.held_out_size if builtin else "large") for s in test]
+    return practice, frozen
 
 
-def save_algorithm(slug: str, src_dir: Path, out_root: Path, provenance: dict) -> Path:
-    """The only code path that writes algorithms/<slug>/."""
+def _generate(problem: Problem, backend: Backend | None, workdir: Path, private: Path,
+              practice: list[_StressCase], frozen: list[_StressCase]) -> tuple[list[Instance], list[Instance]]:
+    """Use the two validated examples for practice and run additional seeds in the synthesis harness."""
+    module = None
+    if problem.slug not in generators.KINDS:
+        module = synthesize_generator(problem, private / "synthesis", backend=backend, seed=practice[0].seed)
+        synthesis_artifacts = private / "artifacts" / "synthesis"
+        synthesis_artifacts.mkdir()
+        shutil.copyfile(module, synthesis_artifacts / module.name)
+
+    dev, held = [], []
+    reserved = set()
+    for case in frozen + practice:
+        if module is None:
+            data = generators.make(problem.slug, case.seed, case.size)
+        elif case in practice:
+            example = module.parent / f"{problem.slug}_s{case.seed}_{case.size}.json"
+            data = json.loads(example.read_text())
+        else:
+            data = synthesis._trial(module.read_text(), asdict(case), "module.generate(**data)", 10)
+        text = json.dumps(data, sort_keys=True, allow_nan=False)
+        digest = hashlib.sha256(text.encode()).digest()
+        if case in practice:
+            # A synthesized generator can ignore its seed. Never publish a duplicate of a frozen input.
+            if digest in reserved:
+                continue
+            if module is not None:
+                shutil.copyfile(example, synthesis_artifacts / example.name)
+            folder, group = workdir / "practice", dev
+        else:
+            reserved.add(digest)
+            folder, group = private / "heldout", held
+        folder.mkdir(exist_ok=True)
+        path = folder / f"{case.name}.json"
+        path.write_text(text)
+        group.append(Instance(case.name, path))
+    return dev, held
+
+
+def _copy_solver(src: Path, dest: Path) -> None:
+    """Copy only standalone files. Never follow an agent-created link out of the workspace."""
+    if src.is_symlink() or any(p.is_symlink() for p in src.rglob("*")):
+        raise ValueError("symbolic link in solver directory")
+    ignore = shutil.ignore_patterns(*SKIP_NAMES, *("*" + suffix for suffix in SKIP_SUFFIXES), "provenance.json")
+    shutil.copytree(src, dest, ignore=ignore, symlinks=True)
+
+
+def save_algorithm(slug: str, src_dir: Path, out_root: Path, provenance: dict, *, backup_root: Path | None = None) -> Path:
+    """Install exactly the audited snapshot, leaving the current submission intact on audit failure."""
+    if not SLUG_RE.fullmatch(slug):
+        raise ValueError(f"unsafe problem slug {slug!r}")
     dest = out_root / slug
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(src_dir, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    provenance = {**provenance, "solve_py_sha256": sha256_file(dest / "solve.py"),
-                  "files": {p.relative_to(dest).as_posix(): sha256_file(p) for p in sorted(dest.rglob("*")) if p.is_file()}}
-    (dest / "provenance.json").write_text(json.dumps(provenance, indent=2, default=str) + "\n")
+    out_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".forlab-stage-", dir=out_root) as tmp:
+        staged = Path(tmp) / slug
+        _copy_solver(src_dir, staged)
+        report = audit_dir(staged)
+        if not report["passed"]:
+            raise ValueError(f"algorithm audit failed: {report['problems']}")
+        files = {p.relative_to(staged).as_posix(): sha256_file(p) for p in sorted(staged.rglob("*")) if p.is_file()}
+        provenance = {**provenance, "solve_py_sha256": files["solve.py"], "files": files}
+        (staged / "provenance.json").write_text(json.dumps(provenance, indent=2, default=str) + "\n")
+        if dest.exists():
+            # An earlier provenance record can include private evaluations. Keep it out of agent runs.
+            folder = Path(provenance.get("run_dir", src_dir.parent))
+            if backup_root is not None and (dest / "provenance.json").exists():
+                folder = backup_root
+                folder.mkdir(parents=True, exist_ok=True)
+            previous = folder / f"previous-{slug}-{time.time_ns()}"
+            shutil.move(dest, previous)
+        staged.rename(dest)
     return dest
+
+
+def _cfg_dict(cfg: AgentConfig) -> dict:
+    d = asdict(cfg)
+    return {k: (str(v) if isinstance(v, Path) else v) for k, v in d.items()}
+
+
+def _rescore(rows_by_id: dict[str, list[InstanceEval]], direction: str) -> dict[str, dict[str, float]]:
+    """Rebase unreferenced dev cases without overwriting any official InstanceEval.score."""
+    columns: dict[str, dict[str, InstanceEval]] = {}
+    pairwise = {cid: {} for cid in rows_by_id}
+    for cid, rows in rows_by_id.items():
+        for row in rows:
+            if row.reference is None:
+                columns.setdefault(row.instance, {})[cid] = row
+    for name, column in columns.items():
+        ranks = rank_candidates_pairwise({
+            cid: {name: row.objective if row.status == "feasible" else None} for cid, row in column.items()
+        }, direction)
+        for cid, score in ranks.items():
+            pairwise[cid][name] = score
+    return pairwise
+
+
+def _scores(rows: list[InstanceEval], pairwise: dict[str, float] | None = None) -> dict[str, float]:
+    """Report each scale separately. A single held-out solver has no pairwise comparator."""
+    scores = {}
+    official = [r.score for r in rows if r.reference is not None and r.score is not None]
+    if official:
+        scores["official"] = mean(official)
+    unreferenced = [r for r in rows if r.reference is None]
+    if unreferenced:
+        if pairwise is None:
+            scores["unreferenced_feasible_rate"] = mean(r.status == "feasible" for r in unreferenced)
+        else:
+            scores["pairwise"] = mean(pairwise[r.instance] for r in unreferenced)
+    return scores
+
+
+def summary_text(results: list[InstanceEval], scores: dict[str, float]) -> str:
+    feas = sum(r.status == "feasible" for r in results)
+    metrics = [f"{name.replace('_', ' ')} {score:.4f}" for name, score in scores.items()]
+    return ", ".join([f"{feas}/{len(results)} feasible", *metrics, f"mean time share {mean(r.time_share for r in results):.3f}"])
+
+
+@dataclass
+class _Candidate:
+    snapshot: Path
+    entry: dict
+    dev: list[InstanceEval]
+    pairwise: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def public_ok(self) -> bool:
+        return all(row.status == "feasible" for row in self.dev if row.public)
+
+    def update(self, pairwise: dict[str, float], time_limit: int) -> None:
+        # Public examples gate the result. Only use them for scoring in a public-only smoke test.
+        self.pairwise = pairwise
+        development = [r for r in self.dev if not r.public] or self.dev
+        scores = _scores(development, self.pairwise)
+        dev_score = scores.get("official", scores.get("pairwise", 0.0)) if self.public_ok else 0.0
+        feasible_rate = mean(r.status == "feasible" for r in self.dev)
+        max_wall_ratio = max((r.runtime_s / time_limit for r in self.dev), default=0.0)
+        self.entry.update(
+            dev_score=dev_score, dev_scores=scores, summary=summary_text(development, scores),
+            feasible_rate=feasible_rate, max_wall_ratio=max_wall_ratio,
+            key=dev_rank(dev_score, self.public_ok, feasible_rate, max_wall_ratio, self.entry["iteration"]),
+            eval=[{**r.to_dict(), "pairwise_score": self.pairwise.get(r.instance)} for r in self.dev],
+        )
+
+    def record(self, time_limit: int, root: Path) -> CandidateRecord:
+        return CandidateRecord(
+            id=self.snapshot.name, generation=self.entry["generation"], paradigm=self.entry["paradigm"],
+            solver_path=root.resolve() / self.snapshot.name / "solve.py", dev_score=self.entry["dev_score"],
+            parent_ids=self.entry["parent_ids"], public_ok=self.public_ok, iteration=self.entry["iteration"],
+            feasible_rate=self.entry["feasible_rate"], max_wall_ratio=self.entry["max_wall_ratio"],
+            bottleneck_summary=EvolutionaryArchive.summarize_bottlenecks(self.dev, time_limit),
+            backend_name=self.entry["backend"], metadata={"solve_py_sha256": self.entry["solve_py_sha256"]},
+        )
+
+
+def _write_archive(candidates: dict[str, _Candidate], cfg: AgentConfig, workdir: Path) -> EvolutionaryArchive:
+    # Records are immutable. Rebuild from the current scores so stale incumbents cannot remain elites.
+    archive = EvolutionaryArchive()
+    for candidate in candidates.values():
+        archive.add_candidate(candidate.record(cfg.time_limit, workdir))
+    (workdir / "archive.json").write_text(json.dumps(archive.to_dict(), indent=2) + "\n")
+    return archive
+
+
+def _task(problem: Problem, cfg: AgentConfig, workdir: Path, public: list[Instance]) -> str:
+    sizes = ", ".join(f"{i.name} {i.path.stat().st_size // 1024} KB" for i in public)
+    seed_note = ("- `seed/solve.py`: an earlier algorithm from this workflow you may start from and improve\n"
+                 if (workdir / "seed" / "solve.py").exists() else "")
+    return prompts.TASK.format(
+        slug=problem.slug, sizes=sizes, quick_limit=cfg.quick_limit, seed_note=seed_note, time_limit=cfg.time_limit,
+        packages=prompts.PACKAGES, python=prompts.local_python(), direction=problem.direction, description=problem.text("problem_description.txt"),
+        instance_schema=problem.text("instance_schema.json"), solution_schema=problem.text("solution_schema.json"))
+
+
+def _feedback(candidate: _Candidate, best: _Candidate, cfg: AgentConfig) -> str:
+    return prompts.FEEDBACK.format(
+        time_limit=cfg.time_limit, table=prompts.format_table(candidate.dev, candidate.pairwise),
+        summary=candidate.entry["summary"],
+        best_iter=best.entry["iteration"], best_summary=best.entry["summary"],
+        advice=prompts.advice_for(candidate.dev, cfg.time_limit))
+
+
+def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts: Path, task: str, direction: str,
+            evaluate, dev: list[Instance]) -> tuple[list[dict], dict[str, _Candidate], str | None]:
+    history: list[dict] = []
+    candidates: dict[str, _Candidate] = {}
+    stopped = None
+    archive = EvolutionaryArchive()
+    session_id = None
+    prompt = task
+    population = cfg.population_size if cfg.evolutionary else 1
+    for it in range(1, cfg.iterations * population + 1):
+        generation = (it - 1) // population + 1
+        entry = {"iteration": it, "generation": generation, "dev_score": None, "held_out_score": None}
+        if cfg.evolutionary:
+            # Steady-state evolution: sparse islands can import elites immediately.
+            paradigm = cfg.paradigms[(it - 1) % len(cfg.paradigms)]
+            parents = archive.select_parents(paradigm, k=2 if it % 2 else 1, cross_island=True)
+            reflection = "No development results yet."
+            if parents:
+                parent = candidates[parents[0].id]
+                reflection = prompts.format_table(parent.dev, parent.pairwise) + "\n" + prompts.advice_for(parent.dev, cfg.time_limit)
+            prompt = prompts.build_evolution_prompt(parents, reflection, paradigm, formulation=cfg.formulation,
+                                                    base_prompt=task)
+            entry.update(paradigm=paradigm, parent_ids=[p.id for p in parents])
+            # Start from the selected elite, never from an unrelated island's last edit or session.
+            if parents:
+                shutil.copytree(artifacts / parents[0].id, workdir / "candidate", dirs_exist_ok=True)
+            session_id = None
+
+        # Diagnostics from the evaluation harness can contain local paths.
+        prompt = prompt.replace(str(paths.ROOT.resolve()), "[repo]")
+        (workdir / f"prompt-{it}.md").write_text(prompt)
+        t0 = time.monotonic()
+        res = backend.run(prompt, workdir, solver=True, session_id=session_id, log_path=workdir / f"agent-{it}.log")
+        session_id = res.session_id or session_id
+        entry.update(
+            prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(), agent_ok=res.ok,
+            agent_seconds=round(time.monotonic() - t0, 1), cost_usd=res.cost_usd,
+            reply=res.text[-2000:], error=res.error, session_id=session_id, backend=backend.provider.name,
+            model=getattr(backend.provider, "model", None), effort=getattr(backend.provider, "effort", None), eval=None,
+        )
+        history.append(entry)
+        if res.usage_limited:
+            entry["stopped"] = stopped = "usage_limit"
+            break
+        folder = workdir / "candidate"
+        if not res.ok:
+            # A failed call may leave the previous solver or a pre-populated parent in place.
+            entry["stopped"] = stopped = "backend_error"
+            break
+        if not (folder / "solve.py").is_file():
+            prompt = "There is no candidate/solve.py yet. Write it now, following the task above."
+            continue
+
+        # Keep the exact bytes evaluated on dev outside the writable agent workspace.
+        snap = artifacts / f"iter-{it}"
+        _copy_solver(folder, snap)
+        if cfg.evolutionary:
+            folder.rename(workdir / snap.name)
+            folder.mkdir()
+        entry["solve_py_sha256"] = sha256_file(snap / "solve.py")
+        candidate = _Candidate(snap, entry, evaluate(snap, dev))
+        candidates[snap.name] = candidate
+        pairwise = _rescore({cid: c.dev for cid, c in candidates.items()}, direction)
+        for cid, c in candidates.items():
+            c.update(pairwise[cid], cfg.time_limit)
+        (workdir / "history.json").write_text(json.dumps(history, indent=2))
+        if cfg.evolutionary:
+            archive = _write_archive(candidates, cfg, workdir)
+        else:
+            best = max(candidates.values(), key=lambda c: c.entry["key"])
+            prompt = _feedback(candidate, best, cfg)
+    return history, candidates, stopped
+
+
+def _publish_run(workdir: Path, artifacts: Path, run_dir: Path) -> None:
+    """Publish frozen solver snapshots and public/dev inputs and logs after the last backend call."""
+    shutil.copytree(artifacts, run_dir)
+    for name in ("problem", "instances", "practice", "notes", "seed"):
+        source = workdir / name
+        if source.is_dir() and not source.is_symlink():
+            shutil.copytree(source, run_dir / name, ignore=lambda root, names: [
+                n for n in names if (Path(root) / n).is_symlink() or n == "__pycache__"
+            ])
+    for pattern in ("SLUG", "quicktest.py", "prompt-*.md", "agent-*.log"):
+        for source in workdir.glob(pattern):
+            if source.is_file() and not source.is_symlink():
+                shutil.copyfile(source, run_dir / source.name)
 
 
 def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> dict:
     mem = mem_available_mb()
     if mem < cfg.min_mem_mb:
         return {"slug": slug, "stopped": "low_memory", "mem_available_mb": mem, "best": None}
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    workdir = (cfg.runs_root or paths.RUNS / "agent") / slug / stamp
-    workdir.mkdir(parents=True, exist_ok=True)
-    public = prepare_workdir(slug, cfg, workdir)
-    problem = load_problem(slug)
-    bench_insts = problem.instances if cfg.eval_instances is None else [problem.instance(n) for n in cfg.eval_instances]
-    backend = backend or make_backend(cfg.backend, slug, cfg.model, cfg.effort, cfg.agent_timeout_s, cfg.max_budget_usd)
+    if cfg.held_out < 0:
+        raise ValueError("held_out must be nonnegative")
+    if cfg.evolutionary and (cfg.population_size < 1 or not cfg.paradigms or set(cfg.paradigms) - set(PARADIGMS)):
+        raise ValueError("evolutionary search needs a positive population_size and valid paradigms")
+    if not SLUG_RE.fullmatch(slug):
+        raise ValueError(f"unsafe problem slug {slug!r}")
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    runs_root = cfg.runs_root or paths.RUNS / "agent"
+    run_dir = runs_root / slug / stamp
+    problem = load_problem(slug, tasks_dir=cfg.tasks_dir)
+    provider = backend or cfg.build_backend(slug)
+    selected = problem.instances if cfg.eval_instances is None else [problem.instance(n) for n in cfg.eval_instances]
+    public = [i for i in selected if i.public]
+    dev, held = split_dev_held_out(selected, seed=cfg.split_seed)
+    practice, frozen = _stress_plan(slug, cfg)
+    names = [i.name for i in selected + practice + frozen]
+    if len(names) != len(set(names)):
+        raise ValueError("generated and benchmark instance names must be distinct")
+    checked = _CheckedBackend(provider, [i.name for i in held + frozen])
+    # MockBackend only produces solve.py. Synthesis has its own deterministic offline implementations.
+    synth_backend = None if isinstance(provider, MockBackend) else checked
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if temp_root.is_relative_to(paths.ROOT.resolve()):
+        temp_root = Path("/tmp")
+    with (
+        tempfile.TemporaryDirectory(prefix=f"forlab-work-{slug}-", dir=temp_root) as workspace,
+        tempfile.TemporaryDirectory(prefix="forlab-frozen-", dir=temp_root) as tmp,
+    ):
+        workdir, private = Path(workspace), Path(tmp)
+        artifacts = private / "artifacts"
+        artifacts.mkdir()
+        examples = prepare_workdir(slug, cfg, workdir, problem)
+        try:
+            try:
+                extra_dev, extra_held = _generate(problem, synth_backend, workdir, private, practice, frozen)
+            except synthesis.SynthesisError as exc:
+                warnings.warn(f"Synthetic stress generation skipped for {slug}: {exc}", stacklevel=2)
+                extra_dev, extra_held = [], []
+            dev.extend(extra_dev)
+            held.extend(extra_held)
+            checker = problem.checker
+            if not checker.is_file():
+                checker = synthesize_self_checker(problem, artifacts, backend=synth_backend)
+                shutil.copyfile(checker, workdir / "problem" / "feasibility_check.py")
+        except _UsageLimit:
+            history, candidates, stopped = [], {}, "usage_limit"
+        else:
+            def evaluate(snapshot: Path, instances: list[Instance]) -> list[InstanceEval]:
+                return evaluate_problem(snapshot, problem, instances, time_limit=cfg.time_limit,
+                                        public=[i.name for i in public], jobs=cfg.jobs,
+                                        skip_after_public_failure=False, checker=checker)
 
-    sizes = ", ".join(f"{i.name} {i.path.stat().st_size // 1024} KB" for i in problem.instances)
-    seed_note = ("- `seed/solve.py`: an earlier algorithm from this workflow you may start from and improve\n"
-                 if (workdir / "seed" / "solve.py").exists() else "")
-    task = prompts.TASK.format(
-        slug=slug, sizes=sizes, quick_limit=cfg.quick_limit, seed_note=seed_note, time_limit=cfg.time_limit,
-        packages=prompts.PACKAGES, direction=problem.direction, description=problem.text("problem_description.txt"),
-        instance_schema=problem.text("instance_schema.json"), solution_schema=problem.text("solution_schema.json"))
+            task = _task(problem, cfg, workdir, examples)
+            history, candidates, stopped = _search(cfg, checked, workdir, artifacts, task, problem.direction,
+                                                   evaluate, public + dev)
 
-    history: list[dict] = []
-    best: dict | None = None
-    session_id = None
-    prompt = task
-    stopped = None
-    total_cost = 0.0
-    for it in range(1, cfg.iterations + 1):
-        prompt_hash = hashlib.sha256(prompt.encode()).hexdigest()
-        (workdir / f"prompt-{it}.md").write_text(prompt)
-        t0 = time.time()
-        res = backend.run(prompt, workdir, session_id=session_id, log_path=workdir / f"agent-{it}.log")
-        agent_s = time.time() - t0
-        total_cost += res.cost_usd or 0.0
-        entry = {"iteration": it, "prompt_sha256": prompt_hash, "agent_ok": res.ok, "agent_seconds": round(agent_s, 1),
-                 "cost_usd": res.cost_usd, "reply": res.text[-2000:], "error": res.error}
-        if res.usage_limited:
-            entry["stopped"] = stopped = "usage_limit"
-            history.append(entry)
-            break  # no retry loops
-        if res.session_id:
-            session_id = res.session_id
-        cand = workdir / "candidate" / "solve.py"
-        if not cand.exists():
-            entry["eval"] = None
-            history.append(entry)
-            if not res.ok:
-                stopped = "backend_error"
-                break
-            prompt = "There is no candidate/solve.py yet. Write it now, following the task above."
-            continue
-        snap = workdir / f"iter-{it}"
-        shutil.copytree(workdir / "candidate", snap, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        insts = bench_insts + held_out_instances(slug, cfg, workdir, it)
-        results = evaluate_problem(snap, problem, insts, time_limit=cfg.time_limit, public=[i.name for i in public],
-                                   jobs=cfg.jobs, skip_after_public_failure=False)
-        key = candidate_key(results)
-        entry["eval"] = [r.to_dict() for r in results]
-        entry["summary"] = summary_text(results)
-        entry["key"] = key
-        entry["solve_py_sha256"] = sha256_file(snap / "solve.py")
-        history.append(entry)
-        if best is None or key > best["key"]:
-            best = {"iteration": it, "key": key, "dir": snap, "summary": entry["summary"], "prompt_sha256": prompt_hash,
-                    "eval": entry["eval"]}
-        prompt = prompts.FEEDBACK.format(time_limit=cfg.time_limit, table=prompts.format_table(results),
-                                         summary=entry["summary"], best_iter=best["iteration"],
-                                         best_summary=best["summary"], advice=prompts.advice_for(results, cfg.time_limit))
-        (workdir / "history.json").write_text(json.dumps(history, indent=2, default=str))
+        best = max(candidates.values(), key=lambda c: c.entry["key"], default=None)
+        _publish_run(workdir, artifacts, run_dir)
+        if cfg.evolutionary:
+            _write_archive(candidates, cfg, run_dir)
+        split = {"public_instances": [i.name for i in public], "dev_instances": [i.name for i in dev]}
+        for entry in history:
+            entry.update(split)
+        (run_dir / "history.json").write_text(json.dumps(history, indent=2) + "\n")
+        out = {"slug": slug, "workdir": str(run_dir), "iterations_run": len(history), "stopped": stopped,
+               "total_cost_usd": round(checked.total_cost, 4), "best": None}
+        if best is None:
+            return out
 
-    (workdir / "history.json").write_text(json.dumps(history, indent=2, default=str))
-    out = {"slug": slug, "workdir": str(workdir), "iterations_run": len(history), "stopped": stopped,
-           "total_cost_usd": round(total_cost, 4), "best": None}
-    if best:
+        # Freeze selection before the single held-out call. Only the winner's provenance gets these results.
+        winner = best.entry
+        held_rows = evaluate(best.snapshot, held) if held else []
+        held_scores = _scores(held_rows)
+        held_score = held_scores.get("official", held_scores.get("unreferenced_feasible_rate"))
+        if held_rows and not best.public_ok:
+            held_score = 0.0
+        summary = "Dev " + winner["summary"]
+        if held_rows:
+            summary += " | Held-out " + summary_text(held_rows, held_scores)
         prov = {
-            "workflow": "forlab.agent.loop", "workflow_git_commit": git_commit(), "backend": backend.name,
-            "model": getattr(backend, "model", None), "effort": getattr(backend, "effort", None),
-            "iteration": best["iteration"], "iterations_run": len(history), "prompt_sha256": best["prompt_sha256"],
-            "session_id": session_id, "timestamp": dt.datetime.now(dt.UTC).isoformat(), "config": _cfg_dict(cfg),
-            "eval_summary": best["summary"], "eval": best["eval"], "run_dir": str(workdir),
+            "workflow": "forlab.agent.loop", "workflow_git_commit": git_commit(), "iterations_run": len(history),
+            "timestamp": dt.datetime.now(dt.UTC).isoformat(), "config": _cfg_dict(cfg), "run_dir": str(run_dir),
+            "eval_summary": summary, **split, "held_out_instances": [i.name for i in held],
+            "eval": winner["eval"] + [r.to_dict() for r in held_rows],
+            "held_out_scores": held_scores, "held_out_score": held_score,
             "human_edits": "none (algorithms/* is written only by forlab.agent.loop.save_algorithm)",
         }
-        dest = save_algorithm(slug, best["dir"], cfg.out_root or paths.ALGORITHMS, prov)
-        out["best"] = {"iteration": best["iteration"], "summary": best["summary"], "path": str(dest)}
+        for key in ("backend", "model", "effort", "iteration", "prompt_sha256", "session_id",
+                    "dev_score", "dev_scores", "paradigm", "generation", "parent_ids"):
+            if key in winner:
+                prov[key] = winner[key]
+        backup_root = runs_root.parent / f"{runs_root.name}-backups"
+        dest = save_algorithm(slug, best.snapshot, cfg.out_root or paths.ALGORITHMS, prov, backup_root=backup_root)
+        out["best"] = {"iteration": winner["iteration"], "summary": summary, "path": str(dest),
+                       "dev_score": winner["dev_score"], "held_out_score": held_score}
     return out
-
-
-def _cfg_dict(cfg: AgentConfig) -> dict:
-    d = asdict(cfg)
-    return {k: (str(v) if isinstance(v, Path) else v) for k, v in d.items()}

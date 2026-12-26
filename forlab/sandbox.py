@@ -15,8 +15,8 @@ Limits (see docs/refs/docs_main_submission-format.md, "Sandbox limits"):
 - CPU: pinned to 2 cores with taskset/sched_setaffinity when possible; OMP_NUM_THREADS=2 etc.
 - Files: RLIMIT_NOFILE 1024, no core dumps. The process/thread limit (256) is not enforced: RLIMIT_NPROC is per
   user and would break other work on a shared box.
-- Disk: the algorithm copy and the instance are chmod read-only; the run gets its own tmp dir as HOME/TMPDIR
-  (the sandbox uses /tmp, 64 MB; we do not cap its size, but report its size after the run).
+- Disk: the algorithm copy and the instance are chmod read-only. The run's HOME/TMPDIR has a 64 MiB
+  limit checked at each poll and on exit. Short-lived files between samples can escape detection.
 """
 
 from __future__ import annotations
@@ -42,20 +42,21 @@ except ImportError:  # pragma: no cover
 
 MEMORY_LIMIT_MB = 4096
 SOLUTION_MAX_BYTES = 16 * 1024 * 1024
+TMP_MAX_BYTES = 64 * 1024 * 1024
 NOFILE = 1024
 POLL_S = 0.05
 
 
 @dataclass
 class RunResult:
-    status: str  # ok | timeout | memory | crash | no_solution | too_large | start_error
+    status: str  # ok | timeout | memory | tmp_limit | crash | no_solution | too_large | start_error
     message: str
     wall_s: float
     peak_rss_mb: float
     returncode: int | None
     log_tail: str
     solution_path: str | None
-    tmp_bytes: int = 0
+    tmp_bytes: int = 0  # peak sampled size of HOME/TMPDIR
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -113,8 +114,9 @@ def _dir_bytes(path: Path) -> int:
     total = 0
     for p in path.rglob("*"):
         try:
-            if p.is_file():
-                total += p.stat().st_size
+            info = p.lstat()
+            if stat.S_ISREG(info.st_mode):
+                total += info.st_size
         except OSError:
             pass
     return total
@@ -170,7 +172,7 @@ def run_algorithm(
     if not (algo_dir / "solve.py").exists():
         return RunResult("start_error", f"No algorithm for {slug}: {algo_dir}/solve.py missing", 0.0, 0.0, None, "", None)
 
-    work = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix=f"forlab-{slug}-"))
+    work = Path(workdir).absolute() if workdir else Path(tempfile.mkdtemp(prefix=f"forlab-{slug}-"))
     if work.exists():
         rmtree(work)
     (work / "in").mkdir(parents=True)
@@ -203,6 +205,7 @@ def run_algorithm(
                 pass
 
     peak = 0.0
+    tmp_bytes = 0
     status, message = "ok", ""
     start = time.monotonic()
     with open(log_path, "wb") as logf:
@@ -217,6 +220,11 @@ def run_algorithm(
         while True:
             rc = proc.poll()
             if rc is not None:
+                break
+            tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
+            if tmp_bytes > TMP_MAX_BYTES:
+                _kill_group(pgid)
+                proc.wait()
                 break
             now = time.monotonic()
             if check_rss:
@@ -239,6 +247,10 @@ def run_algorithm(
     rc = proc.returncode
     log_tail = _tail(log_path)
 
+    # A fast solver can finish between polls, even with a valid solution already written.
+    tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
+    if tmp_bytes > TMP_MAX_BYTES:
+        status, message = "tmp_limit", f"/tmp usage of {tmp_bytes} bytes exceeded the 64 MiB limit"
     if status == "ok":
         if rc != 0:
             if rc < 0:
@@ -256,7 +268,6 @@ def run_algorithm(
             status, message = "no_solution", "The algorithm wrote no /work/out/solution.json"
         elif out.stat().st_size > SOLUTION_MAX_BYTES:
             status, message = "too_large", "The solution file is too large"
-    tmp_bytes = _dir_bytes(work / "tmp")
     result = RunResult(status, message, wall, peak, rc, log_tail, str(out) if out.exists() else None, tmp_bytes)
     if not keep:
         rmtree(work)

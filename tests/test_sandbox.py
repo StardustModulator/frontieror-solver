@@ -79,6 +79,40 @@ json.dump({"objective_value": 1}, open(a.output, "w"))
     assert r.status == "memory", (r.status, r.message, r.log_tail)
 
 
+def test_tmp_limit_allows_exactly_64_mib(make_algo, tmp_path):
+    algo = make_algo('''
+with open(os.path.join(os.environ["TMPDIR"], "buffer"), "wb") as f:
+    f.truncate(64 * 1024 * 1024)
+json.dump({"objective_value": 1}, open(a.output, "w"))
+''')
+    run = run_algorithm(algo, "barnhart2000", TINY, workdir=tmp_path / "w")
+    assert run.status == "ok" and run.tmp_bytes == 64 * 1024 * 1024
+
+
+TMP_OVERFLOW = '''
+tmp = os.environ["TMPDIR"]
+os.mkdir(os.path.join(tmp, "nested"))
+with open(os.path.join(tmp, "buffer"), "wb") as f:
+    f.truncate(64 * 1024 * 1024)
+with open(os.path.join(tmp, "nested", "extra"), "wb") as f:
+    f.write(b"x")
+'''
+
+
+def test_tmp_overflow_kills_running_solver(make_algo, tmp_path):
+    algo = make_algo(REJECT_ALL + TMP_OVERFLOW + "time.sleep(30)")
+    run = run_algorithm(algo, "barnhart2000", TINY, time_limit=5, workdir=tmp_path / "w", mem_mode="none")
+    assert run.status == "tmp_limit" and run.tmp_bytes == 64 * 1024 * 1024 + 1
+    assert "/tmp" in run.message and "64 MiB" in run.message
+    assert run.wall_s < 5
+
+
+def test_tmp_overflow_at_exit_scores_zero_even_with_valid_solution(make_algo):
+    public, private = _eval(make_algo(REJECT_ALL + TMP_OVERFLOW))
+    assert public.status == "tmp_limit" and public.score == 0 and public.objective is None
+    assert private.status == "skipped" and private.score == 0
+
+
 def test_crash_and_no_solution(make_algo, tmp_path):
     r = run_algorithm(make_algo("raise ValueError('boom')", "c"), "barnhart2000", TINY, 10, workdir=tmp_path / "w1")
     assert r.status == "crash" and "boom" in r.message

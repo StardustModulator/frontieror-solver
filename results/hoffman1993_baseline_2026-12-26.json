@@ -1,0 +1,144 @@
+{
+  "meta": {
+    "algo_root": "baselines",
+    "time_limit_s": 60,
+    "reserve_seconds": 0,
+    "budgets_s": {
+      "hoffman1993": {
+        "watchdog": 60,
+        "solver": 60
+      }
+    },
+    "jobs": 2,
+    "mem_mode": "both",
+    "wall_s": 113.6,
+    "date": "2026-12-26 09:48:47 IST",
+    "python": "3.12.16"
+  },
+  "summary": {
+    "problems": {
+      "hoffman1993": {
+        "mean_score": 0.8947,
+        "feasible": 6,
+        "instances": 6,
+        "all_feasible": true,
+        "mean_time_share": 0.6249,
+        "mean_runtime_s": 37.49
+      }
+    },
+    "overall_mean_score": 0.8947,
+    "overall_time_share": 0.6249,
+    "passed_problems": 1,
+    "num_problems": 1,
+    "private_only": false
+  },
+  "summary_private_only": {
+    "problems": {
+      "hoffman1993": {
+        "mean_score": 0.8737,
+        "feasible": 5,
+        "instances": 5,
+        "all_feasible": true,
+        "mean_time_share": 0.7491,
+        "mean_runtime_s": 44.95
+      }
+    },
+    "overall_mean_score": 0.8737,
+    "overall_time_share": 0.7491,
+    "passed_problems": 1,
+    "num_problems": 1,
+    "private_only": true
+  },
+  "results": [
+    {
+      "problem": "hoffman1993",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 16.0,
+      "reference": 16.0,
+      "reference_status": "optimal",
+      "runtime_s": 0.226,
+      "time_share": 0.0037606152167427354,
+      "peak_rss_mb": 47.0,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_1",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 657.0,
+      "reference": 657.0,
+      "reference_status": "incumbent",
+      "runtime_s": 55.368,
+      "time_share": 0.9228052725666203,
+      "peak_rss_mb": 155.9,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_2",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 229.0,
+      "reference": 229.0,
+      "reference_status": "optimal",
+      "runtime_s": 1.914,
+      "time_share": 0.03190336404998864,
+      "peak_rss_mb": 65.5,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_3",
+      "public": false,
+      "status": "feasible",
+      "score": 0.3683274021352313,
+      "objective": 562.0,
+      "reference": 207.0,
+      "reference_status": "incumbent",
+      "runtime_s": 55.272,
+      "time_share": 0.9212009362832759,
+      "peak_rss_mb": 199.8,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_4",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 331.0,
+      "reference": 331.0,
+      "reference_status": "incumbent",
+      "runtime_s": 57.562,
+      "time_share": 0.9593584262334237,
+      "peak_rss_mb": 164.8,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "hoffman1993",
+      "instance": "large_instance_5",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 180.0,
+      "reference": 180.0,
+      "reference_status": "optimal",
+      "runtime_s": 54.626,
+      "time_share": 0.9104379949499465,
+      "peak_rss_mb": 188.1,
+      "message": "",
+      "violations": []
+    }
+  ]
+}

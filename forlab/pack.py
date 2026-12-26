@@ -27,13 +27,15 @@ def collect(round_dir: Path, slugs: list[str] | None = None, include_provenance:
     round_dir = Path(round_dir)
     folders = sorted(p for p in round_dir.iterdir() if p.is_dir() and p.name not in SKIP_NAMES and not p.name.startswith("."))
     if slugs:
+        if any(not SLUG_RE.fullmatch(s) for s in slugs):
+            raise PackError("unsafe problem slug")
         missing = [s for s in slugs if not (round_dir / s).is_dir()]
         if missing:
             raise PackError(f"no algorithm folder for: {', '.join(missing)} (a problem without a folder scores 0)")
         folders = [round_dir / s for s in slugs]
     out: dict[str, list[Path]] = {}
     for f in folders:
-        if not SLUG_RE.match(f.name):
+        if not SLUG_RE.fullmatch(f.name):
             raise PackError(f"folder name {f.name!r} does not look like a problem slug")
         if f.is_symlink():
             raise PackError(f"{f} is a symbolic link")
@@ -60,8 +62,14 @@ def collect(round_dir: Path, slugs: list[str] | None = None, include_provenance:
 
 
 def pack(round_dir: Path, output: Path, slugs: list[str] | None = None, include_provenance: bool = False) -> dict:
+    # audit uses collect() and the pack limits.
+    from forlab.audit import audit_dir, audit_summary
+
     round_dir, output = Path(round_dir), Path(output)
     groups = collect(round_dir, slugs, include_provenance)
+    report = audit_dir(round_dir, list(groups))
+    if not report["passed"]:
+        raise PackError(audit_summary(report))
     n, unpacked = 0, 0
     output.parent.mkdir(parents=True, exist_ok=True)
     tmp = output.with_suffix(output.suffix + ".tmp")
