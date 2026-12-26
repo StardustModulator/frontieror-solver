@@ -1,0 +1,462 @@
+{
+  "workflow": "forlab.agent.loop",
+  "workflow_git_commit": "e63197b0e1f01e89f8d939d9079630c4550a57d5",
+  "iterations_run": 9,
+  "timestamp": "2026-12-26T11:43:44.622088+00:00",
+  "config": {
+    "backend": "codex",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "iterations": 3,
+    "time_limit": 60,
+    "eval_instances": null,
+    "held_out": 5,
+    "held_out_size": "large",
+    "seed_from": null,
+    "max_budget_usd": null,
+    "jobs": 2,
+    "agent_timeout_s": 2400,
+    "out_root": null,
+    "runs_root": null,
+    "min_mem_mb": 5000,
+    "quick_limit": 20,
+    "codex_model": "gpt-6.3-astra",
+    "codex_effort": "xhigh",
+    "evolutionary": true,
+    "paradigms": [
+      "exact_mip",
+      "matheuristic",
+      "metaheuristic"
+    ],
+    "population_size": 3,
+    "tasks_dir": "/workspace/frontieror-testing-round",
+    "formulation": "mixed_integer",
+    "bypass_sandbox": false,
+    "split_seed": 42,
+    "enforce_promotion_gates": true,
+    "ood_fallback": true,
+    "use_frozen_references": true,
+    "max_rss_mb": 3200.0,
+    "max_generalization_gap": 0.05,
+    "min_score_lift": 0.0001,
+    "min_time_share_cut": 0.05
+  },
+  "run_dir": "/workspace/frontieror-solver/runs/agent/wang2019_lmts/20261226-140735-289286",
+  "eval_summary": "Dev 7/7 feasible, official 1.8689, mean time share 0.053 | Held-out 10/10 feasible, official 1.9030, mean time share 0.256",
+  "public_instances": [
+    "tiny_instance"
+  ],
+  "dev_instances": [
+    "gen_s1005_medium",
+    "gen_s1005_large",
+    "ood_degenerate_dev_s1042",
+    "ood_scale_up_dev_s1142",
+    "ood_density_extreme_dev_s1242",
+    "ood_tight_cliff_dev_s1342",
+    "ood_numeric_scale_dev_s1442"
+  ],
+  "held_out_instances": [
+    "gen_s1003_large",
+    "gen_s1001_large",
+    "gen_s1002_large",
+    "gen_s1004_large",
+    "gen_s1000_large",
+    "ood_degenerate_heldout_s5042",
+    "ood_scale_up_heldout_s5142",
+    "ood_density_extreme_heldout_s5242",
+    "ood_tight_cliff_heldout_s5342",
+    "ood_numeric_scale_heldout_s5442"
+  ],
+  "eval": [
+    {
+      "problem": "wang2019_lmts",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": null,
+      "objective": 14.0,
+      "reference": null,
+      "reference_status": null,
+      "runtime_s": 0.109,
+      "time_share": 0.0018095362667130152,
+      "peak_rss_mb": 22.5,
+      "message": "",
+      "violations": [],
+      "pairwise_score": 1.0
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1005_medium",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 726.0,
+      "reference": 1934.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 1.628,
+      "time_share": 0.02712598054980238,
+      "peak_rss_mb": 183.4,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1005_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 6445.0,
+      "reference": 32320.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 6.074,
+      "time_share": 0.1012409450833123,
+      "peak_rss_mb": 148.8,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_degenerate_dev_s1042",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 40.0,
+      "reference": 354.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 0.107,
+      "time_share": 0.001783223683257044,
+      "peak_rss_mb": 23.0,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_scale_up_dev_s1142",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 460.0,
+      "reference": 1689.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 0.89,
+      "time_share": 0.014832728799956386,
+      "peak_rss_mb": 120.5,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_density_extreme_dev_s1242",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 2891.0,
+      "reference": 7896.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 8.617,
+      "time_share": 0.14362486834991917,
+      "peak_rss_mb": 123.5,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_tight_cliff_dev_s1342",
+      "public": false,
+      "status": "feasible",
+      "score": 1.082579867389994,
+      "objective": 3318.0,
+      "reference": 3592.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 0.473,
+      "time_share": 0.00788581490002495,
+      "peak_rss_mb": 102.6,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_numeric_scale_dev_s1442",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 62207610262.0,
+      "reference": 1330035219796.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 4.618,
+      "time_share": 0.07696066748321755,
+      "peak_rss_mb": 139.2,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1003_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 6739.0,
+      "reference": 32227.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 7.941,
+      "time_share": 0.13234704736654143,
+      "peak_rss_mb": 155.6,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1001_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 6247.0,
+      "reference": 29076.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 6.204,
+      "time_share": 0.10340633113325264,
+      "peak_rss_mb": 149.9,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1002_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 5398.0,
+      "reference": 29778.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 3.845,
+      "time_share": 0.06407865236663686,
+      "peak_rss_mb": 147.0,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1004_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 6479.0,
+      "reference": 31289.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 6.058,
+      "time_share": 0.10096921959993779,
+      "peak_rss_mb": 153.0,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1000_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 6443.0,
+      "reference": 33500.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 5.356,
+      "time_share": 0.08926357448338725,
+      "peak_rss_mb": 154.4,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_degenerate_heldout_s5042",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 160.0,
+      "reference": 5220.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 0.107,
+      "time_share": 0.001788528416849052,
+      "peak_rss_mb": 22.8,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_scale_up_heldout_s5142",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 8245.0,
+      "reference": 38710.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 11.792,
+      "time_share": 0.19652950608336445,
+      "peak_rss_mb": 162.6,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_density_extreme_heldout_s5242",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 78548.0,
+      "reference": 429981.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 54.658,
+      "time_share": 0.9109653948165942,
+      "peak_rss_mb": 124.6,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_tight_cliff_heldout_s5342",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0296197601721842,
+      "objective": 19514.0,
+      "reference": 20092.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 2.761,
+      "time_share": 0.04601907898322679,
+      "peak_rss_mb": 107.3,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_numeric_scale_heldout_s5442",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 1299010521103.0,
+      "reference": 38197377392423.0,
+      "reference_status": "frozen_witness",
+      "runtime_s": 54.778,
+      "time_share": 0.9129748573999678,
+      "peak_rss_mb": 363.4,
+      "message": "",
+      "violations": []
+    }
+  ],
+  "held_out_scores": {
+    "official": 1.9029619760172185
+  },
+  "held_out_score": 1.9029619760172185,
+  "synthesis_status": {
+    "mode": "llm_witness",
+    "llm_succeeded": true,
+    "error": null,
+    "warnings": [],
+    "buckets": {
+      "degenerate": [
+        "ood_degenerate_heldout_s5042",
+        "ood_degenerate_dev_s1042"
+      ],
+      "scale_up": [
+        "ood_scale_up_heldout_s5142",
+        "ood_scale_up_dev_s1142"
+      ],
+      "density_extreme": [
+        "ood_density_extreme_heldout_s5242",
+        "ood_density_extreme_dev_s1242"
+      ],
+      "tight_cliff": [
+        "ood_tight_cliff_heldout_s5342",
+        "ood_tight_cliff_dev_s1342"
+      ],
+      "numeric_scale": [
+        "ood_numeric_scale_heldout_s5442",
+        "ood_numeric_scale_dev_s1442"
+      ]
+    },
+    "unavailable_buckets": [],
+    "ood_dev_count": 5,
+    "ood_held_out_count": 5
+  },
+  "unavailable_buckets": [],
+  "promotion_gates": {
+    "passed": true,
+    "failed_gates": [],
+    "gates": {
+      "public_and_rss": {
+        "passed": true,
+        "public_ok": true,
+        "max_rss_mb": 363.4,
+        "limit_mb": 3200.0
+      },
+      "ood_zero_tolerance": {
+        "passed": true,
+        "held_out_count": 10,
+        "all_feasible": true,
+        "held_out_score": 1.9029619760172185,
+        "ood_buckets": {
+          "degenerate": true,
+          "scale_up": true,
+          "density_extreme": true,
+          "tight_cliff": true,
+          "numeric_scale": true
+        },
+        "missing_buckets": [],
+        "unavailable_buckets": [],
+        "available_buckets": [
+          "degenerate",
+          "scale_up",
+          "density_extreme",
+          "tight_cliff",
+          "numeric_scale"
+        ],
+        "held_out_required": true,
+        "ood_required": true
+      },
+      "generalization_gap": {
+        "passed": true,
+        "reference_scored": true,
+        "gap": 0.0,
+        "limit": 0.05
+      },
+      "incumbent_improvement": {
+        "passed": true,
+        "first_incumbent": true,
+        "candidate_score": 1.9029619760172185,
+        "candidate_time_share": 0.163
+      },
+      "audit_compat": {
+        "passed": true,
+        "audit_passed": true,
+        "bytes": 133665,
+        "limit_bytes": 4194304,
+        "problems": []
+      }
+    }
+  },
+  "human_edits": "none (algorithms/* is written only by forlab.agent.loop.save_algorithm)",
+  "backend": "codex",
+  "model": "gpt-6.3-astra",
+  "effort": "xhigh",
+  "iteration": 9,
+  "prompt_sha256": "48811572f762afeec76b5c53ae5e9030ac07e5f3b3fdf0594a510d8eb125de87",
+  "session_id": "01a2b217-2407-78c3-a35e-ec095bfb9169",
+  "dev_score": 1.8689399810557135,
+  "dev_scores": {
+    "official": 1.8689399810557135
+  },
+  "paradigm": "metaheuristic",
+  "generation": 3,
+  "parent_ids": [
+    "iter-6",
+    "iter-5"
+  ],
+  "solve_py_sha256": "b6fa60b82bbc5ee72c4b4015f95d170b8b436b0047f7830b40b2e4a0b7aacb1d",
+  "files": {
+    "solve.py": "b6fa60b82bbc5ee72c4b4015f95d170b8b436b0047f7830b40b2e4a0b7aacb1d"
+  }
+}
