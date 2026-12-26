@@ -422,7 +422,8 @@ def test_starter_stage_two_evolves_and_saves_the_audited_winner(packet, tmp_path
     problem = SimpleNamespace(slug=packet.slug, objective="maximize", description=packet.text("problem_description.txt"),
                               instance_schema=packet.text("instance_schema.json"),
                               solution_schema=packet.text("solution_schema.json"), instances=packet.instances, checker=None)
-    solver = make_algo(f'json.dump({SAMPLE!r}, open(a.output, "w"))') / "solve.py"
+    # Empty selection stays feasible on OOD variants whose weights exceed the budget.
+    solver = make_algo('json.dump({"objective_value": 0, "selected": []}, open(a.output, "w"))') / "solve.py"
     calls = []
 
     def model_call(self, prompt, workdir, **kwargs):
@@ -454,7 +455,16 @@ def check_decisions(instance, solution):
     winner = tools.runs_dir / "winners" / problem.slug
     tools.save.assert_called_once_with((winner / "solve.py").read_text(), add_data_loader=False)
     proof = json.loads((winner / "provenance.json").read_text())
-    assert len(proof["dev_instances"]) == 2 and len(proof["held_out_instances"]) == 1
+    assert len(proof["dev_instances"]) >= 2 and len(proof["held_out_instances"]) >= 1
+    unavailable = set(
+        proof.get("unavailable_buckets")
+        or (proof.get("synthesis_status") or {}).get("unavailable_buckets")
+        or []
+    )
+    ood_held = [name for name in proof["held_out_instances"] if name.startswith("ood_")]
+    assert len(ood_held) == 5 - len(unavailable)
+    assert len(ood_held) >= 1
+    assert not any(any(bucket in name for bucket in unavailable) for name in ood_held)
     assert all(row["status"] == "feasible" for row in proof["eval"])
     for prompt in calls:
         assert_no_leakage(prompt, proof["held_out_instances"])

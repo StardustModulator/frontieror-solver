@@ -28,19 +28,31 @@ def _downloaded_problem(folder: Path) -> Problem:
     if meta["slug"] != folder.name or not index:
         raise ValueError("Problem slug mismatch or no public instances")
     instances = []
+    limits: list[int] = []
     for item in index:
         if Path(item["file"]).name != item["file"] or Path(item["name"]).name != item["name"]:
             raise ValueError("Invalid instance path")
-        instances.append(Instance(item["name"], folder / "instances" / item["file"], is_public=True))
-    limits = {int(item["time_limit_s"]) for item in index}
-    if len(limits) != 1 or min(limits) <= 0:
-        raise ValueError("Expected one positive time limit for this problem")
-    return Problem(folder.name, folder, normalize_direction(meta["objective"]), limits.pop(), instances)
+        inst_limit = int(item["time_limit_s"])
+        if inst_limit <= 0:
+            raise ValueError("Expected positive time_limit_s for every instance")
+        limits.append(inst_limit)
+        instances.append(
+            Instance(item["name"], folder / "instances" / item["file"], is_public=True, time_limit_s=inst_limit)
+        )
+    formulation = meta.get("formulation_type")
+    if isinstance(formulation, str):
+        formulation = formulation.strip() or None
+    else:
+        formulation = None
+    return Problem(
+        folder.name, folder, normalize_direction(meta["objective"]), max(limits), instances,
+        formulation_type=formulation,
+    )
 
 
 def _evaluate(
     folder: Path, output: Path, algo_root: Path | None, time_limit: int | None, slots: CpuSlots,
-    agent_config: loop.AgentConfig | None,
+    agent_config: loop.AgentConfig | None, include_ood: bool = False,
 ) -> dict:
     slug = folder.name
     algo = (algo_root or paths.ALGORITHMS) / slug
@@ -56,12 +68,35 @@ def _evaluate(
     if not problem.instances:
         raise ValueError("No instances found")
     checker = problem.checker
+    agent_held_out_score = None
+    agent_ood_ok = None
+    kept_incumbent = False
     if agent_config is not None:
-        cfg = replace(agent_config, time_limit=time_limit or problem.time_limit_s)
+        cfg = replace(
+            agent_config,
+            time_limit=time_limit if time_limit is not None else agent_config.time_limit,
+        )
         result = loop.run_agent(slug, cfg)
         if not result.get("best"):
-            raise ValueError(f"Agent produced no algorithm ({result.get('stopped') or 'no candidate'})")
-        algo = Path(result["best"]["path"])
+            blocked = result.get("blocked_candidate") or {}
+            failed_gates = blocked.get("failed_gates") or (result.get("promotion_gates") or {}).get("failed_gates") or []
+            incumbent = (algo_root or paths.ALGORITHMS) / slug / "solve.py"
+            if "incumbent_improvement" in failed_gates and incumbent.is_file():
+                algo = incumbent.parent
+                kept_incumbent = True
+            else:
+                raise ValueError(f"Agent produced no algorithm ({result.get('stopped') or 'no candidate'})")
+        else:
+            kept_incumbent = False
+            algo = Path(result["best"]["path"])
+        if result.get("best"):
+            agent_held_out_score = result["best"].get("held_out_score")
+        elif kept_incumbent:
+            inc_score, _inc_ts = loop._load_incumbent_metrics(algo.parent, slug)
+            agent_held_out_score = inc_score
+        gates = result.get("promotion_gates") or {}
+        if "gates" in gates and "ood_zero_tolerance" in gates["gates"]:
+            agent_ood_ok = bool(gates["gates"]["ood_zero_tolerance"]["passed"])
         if not checker.is_file() and result.get("workdir"):
             # Reuse the checker tested by this agent, including any synthesized decision model.
             checker = Path(result["workdir"]) / "self_checker.py"
@@ -76,7 +111,35 @@ def _evaluate(
         row["violations"] = [redact(v) for v in row["violations"]]
     (output / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
     stats = summarize(results)["problems"][slug]
-    return {"status": "ok" if stats["all_feasible"] else "failed", "score": stats["mean_score"]}
+    ood_feasible = agent_ood_ok
+    if include_ood and stats["all_feasible"]:
+        try:
+            suite = synthesis.synthesize_ood_suite(problem, output / "ood_suite", backend=None, seed=42)
+            if suite.held_out:
+                ood_res = evaluate_problem(
+                    algo, problem, suite.held_out, time_limit=time_limit, jobs=1, slots=slots,
+                    skip_after_public_failure=False, checker=checker,
+                )
+                ood_rows = [r.to_dict() for r in ood_res]
+                for row in ood_rows:
+                    row["message"] = redact(row["message"])
+                    row["violations"] = [redact(v) for v in row["violations"]]
+                (output / "ood_results.json").write_text(json.dumps(ood_rows, indent=2) + "\n")
+                ood_feasible = all(r.status == "feasible" for r in ood_res)
+        except Exception as exc:
+            ood_feasible = False
+            (output / "ood_error.txt").write_text(redact(str(exc)) + "\n")
+    ok = stats["all_feasible"] and (ood_feasible is not False)
+    if kept_incumbent and ok:
+        status = "kept_incumbent"
+    else:
+        status = "ok" if ok else "failed"
+    out = {"status": status, "score": stats["mean_score"]}
+    if ood_feasible is not None:
+        out["ood_feasible"] = ood_feasible
+    if agent_held_out_score is not None:
+        out["held_out_score"] = agent_held_out_score
+    return out
 
 
 def run_round(
@@ -92,6 +155,12 @@ def run_round(
     backend: str | None = None,
     evolutionary: bool | None = None,
     iterations: int | None = None,
+    codex_model: str | None = None,
+    codex_effort: str | None = None,
+    population_size: int | None = None,
+    held_out: int | None = None,
+    agent_timeout_s: int | None = None,
+    include_ood: bool = False,
     out_root: Path | str | None = None,
 ) -> dict:
     """Run each problem directory once and return the contents of round_summary.json.
@@ -123,6 +192,11 @@ def run_round(
             backend=backend if backend is not None else base.backend,
             evolutionary=evolutionary if evolutionary is not None else base.evolutionary,
             iterations=iterations if iterations is not None else base.iterations,
+            codex_model=codex_model if codex_model is not None else base.codex_model,
+            codex_effort=codex_effort if codex_effort is not None else base.codex_effort,
+            population_size=population_size if population_size is not None else base.population_size,
+            held_out=held_out if held_out is not None else base.held_out,
+            agent_timeout_s=agent_timeout_s if agent_timeout_s is not None else base.agent_timeout_s,
             out_root=Path(out_root or base.out_root or output / "algorithms").resolve(),
             runs_root=base.runs_root or output / "agent",
         )
@@ -148,6 +222,7 @@ def run_round(
             time_limit=time_limit,
             slots=CpuSlots(workers),
             agent_config=cfg,
+            include_ood=include_ood,
         )
 
     def one(folder: Path) -> dict:
@@ -163,6 +238,10 @@ def run_round(
                 raise ValueError("Invalid problem score")
             status = result.get("status", "error" if result.get("error") else "ok")
             row = {"status": redact(str(status)), "score": score}
+            if "ood_feasible" in result:
+                row["ood_feasible"] = result["ood_feasible"]
+            if "held_out_score" in result:
+                row["held_out_score"] = result["held_out_score"]
             if result.get("error"):
                 row["error"] = redact(str(result["error"]))
         except (Exception, SystemExit) as exc:
@@ -172,7 +251,7 @@ def run_round(
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         problems = {p.name: row for p, row in zip(folders, pool.map(one, folders))}
-    passed = sum(row["status"] == "ok" for row in problems.values())
+    passed = sum(row["status"] in ("ok", "kept_incumbent") for row in problems.values())
     summary = {
         "workers": workers,
         "wall_s": round(time.monotonic() - start, 6),

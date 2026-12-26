@@ -167,7 +167,7 @@ def cmd_api(a):
             result = api.pull_round(round_id=a.round_id, dest=a.dest)
         elif a.action == "submit":
             if not a.confirm and not a.dry_run:
-                raise ValueError("Uploads count toward the 1/day Mon-Fri quota. Use --confirm to submit or --dry-run to check locally.")
+                raise ValueError("Uploads count toward the Stage-1 quota (1/day, 7/week; Testing 4/day). Use --confirm to submit or --dry-run to check locally.")
             requirements = a.requirements_file.read_text() if a.requirements_file else a.requirements
             result = api.submit(a.zip_path, round_id=a.round_id, docker_image=a.docker_image,
                                 requirements=requirements, acknowledge_missing=a.acknowledge_missing, dry_run=a.dry_run)
@@ -185,8 +185,18 @@ def cmd_round_run(a):
 
     options = {}
     if a.solve:
-        options = dict(solve=True, backend=a.backend, evolutionary=a.evolutionary, iterations=a.iterations,
-                       out_root=a.out_root)
+        options = dict(
+            solve=True,
+            backend=a.backend,
+            evolutionary=a.evolutionary,
+            iterations=a.iterations,
+            codex_model=a.codex_model,
+            codex_effort=a.codex_effort,
+            population_size=a.population_size,
+            held_out=a.held_out,
+            agent_timeout_s=a.agent_timeout,
+            out_root=a.out_root,
+        )
     try:
         summary = run_round(
             a.round_dir, a.out_dir, workers=a.workers, algo_root=a.algo_root, time_limit=a.time_limit,
@@ -282,10 +292,16 @@ def main(argv=None):
     from forlab.agent.evolution import PARADIGMS
 
     def agent_options(sp):
-        sp.add_argument("--backend", default="claude", choices=["claude", "codex", "failover", "auto", "mock"],
-                        help="failover/auto try Codex then Claude. Codex requires external isolation")
+        sp.add_argument("--backend", default="codex", choices=["claude", "codex", "failover", "auto", "mock"],
+                        help="default: codex. failover/auto try Codex then Claude.")
         sp.add_argument("--iterations", type=int, default=3, help="linear iterations or evolutionary generations")
-        sp.add_argument("--evolutionary", action="store_true", help="evolve candidates across solver paradigms")
+        sp.add_argument("--evolutionary", action=argparse.BooleanOptionalAction, default=True,
+                        help="evolve candidates across solver paradigms (default: True; pass --no-evolutionary for linear)")
+        sp.add_argument("--codex-model", default=CODEX_MODEL)
+        sp.add_argument("--codex-effort", default=CODEX_EFFORT)
+        sp.add_argument("--population-size", type=int, default=3, help="total candidates per evolutionary generation")
+        sp.add_argument("--held-out", type=int, default=2, help="extra generated holdouts per problem")
+        sp.add_argument("--agent-timeout", type=int, default=2400, help="seconds per agent call")
 
     sp = sub.add_parser("agent", help="generate and evaluate algorithms/<slug>/solve.py")
     sp.add_argument("slugs", nargs="+")
@@ -293,17 +309,13 @@ def main(argv=None):
     agent_options(sp)
     sp.add_argument("--model", default=CLAUDE_MODEL, help="Claude model, including on failover")
     sp.add_argument("--effort", default=CLAUDE_EFFORT, help="Claude effort, including on failover")
-    sp.add_argument("--codex-model", default=CODEX_MODEL)
-    sp.add_argument("--codex-effort", default=CODEX_EFFORT)
     sp.add_argument("--paradigms", nargs="+", choices=PARADIGMS, default=PARADIGMS)
-    sp.add_argument("--population-size", type=int, default=3, help="total candidates per evolutionary generation")
-    sp.add_argument("--time-limit", type=int, default=60)
+    sp.add_argument("--time-limit", type=int, default=None,
+                    help="seconds (default: inherit each problem/instance time_limit_s)")
     sp.add_argument("--instance", nargs="*", help="benchmark pool before splitting (default all)")
-    sp.add_argument("--held-out", type=int, default=2, help="extra generated holdouts per problem")
     sp.add_argument("--seed-from", default=None, help="optional folder whose solve.py the agent may start from")
     sp.add_argument("--max-budget-usd", type=float, default=None)
     sp.add_argument("--jobs", type=int, default=2)
-    sp.add_argument("--agent-timeout", type=int, default=2400, help="seconds per agent call")
     sp.add_argument("--split-seed", type=int, default=42,
                     help="seed for the dev/held-out split (default 42; change it for repeated runs)")
     sp.set_defaults(fn=cmd_agent)
@@ -321,7 +333,7 @@ def main(argv=None):
     archive = submit.add_mutually_exclusive_group(required=True)
     archive.add_argument("zip_path", nargs="?", type=Path, default=argparse.SUPPRESS, metavar="ZIP")
     archive.add_argument("--zip-path", "--zip", type=Path, metavar="ZIP")
-    submit.add_argument("--confirm", action="store_true", help="authorize an upload against the 1/day Mon-Fri quota")
+    submit.add_argument("--confirm", action="store_true", help="authorize an upload against the Stage-1 quota (1/day, 7/week; Testing 4/day)")
     submit.add_argument("--dry-run", action="store_true", help="check locally without contacting the portal or checking the round")
     submit.add_argument("--docker-image", default="python-3.12", choices=["python-3.12", "python-3.14"])
     deps = submit.add_mutually_exclusive_group()

@@ -43,7 +43,7 @@ def _public_packet(problem, root: Path) -> int:
         if target.exists() or src.name == "index.json" or name != Path(name).name or name in {"", ".."}:
             raise ValueError(f"invalid public instance name {name!r}")
         shutil.copyfile(src, target)
-        index.append({"name": name, "file": src.name, "time_limit_s": int(getattr(inst, "time_limit_s", 60))})
+        index.append({"name": name, "file": src.name, "time_limit_s": int(getattr(inst, "time_limit_s", None) or 60)})
     if not index:
         raise ValueError("the starter provided no public instances")
     (folder / "index.json").write_text(json.dumps(index))

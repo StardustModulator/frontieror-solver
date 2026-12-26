@@ -11,22 +11,31 @@ from forlab.agent.evolution import CandidateRecord, internal_budget_s
 PACKAGES = "numpy, scipy, pandas, networkx, ortools (9.15), pulp, highspy (1.15.1), pyomo, and the standard library"
 
 SOLVER_GUARD = """\
-## Hard wall-clock guard and progressive incumbent writes
+## Hard wall-clock guard, watchdog, early-exit & anytime solver anatomy
 These requirements override any looser timing advice in notes or parent solvers.
-- Record t0 = time.monotonic() immediately after importing time, before heavy imports and parsing.
+- Record t0 = time.monotonic() immediately after importing time, BEFORE heavy imports and JSON parsing.
   Use the actual --time-limit in seconds. Set deadline = t0 + time_limit - max(3.5, 0.08 * time_limit).
   Exit with code 0 by this deadline. A process alive at the external limit scores 0 even with a solution on disk.
-- Check time.monotonic() inside every expensive loop. Subtract validation, write and shutdown time from
-  the remaining budget before each solver call. Skip work that cannot finish, including JIT compilation.
-  Cap native solver time, use short batches and keep the last valid incumbent if improvement fails.
-- Write a feasible seed immediately to --output (solution.json), before expensive optimization. On every
-  better feasible incumbent, recompute objective_value from its decisions and publish atomically again.
-  Write one complete JSON object to a temporary file beside the output and close it before os.replace.
-  For example, with output equal to the --output string, use
+- Start a daemon watchdog thread once a legal incumbent is atomically saved on disk: have it sleep until
+  deadline + 0.5 and call os._exit(0) so C++ solver hangs (e.g., HiGHS ignoring its time limit) can never
+  cause a timeout zero.
+- Write a legal feasible fallback solution in < 2 s to --output (solution.json) via atomic os.replace BEFORE any heavy optimization.
+  On every better feasible incumbent, recompute objective_value from its decisions and publish atomically again.
+  Write one complete JSON object to a temporary file beside the output and close it before os.replace:
       tmp = output + ".tmp"
       with open(tmp, "w") as f:
           json.dump(incumbent, f, allow_nan=False)
       os.replace(tmp, output)
+- Immediate early-exit on proven optimality: if an exact MIP/CP-SAT solver proves optimality (mip_gap <= 1e-9),
+  publish the incumbent and exit 0 immediately to win the time_share tiebreak.
+- Runtime regime router: inspect instance structure (n, m, density, tightness, T) at runtime and dispatch
+  Exact MIP/CP-SAT (small/structured), Matheuristic (medium), or Incremental Metaheuristic (large/dense).
+- Check time.monotonic() inside every expensive loop. Cap native solver time, use short batches and keep
+  the last valid incumbent if improvement fails.
+- NEVER import highspy and ortools in the same Python process (duplicate HiGHS C++ symbols crash or corrupt
+  runs). For a 2-core portfolio using both, isolate each solver in its own spawned worker via
+  multiprocessing.get_context("spawn") (do not import subprocess, which fails the submission audit) and
+  import each solver only inside its worker function.
 """
 
 TASK = """\
@@ -36,8 +45,10 @@ possible within the time limit. You are working in the folder that contains:
 
 - `problem/problem_description.txt`, `problem/instance_schema.json`, `problem/solution_schema.json`
 - `problem/feasibility_check.py` when published, or the workflow's independent self-checker if supplied
-- `instances/*.json`: public instances (the private scoring instances are different but follow the same schema
-  and similar sizes: {sizes})
+- `instances/*.json`: public instances ({sizes}). **<1% Known-Sample Rule:** these public samples are <1% of
+  the test distribution. Private scoring instances follow the same schema but can be arbitrarily larger (5x-20x+),
+  much sparser (<5%) or denser (>60%), tighter (1.01x-1.05x feasibility cliffs), degenerate (n=1, equal costs),
+  or numerically rescaled (1e-3x to 1e4x). Never hardcode constants or branch thresholds to public instance sizes.
 - `notes/*.md`: technique notes from our workflow library (optional reading)
 - `quicktest.py`: run `{python} quicktest.py instances/<name>.json <seconds>` to run your program on one instance
   and check it with the checker (keep test runs short: at most {quick_limit} s, one at a time)
@@ -109,9 +120,10 @@ quicktest.py on practice/*.json at the full time limit (one run at a time), then
 FORMULATIONS = ("combinatorial", "mixed_integer", "quadratic", "stochastic", "robust_bilevel")
 PARADIGM_GUIDANCE = {
     "exact_mip": (
-        "Build a sparse exact model. Choose highspy, optional pyscipopt or ortools CP-SAT. "
-        "NEVER import highspy and ortools together in the same module or process. "
-        "Tighten bounds, warm-start from the feasible seed and validate incumbents even on early termination."
+        "Build a sparse exact model using installed highspy (1.15.1), ortools CP-SAT (9.15), scipy.optimize.milp, "
+        "or pulp/pyomo. NEVER import highspy and ortools together in the same module or process. "
+        "Tighten bounds, warm-start from the feasible seed, exit 0 immediately when mip_gap <= 1e-9, "
+        "and validate incumbents even on early termination."
     ),
     "matheuristic": (
         "Use a heuristic incumbent and bounded mathematical subproblems. Try LP reduced-cost cores, "
@@ -119,9 +131,9 @@ PARADIGM_GUIDANCE = {
         "Retain incumbent support and relax heuristic fixings when progress stalls."
     ),
     "metaheuristic": (
-        "Design an incremental search using ALNS / LNS, HGS, tabu search or simulated annealing (SA). "
-        "Cache feasibility and move deltas, seed randomness and check deltas against full recomputation. "
-        "Use short numba JIT kernels only if available and compilation fits the remaining budget."
+        "Design an incremental search using ALNS / LNS, HGS, tabu search or simulated annealing (SA) with "
+        "vectorized numpy/scipy and networkx where helpful. Cache feasibility and move deltas, seed randomness "
+        "and check deltas against full recomputation."
     ),
 }
 
@@ -207,12 +219,24 @@ def build_generator_synthesis_prompt(slug: str = "", description: str = "", inst
     return f"""\
 Write generator.py for {slug or 'the current problem'} in the work directory, outside candidate/.
 Use only the public problem description, instance schema and instances/*.json as examples.
-Implement generate(seed: int, size: str = "medium") -> dict with local seeded randomness. Support tiny, small,
-medium and large. Match schema types, index bases, dimensions, units, correlations and numeric ranges.
-Vary density and tightness, include edge cases and construct a feasible witness before deriving constraints
-where possible. Return only instance fields. Never copy a public instance or expose the witness to the solver.
-Test JSON round trips, schema consistency, repeatability and variation over multiple seeds and sizes.
-Use separate practice seeds and leave held-out generation to the workflow.
+Implement BOTH:
+1. generate(seed: int, regime: str = "scale_up", scale: str = "medium", *, size: str | None = None) -> dict
+   (if size is passed, treat it as scale for backward compatibility) with local seeded randomness.
+2. witness(data: dict) -> dict returning a certified feasible solution (matching solution_schema.json and
+   passing the published checker) for any instance produced by generate().
+
+Cover all 5 adversarial OOD regimes:
+- "degenerate": boundary cases (n=1 / minimal size, zero optional fees/costs, equal-cost symmetry).
+- "scale_up": true 5x-20x structural scale-up with distinct seeded parameters (never naive identical tiling).
+- "density_extreme": sparsity (<5%) and density (>60%) extremes.
+- "tight_cliff": tight feasibility cliff (1.01x-1.05x witness capacity / budget slack).
+- "numeric_scale": numerical-scale shifts (1e-3x and 1e4x respecting integer/float schema types).
+
+Support scales tiny, small, medium and large. Match schema types, index bases, dimensions, units,
+correlations and numeric ranges. Return only instance fields from generate() (never expose the witness
+to the solver). Test JSON round trips, schema consistency, witness checker feasibility, repeatability and
+variation over multiple seeds, regimes and scales. Use separate practice seeds and leave held-out
+generation to the workflow.
 
 ## Public description and instance schema (also in problem/)
 {description}
@@ -220,7 +244,6 @@ Use separate practice seeds and leave held-out generation to the workflow.
 
 If you test a solver on generated instances, verify that it follows this contract.
 {SOLVER_GUARD}"""
-
 
 def build_self_checker_prompt(slug: str = "", description: str = "", instance_schema: str = "",
                               solution_schema: str = "") -> str:

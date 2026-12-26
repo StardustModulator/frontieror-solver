@@ -108,8 +108,10 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
     """Evaluate one algorithm folder on a problem. Public instances run first; if one fails, the remaining
     instances are skipped and score 0 (the official rule) unless skip_after_public_failure is False."""
     instances = instances if instances is not None else problem.instances
-    time_limit = time_limit or problem.time_limit_s
-    solver_budget(time_limit, reserve_seconds)  # reject a bad reserve before any run
+    default_limit = time_limit or problem.time_limit_s
+    for inst in instances:
+        inst_limit = time_limit if time_limit is not None else (inst.time_limit_s or default_limit)
+        solver_budget(inst_limit, reserve_seconds)  # reject a bad reserve before any run
     public_names = {i.name for i in instances if i.public}
     public_names.update(public or DEFAULT_PUBLIC)
     pub = [i for i in instances if i.name in public_names]
@@ -118,9 +120,10 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
     slots = slots or CpuSlots(jobs)
 
     def one(inst: Instance, is_public: bool) -> InstanceEval:
+        inst_limit = time_limit if time_limit is not None else (inst.time_limit_s or default_limit)
         slot = slots.acquire()
         try:
-            r = evaluate_instance(algo_dir, problem, inst, time_limit, is_public, cpus=slot, keep_work=keep_work,
+            r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
                                   mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker)
         finally:
             slots.release(slot)
