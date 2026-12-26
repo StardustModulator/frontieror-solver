@@ -40,10 +40,12 @@ class RecordingMock(MockBackend):
         self.prompts = []
         self.sessions = []
         self.parents = []
+        self.workdirs = []
 
     def run(self, prompt, workdir, session_id=None, log_path=None):
         self.prompts.append(prompt)
         self.sessions.append(session_id)
+        self.workdirs.append(workdir)
         marker = workdir / "candidate" / "parent.txt"
         self.parents.append(marker.read_text() if marker.exists() else None)
         assert not (workdir / "heldout").exists()
@@ -55,7 +57,7 @@ class RecordingMock(MockBackend):
 
 def test_evolutionary_archive_and_elite_lineage(tmp_path):
     backend = RecordingMock()
-    cfg = config(tmp_path, evolutionary=True, population_size=3, eval_instances=["tiny_instance"])
+    cfg = config(tmp_path, evolutionary=True, population_size=3, eval_instances=["tiny_instance"], formulation="quadratic")
     result = run_agent(SLUG, cfg, backend)
     work, history, prov = artifacts(result)
     archive = EvolutionaryArchive.from_dict(read(work / "archive.json"))
@@ -64,6 +66,8 @@ def test_evolutionary_archive_and_elite_lineage(tmp_path):
     assert [step["paradigm"] for step in history] == list(PARADIGMS) * 2
     assert backend.sessions == [None] * len(history)
     assert "Seed this island" in backend.prompts[0]
+    assert all("QUBO" in prompt for prompt in backend.prompts)
+    assert "iter-1/solve.py" in backend.prompts[1]
     assert "targeted mutation" in backend.prompts[1]
     assert "Perform crossover" in backend.prompts[2]
     assert "Timeout margin" in backend.prompts[2]
@@ -87,7 +91,7 @@ def row(problem, inst, score, objective=None, reference=1.0, status="feasible"):
 
 
 @pytest.mark.parametrize("evolutionary", [False, True])
-def test_only_dev_reaches_backend_and_held_out_picks_winner(tmp_path, monkeypatch, evolutionary):
+def test_only_dev_selects_winner_then_held_out_runs_once(tmp_path, monkeypatch, evolutionary):
     backend = RecordingMock()
     cfg = config(tmp_path, evolutionary=evolutionary, population_size=1, iterations=3)
     dev, held = split_dev_held_out(load_problem(SLUG).instances)
@@ -111,24 +115,88 @@ def test_only_dev_reaches_backend_and_held_out_picks_winner(tmp_path, monkeypatc
     work, history, prov = artifacts(result)
     assert guard.call_count == len(backend.prompts) == 3
     assert backend.sessions == ([None] * 3 if evolutionary else [None, "mock-session", "mock-session"])
-    assert [it for it, _ in evaluations] == [1, 2, 3, 1, 2, 3]
+    dev_names = ["tiny_instance", *(i.name for i in dev)]
+    assert evaluations == [(1, dev_names), (2, dev_names), (3, dev_names), (1, held_names)]
     for prompt, call in zip(backend.prompts, guard.call_args_list, strict=True):
         assert call.args == (prompt, held_names)
         assert all(value not in prompt for value in [*held_names, "0.1234", "0.9876", "0.5678", "7654321"])
     for record in [prov, *history]:
         assert record["public_instances"] == ["tiny_instance"]
         assert set(record["dev_instances"]) == {i.name for i in dev}
-        assert record["held_out_instances"] == held_names
         assert set(record["dev_instances"]).isdisjoint(held_names)
-    assert result["best"]["iteration"] == prov["iteration"] == 2
-    assert (Path(result["best"]["path"]) / "parent.txt").read_text() == "iter-2"
-    assert prov["dev_score"] == pytest.approx(0.2)
-    assert prov["held_out_score"] == pytest.approx(0.9876)
+    assert prov["held_out_instances"] == held_names
+    assert result["best"]["iteration"] == prov["iteration"] == 1
+    assert (Path(result["best"]["path"]) / "parent.txt").read_text() == "iter-1"
+    assert prov["dev_score"] == pytest.approx(0.9)
+    assert prov["held_out_score"] == pytest.approx(0.1234)
     assert history[0]["dev_score"] > history[1]["dev_score"]
+    assert all(e["held_out_score"] is None and "held_out_instances" not in e for e in history)
+    assert all(r["instance"] in dev_names for e in history for r in e["eval"])
+    assert [r["instance"] for r in prov["eval"]] == dev_names + held_names
     if evolutionary:
         archive = EvolutionaryArchive.from_dict(read(work / "archive.json"))
-        assert archive.best_candidate().id == "iter-2"
-        assert archive.best_candidate(use_held_out=False).id == "iter-1"
+        assert archive.best_candidate().id == "iter-1"
+        assert archive.best_candidate().held_out_score is None
+
+
+def test_exact_dev_tie_keeps_original_snapshot_across_islands(tmp_path, monkeypatch):
+    class EditingBackend(RecordingMock):
+        def run(self, prompt, workdir, **kwargs):
+            assert not cfg.runs_root.exists()
+            if self.calls:
+                (workdir / "iter-1" / "parent.txt").write_text("modified later")
+            return super().run(prompt, workdir, **kwargs)
+
+    cfg = config(tmp_path, evolutionary=True, population_size=1, paradigms=("metaheuristic", "exact_mip"))
+    _, held = split_dev_held_out(load_problem(SLUG).instances)
+
+    def evaluate(snapshot, problem, instances, **kwargs):
+        if instances == held:
+            assert (snapshot / "parent.txt").read_text() == "iter-1"
+        return [row(problem, inst, 0.7) for inst in instances]
+
+    monkeypatch.setattr(loop, "evaluate_problem", evaluate)
+    result = run_agent(SLUG, cfg, EditingBackend())
+    work, _, prov = artifacts(result)
+    archive = EvolutionaryArchive.from_dict(read(work / "archive.json"))
+    assert archive.best_candidate().id == "iter-1" and prov["iteration"] == 1
+    assert (Path(result["best"]["path"]) / "parent.txt").read_text() == "iter-1"
+    assert (work / "iter-1" / "parent.txt").read_text() == "iter-1"
+
+
+def test_rescore_keeps_pairwise_and_official_scales_separate(tmp_path, monkeypatch):
+    backend = RecordingMock()
+    cfg = config(tmp_path, held_out=1, held_out_size="tiny")
+    _, frozen = loop._stress_plan(SLUG, cfg)
+
+    def evaluate(snapshot, problem, instances, **kwargs):
+        first = snapshot.name == "iter-1"
+        rows = []
+        for inst in instances:
+            if inst.name == frozen[0].name:
+                rows.append(row(problem, inst, 0.0, reference=None, status="infeasible"))
+            elif inst.name.startswith("gen_"):
+                rows.append(row(problem, inst, None, 8 if first else 2, reference=None))
+            else:
+                rows.append(row(problem, inst, 1.6 if first else 1.4))
+        return rows
+
+    monkeypatch.setattr(loop, "evaluate_problem", evaluate)
+    _, history, prov = artifacts(run_agent(SLUG, cfg, backend))
+    # Pooling the two practice cases with the official scores would reverse the winner.
+    assert [e["dev_scores"] for e in history] == [
+        {"official": pytest.approx(1.6), "pairwise": 0.25},
+        {"official": pytest.approx(1.4), "pairwise": 1.0},
+    ]
+    assert [e["dev_score"] for e in history] == pytest.approx([1.6, 1.4])
+    assert prov["iteration"] == 1 and prov["held_out_score"] == pytest.approx(1.6)
+    assert prov["held_out_scores"] == {"official": pytest.approx(1.6), "unreferenced_feasible_rate": 0.0}
+    for result in history[0]["eval"]:
+        if result["reference"] is None:
+            assert result["score"] is None and result["pairwise_score"] == 0.25
+        else:
+            assert result["score"] == 1.6 and result["pairwise_score"] is None
+    assert "official 1.6000, pairwise 1.0000" in backend.prompts[1]
 
 
 def test_leaking_feedback_blocked_before_dispatch(tmp_path, monkeypatch):
@@ -146,19 +214,30 @@ def test_leaking_feedback_blocked_before_dispatch(tmp_path, monkeypatch):
     assert backend.calls == 1
 
 
-def test_frozen_generated_cases_are_separate_from_practice(tmp_path):
-    cfg = config(tmp_path, held_out=2, eval_instances=["tiny_instance"], held_out_size="tiny")
+def test_isolated_workspace_publishes_only_dev_artifacts(tmp_path):
+    cfg = config(tmp_path, held_out=2, eval_instances=["tiny_instance"], held_out_size="tiny",
+                 evolutionary=True, population_size=1)
     backend = RecordingMock()
     work, history, prov = artifacts(run_agent(SLUG, cfg, backend))
+    workspace = backend.workdirs[0]
+    assert set(backend.workdirs) == {workspace}
+    assert workspace.name.startswith(f"forlab-work-{SLUG}-")
+    assert not workspace.is_relative_to(paths.ROOT.resolve()) and not workspace.is_relative_to(cfg.runs_root)
+    assert not workspace.exists()
+    assert work.parent == cfg.runs_root / SLUG
+    assert (work / "agent-1.log").exists() and (work / "prompt-2.md").read_text() == backend.prompts[1]
     practice = {p.stem for p in (work / "practice").glob("*.json")}
-    frozen = {p.stem for p in (work / "heldout").glob("*.json")}
+    frozen = set(prov["held_out_instances"])
     assert len(frozen) == 2 and practice and frozen.isdisjoint(practice)
     assert set(prov["dev_instances"]) == practice
-    assert set(prov["held_out_instances"]) == frozen
-    assert all(set(e["held_out_instances"]) == frozen for e in history)
+    assert not (work / "heldout").exists()
+    assert not any(p.stem in frozen for p in cfg.runs_root.rglob("*"))
+    assert all("held_out_instances" not in e for e in history)
     for prompt in backend.prompts:
         assert_no_leakage(prompt, list(frozen))
+        assert str(paths.ROOT.resolve()) not in prompt and str(workspace) not in prompt
     assert prov["held_out_score"] == 1.0
+    assert prov["held_out_scores"] == {"unreferenced_feasible_rate": 1.0}
 
 
 @pytest.fixture
@@ -205,9 +284,12 @@ def check_decisions(instance, solution):
             assert (workdir / "problem" / "problem_description.txt").read_text().startswith("Maximize")
             assert not (workdir / "synthesis").exists()
             (workdir / "candidate" / "solve.py").write_text("""
-import json, sys
+import argparse, json
 from pathlib import Path
-out = Path(sys.argv[sys.argv.index("--output") + 1])
+parser = argparse.ArgumentParser()
+for flag in ("--problem", "--instance", "--output", "--time-limit"):
+    parser.add_argument(flag, required=True)
+out = Path(parser.parse_args().output)
 out.write_text(json.dumps({"objective_value": 2, "selected": [0, 1]}))
 """)
         return BackendResult("done", True, cost_usd=0.125)
@@ -215,7 +297,8 @@ out.write_text(json.dumps({"objective_value": 2, "selected": [0, 1]}))
 
 def test_unseen_synthesizes_validated_stress_and_checks_real_solutions(unseen, tmp_path, monkeypatch):
     backend = PacketBackend()
-    cfg = config(tmp_path, iterations=1, held_out=1)
+    monkeypatch.setattr(paths, "TASKS", tmp_path / "different-tasks")
+    cfg = config(tmp_path, iterations=1, held_out=1, tasks_dir=unseen.parent)
     guard = Mock(wraps=assert_no_leakage)
     monkeypatch.setattr(loop, "assert_no_leakage", guard)
     result = run_agent(unseen.name, cfg, backend)
@@ -226,7 +309,9 @@ def test_unseen_synthesizes_validated_stress_and_checks_real_solutions(unseen, t
         assert call.args == (prompt, prov["held_out_instances"])
         assert_no_leakage(prompt, prov["held_out_instances"])
     assert prov["public_instances"] == ["sample"]
+    assert prov["config"]["tasks_dir"] == str(unseen.parent)
     assert "secret_packet" in prov["held_out_instances"]
+    assert not list(work.rglob("secret_packet.json"))
     assert (work / "synthesis" / "gen_instances.py").exists()
     assert sorted(read(p)["n"] for p in (work / "synthesis").glob("*.json")) == [10, 40]
     assert sorted(read(p)["n"] for p in (work / "practice").glob("*.json")) == [10, 40]
@@ -253,8 +338,9 @@ def test_offline_synthesis_never_exposes_seed_independent_holdout(unseen, tmp_pa
     (unseen / "instances" / "demo.json").write_text(json.dumps({"n": 2, "weights": [3, 3]}))
     cfg = config(tmp_path, iterations=1, held_out=1)
     work, _, prov = artifacts(run_agent(unseen.name, cfg))
-    frozen = read(next((work / "heldout").glob("*.json")))
-    assert frozen == read(next((work / "synthesis").glob("*_large.json")))
+    assert any(name.endswith("_large") for name in prov["held_out_instances"])
+    assert not (work / "heldout").exists()
+    assert not list(work.rglob("*_large.json"))
     assert {p.stem for p in (work / "practice").glob("*.json")} == set(prov["dev_instances"])
     assert [read(p)["n"] for p in (work / "practice").glob("*.json")] == [10]
     assert "Schema-only" in (work / "self_checker.py").read_text()
@@ -270,11 +356,42 @@ def test_repeated_runs_keep_previous_files_out_of_the_new_winner(tmp_path):
     assert "old.py" not in prov["files"]
 
 
+def test_repeat_run_keeps_previous_private_provenance_out_of_agent_runs(tmp_path):
+    cfg = config(tmp_path, iterations=1, eval_instances=["tiny_instance"])
+    previous = cfg.out_root / SLUG
+    previous.mkdir(parents=True)
+    (previous / "solve.py").write_text("# old solver")
+    (previous / "provenance.json").write_text('{"held_out_instances": ["private_case"]}')
+    run_agent(SLUG, cfg)
+    assert not list(cfg.runs_root.rglob("provenance.json"))
+    backup = next((tmp_path / "runs-backups").glob("previous-*"))
+    assert read(backup / "provenance.json")["held_out_instances"] == ["private_case"]
+    assert (backup / "solve.py").read_text() == "# old solver"
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_audit_failure_never_installs_or_replaces_algorithm(tmp_path, existing):
+    root = tmp_path / "algorithms"
+    dest = root / SLUG
+    if existing:
+        dest.mkdir(parents=True)
+        (dest / "solve.py").write_text("# original")
+    src = tmp_path / "candidate"
+    src.mkdir()
+    (src / "solve.py").write_text("import gurobipy\n")
+    with pytest.raises(ValueError, match="blocked commercial solver import: gurobipy"):
+        loop.save_algorithm(SLUG, src, root, {})
+    assert dest.exists() == existing
+    if existing:
+        assert (dest / "solve.py").read_text() == "# original"
+    assert not list(tmp_path.glob("previous-*"))
+
+
 @pytest.mark.parametrize("direction,values", [("min", [8, 2, 1]), ("max", [2, 8, 16])])
 def test_pairwise_rebases_previous_scores_ignoring_infeasible_objectives(tmp_path, monkeypatch, direction, values):
     problem = load_problem(SLUG)
     problem.direction = direction
-    monkeypatch.setattr(loop, "load_problem", lambda slug: problem)
+    monkeypatch.setattr(loop, "load_problem", lambda slug, tasks_dir: problem)
 
     def evaluate(snap, problem, instances, **kwargs):
         index = int(snap.name.split("-")[1]) - 1
@@ -287,8 +404,9 @@ def test_pairwise_rebases_previous_scores_ignoring_infeasible_objectives(tmp_pat
     work, history, prov = artifacts(run_agent(SLUG, cfg, backend))
     assert prov["iteration"] == 2
     assert [s["dev_score"] for s in history] == [0.25, 1.0, 0.0]
-    assert [s["held_out_score"] for s in history] == [0.25, 1.0, 0.0]
-    assert all(r["reference"] is None and r["score"] == 0.25 for r in history[0]["eval"])
+    assert all(s["held_out_score"] is None for s in history)
+    assert prov["held_out_score"] == 1.0
+    assert all(r["reference"] is None and r["score"] is None and r["pairwise_score"] == 0.25 for r in history[0]["eval"])
     assert "dev score 0.2500" in backend.prompts[2]
     assert history[2]["parent_ids"][0] == "iter-2"
     archive = EvolutionaryArchive.from_dict(read(work / "archive.json"))
@@ -323,7 +441,7 @@ def test_auto_loop_resumes_fallback_and_records_its_model(tmp_path, monkeypatch)
     assert (prov["backend"], prov["model"], prov["effort"]) == ("failover", "fallback-model", "low")
 
 
-def test_public_failure_cannot_win_with_high_frozen_score(tmp_path, monkeypatch):
+def test_public_failure_zeroes_dev_score_before_selection(tmp_path, monkeypatch):
     def evaluate(snap, problem, instances, **kwargs):
         first = snap.name == "iter-1"
         return [row(problem, i, 0.0, status="timeout") if first and i.public else row(problem, i, 1.0 if first else 0.5)
@@ -331,7 +449,7 @@ def test_public_failure_cannot_win_with_high_frozen_score(tmp_path, monkeypatch)
 
     monkeypatch.setattr(loop, "evaluate_problem", evaluate)
     _, history, prov = artifacts(run_agent(SLUG, config(tmp_path)))
-    assert history[0]["held_out_score"] == history[0]["dev_score"] == 0.0
+    assert history[0]["held_out_score"] is None and history[0]["dev_score"] == 0.0
     assert prov["iteration"] == 2 and prov["held_out_score"] == 0.5
 
 

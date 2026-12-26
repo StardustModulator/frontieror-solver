@@ -1,6 +1,6 @@
 """Pluggable model backends for the agent loop.
 
-- CodexBackend: Codex exec on stdin. Its approval and sandbox bypass requires an externally isolated work dir.
+- CodexBackend: Codex exec on stdin with workspace-write sandboxing by default.
 - FailoverBackend: try a second provider once if the first call fails.
 - ClaudeBackend: the Claude Code CLI in print mode, run inside the problem's work dir. Built-in tools are limited to
   Read/Write/Edit/Glob/Grep plus one Bash pattern (the work dir's quick self-test); acceptEdits lets it write only
@@ -13,15 +13,16 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from forlab import paths
 
-CODEX_BIN = "/home/box/.local/bin/codex"
 CODEX_MODEL = "gpt-6.3-astra"
 CODEX_EFFORT = "xhigh"
 CLAUDE_MODEL = "claude-opus-5-5"
@@ -54,22 +55,45 @@ class Backend:
         raise NotImplementedError
 
 
+def _run_cli(cmd: list[str], workdir: Path, timeout_s: int, prompt: str | None = None) -> subprocess.CompletedProcess:
+    """Give the CLI and any solver children a process group of their own."""
+    proc = subprocess.Popen(cmd, cwd=workdir, start_new_session=True, text=True, errors="replace",
+                            stdin=subprocess.PIPE if prompt is not None else subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        out, err = proc.communicate(input=prompt, timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass  # The group exited between the deadline and the signal.
+        finally:
+            proc.wait()
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 class CodexBackend(Backend):
-    """Run in the prepared problem directory. The caller supplies external isolation."""
+    """Only opt out of workspace sandboxing when the caller provides external isolation."""
 
     name = "codex"
 
     def __init__(self, model: str = CODEX_MODEL, reasoning_effort: str = CODEX_EFFORT,
-                 timeout_s: int = 2400, codex_bin: str = CODEX_BIN):
+                 timeout_s: int = 2400, codex_bin: str | None = None, *, bypass_sandbox: bool = False):
         self.model = model
         self.effort = self.reasoning_effort = reasoning_effort
         self.timeout_s = timeout_s
-        self.codex_bin = codex_bin
+        self.codex_bin = codex_bin or shutil.which("codex") or "/home/box/.local/bin/codex"
+        self.bypass_sandbox = bypass_sandbox
 
     def command(self, session_id: str | None = None) -> list[str]:
         cmd = [self.codex_bin, "exec", "-m", self.model, "-c",
-               f"model_reasoning_effort={json.dumps(self.reasoning_effort)}",
-               "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--json"]
+               f"model_reasoning_effort={json.dumps(self.reasoning_effort)}"]
+        cmd += ["--dangerously-bypass-approvals-and-sandbox"] if self.bypass_sandbox else ["-s", "workspace-write"]
+        cmd += ["--skip-git-repo-check", "--json"]
         if session_id:
             cmd += ["resume", session_id]
         return [*cmd, "-"]  # Keep potentially large prompts out of argv.
@@ -110,8 +134,7 @@ class CodexBackend(Backend):
     def run(self, prompt: str, workdir: Path, session_id: str | None = None,
             log_path: Path | None = None) -> BackendResult:
         try:
-            proc = subprocess.run(self.command(session_id), cwd=workdir, input=prompt, capture_output=True,
-                                  text=True, errors="replace", timeout=self.timeout_s)
+            proc = _run_cli(self.command(session_id), workdir, self.timeout_s, prompt)
         except subprocess.TimeoutExpired as exc:
             if log_path:
                 self._log(log_path, exc.stdout, exc.stderr)
@@ -160,10 +183,11 @@ class ClaudeBackend(Backend):
         if shutil.which(self.executable) is None:
             return BackendResult("", False, error=f"{self.executable} not found on PATH")
         try:
-            proc = subprocess.run(self.command(prompt, session_id), cwd=workdir, capture_output=True, text=True,
-                                  timeout=self.timeout_s, stdin=subprocess.DEVNULL)
+            proc = _run_cli(self.command(prompt, session_id), workdir, self.timeout_s)
         except subprocess.TimeoutExpired:
             return BackendResult("", False, error=f"agent call timed out after {self.timeout_s}s")
+        except OSError as exc:
+            return BackendResult("", False, error=f"could not start claude: {exc}")
         out, err = proc.stdout, proc.stderr
         if log_path:
             Path(log_path).write_text(out + ("\n--- stderr ---\n" + err if err else ""))
@@ -261,7 +285,8 @@ json.dump({"objective_value": 0}, open(a.output, "w"))
 
 def make_backend(kind: str | None = None, slug: str = "", model: str | None = None, effort: str | None = None,
                  timeout_s: int = 2400, max_budget_usd: float | None = None, *, name: str | None = None,
-                 codex_bin: str = CODEX_BIN, reasoning_effort: str | None = None, claude_bin: str = "claude",
+                 codex_bin: str | None = None, reasoning_effort: str | None = None, claude_bin: str = "claude",
+                 bypass_sandbox: bool = False,
                  claude_model: str = CLAUDE_MODEL, claude_effort: str = CLAUDE_EFFORT) -> Backend:
     """Keep the loop's positional arguments and legacy name= keyword. Model and effort configure the primary."""
     kind = kind or name
@@ -275,7 +300,8 @@ def make_backend(kind: str | None = None, slug: str = "", model: str | None = No
             model = None
             if effort == CLAUDE_EFFORT:
                 effort = None
-        primary = CodexBackend(model or CODEX_MODEL, reasoning_effort or effort or CODEX_EFFORT, timeout_s, codex_bin)
+        primary = CodexBackend(model or CODEX_MODEL, reasoning_effort or effort or CODEX_EFFORT, timeout_s, codex_bin,
+                               bypass_sandbox=bypass_sandbox)
         if kind == "codex":
             return primary
         fallback = ClaudeBackend(claude_model, claude_effort, timeout_s, max_budget_usd, claude_bin)

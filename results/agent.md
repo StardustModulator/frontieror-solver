@@ -1,5 +1,6 @@
 # Agent-written algorithms (best per problem)
 
+> **Legacy v1 notice (16 Dec 2026):** These scores (`1.0172` overall, `private_only: false`) were produced by the v1 Claude-only loop before the v2 frozen dev/held-out split and private-only scoring gates. They include the public `tiny_instance` in the mean and are kept for historical comparison only; see `docs/STATUS.md` for Dec 26 v2 status and live leaderboard context.
 | problem | instance | status | objective | reference | score | runtime s | peak RSS MB |
 |---|---|---|---:|---:|---:|---:|---:|
 | cordeau2006 | tiny_instance (public) | feasible | 313.185 | 313.185 (optimal) | 1.0000 | 24.4 | 44 |

@@ -152,6 +152,69 @@ def test_zip_and_directory_check_each_solve_independently(tmp_path):
     assert audit_dir(root, ["q"])["problems"][0]["file"] == "q/nested/solve.py"
 
 
+def _audit_both(tmp_path, files):
+    root = tmp_path / "round"
+    archive = tmp_path / "submission.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        for name, source in files.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source)
+            z.writestr(name, source)
+    return audit_dir(root), audit_zip(archive)
+
+
+@pytest.mark.parametrize(
+    "statement, blocked",
+    [
+        ("import subprocess as sp", "subprocess"),
+        ("from subprocess import run", "subprocess"),
+        ("import os as shell\nshell.system('echo')", "os.system"),
+        ("os.popen('echo')", "os.popen"),
+        ("from os import popen as open_pipe", "os.popen"),
+        ("from os import system as run", "os.system"),
+        ("import os as shell\ngetattr(shell, 'system')('echo')", "os.system"),
+        ("from os import *\nsystem('echo')", "wildcard import from os"),
+        ("__import__('socket')", "__import__"),
+        ("__builtins__['__import__']('socket')", "__import__"),
+        ("import builtins as b\nb.__import__('socket')", "__import__"),
+        ("from importlib import import_module as load", "importlib.import_module"),
+        ("import importlib as lib\nlib.import_module('math')", "importlib.import_module"),
+        ("from urllib.request import urlopen", "network"),
+        ("import gurobipy", "commercial solver"),
+        ("path = '/workspace/private'", "/workspace/"),
+    ],
+)
+def test_helper_ast_bans_without_cli_requirement(tmp_path, statement, blocked):
+    helper = "p/nested/helper.py"
+    files = {"p/solve.py": CLI, helper: "import argparse\ndef parse(): return argparse.ArgumentParser()\n" + statement}
+    for report in _audit_both(tmp_path, files):
+        assert not report["passed"]
+        (problem,) = report["problems"]
+        assert problem["file"] == helper and blocked in problem["error"]
+    assert any(blocked in p["error"] for p in audit_solve_ast(statement + "\n" + CLI))
+
+
+def test_cross_file_imports_grouped_per_slug(tmp_path):
+    files = {
+        "p/solve.py": "import highspy as highs\n" + CLI,
+        "q/solve.py": CLI,
+        "p/pkg/helper.py": "from ortools.sat.python import cp_model",
+        "q/helper.py": "import ortools\nimport argparse\np = argparse.ArgumentParser()\np.parse_args()",
+    }
+    for report in _audit_both(tmp_path, files):
+        assert not report["passed"]
+        (problem,) = report["problems"]
+        assert problem["file"].startswith("p/") and problem["line"] == 1
+        assert "highspy" in problem["error"] and "ortools" in problem["error"]
+
+
+def test_helper_can_use_argparse_without_solver_flags(tmp_path):
+    files = {"p/solve.py": CLI, "p/helper.py": "import argparse\np = argparse.ArgumentParser()\np.parse_args()"}
+    for report in _audit_both(tmp_path, files):
+        assert report["passed"]
+
+
 @pytest.fixture
 def roots(tmp_path, monkeypatch):
     """The reports select first/p and second/q. Only those folders need records."""
@@ -297,3 +360,31 @@ def test_baseline_root_alias_with_valid_record_still_requires_opt_in(roots):
     with pytest.raises(ValueError, match="--allow-stage1-manual"):
         blend(*reports, Path("alias/variant"), Path("two"), 1.1, output)
     assert not output.exists()
+
+
+DYNAMIC_CLI = """import argparse
+parser = argparse.ArgumentParser()
+for key in ('problem', 'instance', 'output'):
+    parser.add_argument('--' + key, required=True)
+parser.add_argument('--time-limit', type=float, required=True)
+parser.parse_args()
+"""
+
+
+def test_cli_flags_built_from_literals_are_recognized(tmp_path):
+    for report in _audit_both(tmp_path, {"p/solve.py": DYNAMIC_CLI}):
+        assert report["passed"], report["problems"]
+    fstring = DYNAMIC_CLI.replace("for key in ('problem', 'instance', 'output'):\n    parser.add_argument('--' + key, required=True)",
+                                  "for key in ('problem', 'instance', 'output'):\n    parser.add_argument(f'--{key}', required=True)")
+    assert fstring != DYNAMIC_CLI
+    (tmp_path / "f").mkdir()
+    for report in _audit_both(tmp_path / "f", {"p/solve.py": fstring}):
+        assert report["passed"], report["problems"]
+
+
+def test_cli_flags_missing_still_rejected_when_built_dynamically(tmp_path):
+    partial = DYNAMIC_CLI.replace("('problem', 'instance', 'output')", "('problem', 'instance')")
+    (tmp_path / "m").mkdir()
+    for report in _audit_both(tmp_path / "m", {"p/solve.py": partial}):
+        assert not report["passed"]
+        assert any("missing required CLI flags: --output" in p["error"] for p in report["problems"])

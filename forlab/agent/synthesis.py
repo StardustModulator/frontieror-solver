@@ -6,19 +6,45 @@ Use the same sandbox-like harness as solver trials to test code before publishin
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import math
 import random
 import re
+import subprocess
 import tempfile
 import warnings
+from functools import wraps
 from pathlib import Path
 
-from forlab import generators
+from forlab import generators, paths
 from forlab.agent.backends import Backend
 from forlab.problems import Instance, Problem
 from forlab.sandbox import SOLUTION_MAX_BYTES, run_algorithm, run_checker
+
+_SYNTHESIS_ERRORS = (OSError, ValueError, LookupError, TypeError, ArithmeticError, RuntimeError,
+                     AttributeError, subprocess.TimeoutExpired)
+
+
+class SynthesisError(ValueError):
+    """No validated artifact is available. Callers may continue on existing cases."""
+
+
+class _ProbeTimeout(SynthesisError):
+    """Retry a timed-out probe at a smaller scale before giving up."""
+
+
+def _guard_synthesis(func):
+    """Give callers one failure type while leaving the engine's stop signals alone."""
+    @wraps(func)
+    def guarded(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except _SYNTHESIS_ERRORS as exc:
+            raise SynthesisError(f"{func.__name__}: {exc}") from exc
+
+    return guarded
 
 
 def split_dev_held_out(instances: list[Instance] | list[str], held_out_fraction: float = 0.35,
@@ -57,8 +83,7 @@ def _tiny(problem: Problem) -> Instance:
 
 
 def _sample(problem: Problem) -> Path | None:
-    for name in ("sample_solution.json", "tiny_solution.json", "solution/tiny_solution.json",
-                 "gurobi_solution/tiny_solution.json"):
+    for name in ("sample_solution.json", "tiny_solution.json", "solution/tiny_solution.json"):
         if (path := problem.root / name).is_file():
             return path
     return None
@@ -128,7 +153,7 @@ def _validate(value, schema, path="$", context=None):
             child = properties.get(key, schema.get("additionalProperties", True))
             _validate(item, child, f"{path}.{key}", context)
     elif isinstance(value, list):
-        name = schema.get("length", "")
+        name = str(schema.get("length", ""))
         length = int(name) if name.isdigit() else (context or {}).get(name.removesuffix("+1"))
         if type(length) is int and name.endswith("+1"):
             length += 1
@@ -216,6 +241,8 @@ def _trial(source: str, payload: dict, expression: str, timeout: int):
         path = root / "input.json"
         path.write_text(json.dumps(payload))
         run = run_algorithm(algo, "synthesis", path, time_limit=timeout, workdir=root / "run")
+        if run.status == "timeout":
+            raise _ProbeTimeout("synthesis trial timed out")
         if run.status != "ok":
             raise ValueError(f"synthesis trial failed: {run.status} {run.message}")
         return json.loads(Path(run.solution_path).read_text())
@@ -226,7 +253,7 @@ def _count(key):
 
 
 def _fixed_axis(spec, length):
-    return spec.get("length", "").isdigit() or spec.get("maxItems", math.inf) < 5 * length
+    return str(spec.get("length", "")).isdigit() or spec.get("maxItems", math.inf) < 5 * length
 
 
 def _scale_limit(data, schema):
@@ -261,13 +288,18 @@ def _scale(tiny, schema, seed, size, large_factor):
 
     def expand(value, spec, key, inside_record=False):
         if isinstance(value, dict):
+            if value and all(k.isdigit() for k in value):
+                start = 0 if "0" in value else 1
+                if value.keys() == {str(i + start) for i in range(len(value))}:
+                    return {str(i + start): expand(value[str(j + start)], {}, key, True)
+                            for i, j in enumerate(order(len(value)))}
             props = spec.get("properties", {})
             return {k: expand(v, props.get(k, {}), k, inside_record) for k, v in value.items()}
         if isinstance(value, list) and value:
             item = spec.get("items", {})
             if (inside_record and "length" not in spec) or _fixed_axis(spec, len(value)):
                 return value
-            length = spec.get("length", "")
+            length = str(spec.get("length", ""))
             if length.endswith("+1"):  # keep the depot at index zero
                 indices = [0, *(i + 1 for i in order(len(value) - 1))]
             else:
@@ -300,6 +332,192 @@ def _scale(tiny, schema, seed, size, large_factor):
     return expand(tiny, schema, "")
 
 
+def _scale_tour(tiny, seed, factor):
+    """Keep the depot unique. Attach copies to their prototype by short positive edges."""
+    rng = random.Random(seed)
+    depot, count = tiny["depot"], tiny["n"]
+    n = count * factor
+    others = [i for i in range(1, count + 1) if i != depot]
+    mapping = list(range(1, count + 1)) + rng.choices(others, k=n - count)
+    offsets = [0] * count + [rng.randint(1, 4) for _ in range(n - count)]
+    original_keys = {str(i) for i in range(1, count + 1)}
+
+    def remap(value, city=None):
+        if isinstance(value, dict):
+            if value.keys() == original_keys:
+                return {str(i): remap(value[str(j)], i) for i, j in enumerate(mapping, 1)}
+            record = {key: remap(v) for key, v in value.items()}
+            for key in ("id", "node_id", "city_id"):
+                if city and record.get(key) == mapping[city - 1]:
+                    record[key] = city
+            return record
+        if isinstance(value, list) and len(value) == count:
+            if value == list(range(1, count + 1)):
+                return list(range(1, n + 1))
+            return [remap(value[j - 1], i) for i, j in enumerate(mapping, 1)]
+        return value
+
+    data = {k: remap(v) for k, v in tiny.items() if k != "travel_times"}
+    data.update(n=n, seed_used=seed)
+    matrix = [[0] * n for _ in range(n)]
+    travel = data["travel_times"] = {}
+    for i, a in enumerate(mapping):
+        for j in range(i + 1, n):
+            b = mapping[j]
+            cost = 0 if a == b else tiny["travel_times"][f"({min(a, b)},{max(a, b)})"]
+            cost += offsets[i] + offsets[j]
+            travel[f"({i + 1},{j + 1})"] = matrix[i][j] = matrix[j][i] = cost
+    if "alpha" in data:
+        current, length = depot - 1, 0
+        remaining = set(range(n)) - {current}
+        while remaining:
+            nxt = min(remaining, key=lambda j: (matrix[current][j], j))
+            length += matrix[current][nxt]
+            current = nxt
+            remaining.remove(nxt)
+        data["nu_TSP_approx"] = math.floor(0.95 * (length + matrix[current][depot - 1]) + 0.5)
+        data["t0"] = math.ceil(data["alpha"] * data["nu_TSP_approx"])
+    return data
+
+
+def _scale_partition(tiny, seed, factor):
+    """Plant an exact partition, then sample unrelated sparse columns across all rows."""
+    rng = random.Random(seed)
+    dims = tiny["dimensions"]
+    m, n = dims["num_rows"] * factor, dims["num_cols"] * factor
+    old = tiny["constraint_matrix_A"]["columns"]
+    groups = min(n, max(2, round(dims["num_rows"] * len(old) / sum(map(len, old)))))
+    perm = rng.sample(range(m), m)
+    columns = [sorted(perm[i::groups]) for i in range(groups)]
+    seen = set(map(tuple, columns))
+    for _ in range(10 * n):
+        if len(columns) == n:
+            break
+        width = min(m - 1, max(2, len(rng.choice(old)) * factor))
+        col = sorted(rng.sample(range(m), width))
+        if tuple(col) not in seen:
+            columns.append(col)
+            seen.add(tuple(col))
+    if len(columns) < n:
+        raise ValueError("too few distinct partition columns")
+    rng.shuffle(columns)
+    nnz = sum(map(len, columns))
+    return {
+        **tiny, "dimensions": dict(dims, num_rows=m, num_cols=n, num_nonzeroes=nnz,
+                                    density_percent=round(100 * nnz / (m * n), 2)),
+        "constraint_matrix_A": dict(tiny["constraint_matrix_A"], columns=columns),
+        "cost_vector": rng.choices(tiny["cost_vector"], k=n),
+        "generation_metadata": {"seed": seed, "attempt_seed": seed * 1000, "successful_attempt": 0},
+    }
+
+
+def _scale_darp(tiny, seed, factor):
+    """Each copy has its own fleet. Contract distances so its original schedule still works."""
+    rng = random.Random(seed)
+    old, nodes = tiny["num_users"], tiny["nodes"]
+    n = old * factor
+    start = nodes[0]
+    pickups, drops = [], []
+    for _ in range(factor):
+        scale = rng.uniform(0.65, 0.95)
+        for j in rng.sample(range(1, old + 1), old):
+            i = len(pickups) + 1
+            for src, dst, node_id, pair in ((nodes[j], pickups, i, n + i), (nodes[old + j], drops, n + i, i)):
+                dst.append(dict(src, node_id=node_id, paired_node=pair, user_id=i,
+                                x=start["x"] + scale * (src["x"] - start["x"]),
+                                y=start["y"] + scale * (src["y"] - start["y"])))
+    return dict(tiny, seed_used=seed, num_users=n, num_nodes=2 * n + 2, num_vehicles=tiny["num_vehicles"] * factor,
+                nodes=[start, *pickups, *drops, dict(nodes[-1], node_id=2 * n + 1)])
+
+
+def _scale_flow(tiny, seed, factor):
+    """Start with a directed spanning cycle so every OD pair has a route."""
+    rng = random.Random(seed)
+    network, commodities = tiny["network"], tiny["commodities"]
+    nodes = list(range(network["num_nodes"] * factor))
+    cycle = rng.sample(nodes, len(nodes))
+    edges = set(zip(cycle, cycle[1:] + cycle[:1], strict=True))
+    target = network["num_arcs"] * factor
+    if target > len(nodes) * (len(nodes) - 1):
+        raise ValueError("more arcs than distinct directed pairs")
+    while len(edges) < target:
+        edges.add(tuple(rng.sample(nodes, 2)))
+    pool = commodities["commodity_list"]
+    demand = max(c["demand"] for c in pool)
+    arcs = []
+    for i, (a, b) in enumerate(sorted(edges)):
+        template = rng.choice(network["arcs"])
+        arcs.append(dict(template, from_node=a, to_node=b, arc_id=i, capacity=max(demand, template["capacity"])))
+    orders = []
+    for i in range(len(pool) * factor):
+        a, b = rng.sample(nodes, 2)
+        orders.append(dict(rng.choice(pool), origin=a, destination=b, commodity_id=i))
+    return dict(tiny, seed=seed, scale="large" if factor > 5 else "medium",
+                network=dict(network, num_nodes=len(nodes), nodes=nodes, num_arcs=len(arcs), arcs=arcs),
+                commodities=dict(commodities, num_commodities=len(orders), commodity_list=orders))
+
+
+def _scale_scenarios(tiny, seed, factor):
+    """Scale the uncertainty dimension only. The checker loops over scenarios × facilities × customers."""
+    rng = random.Random(seed)
+    capacity = sum(f["capacity"] for f in tiny["facilities"])
+    pool = tiny["scenarios"]
+    n = len(pool) * factor
+    scenarios = []
+    for i in range(n):
+        demands = [rng.choice(pool)["demands"][j] for j in range(tiny["num_customers"])]
+        if sum(demands) > capacity:
+            demands = rng.choice(pool)["demands"]
+        scenarios.append(dict(id=i, probability=1 / n, demands=demands))
+    peak = max(sum(row["demands"]) for row in scenarios)
+    return dict(tiny, seed_used=seed, num_scenarios=n, scenarios=scenarios,
+                description=f"Stochastic facility location with {n} demand scenarios.",
+                feasibility_info=dict(total_capacity=capacity, max_scenario_total_demand=peak,
+                                      capacity_slack=capacity - peak, relatively_complete_recourse_satisfied=peak <= capacity))
+
+
+def _scale_deliveries(tiny, seed, factor):
+    rng = random.Random(seed)
+    n = tiny["num_customers"] * factor
+    depot = tiny["depot"]
+    points = [(depot["x"], depot["y"])]
+    points.extend(rng.sample([(x, y) for x in range(101) for y in range(101) if (x, y) != points[0]], n))
+    loads = [rng.choice(tiny["customers"])["delivery_demand"] for _ in range(n)]
+    customers = [dict(id=i, x=x, y=y, delivery_demand=loads[i - 1], pickup_demand=loads[i - 2])
+                 for i, (x, y) in enumerate(points[1:], 1)]
+    return dict(tiny, seed_used=seed, num_customers=n, customers=customers,
+                description=f"Divisible deliveries and pickups for {n} customers.",
+                distance_matrix=[[round(math.dist(a, b)) for b in points] for a in points])
+
+
+# Match public structures, never a slug or reference solution. The independent
+# baseline is run only for probing and is never embedded in the generated module.
+_PROFILES = (
+    ({"n", "prizes", "travel_times", "depot", "t0"}, _scale_tour, "fischetti1998", 20),
+    ({"dimensions", "constraint_matrix_A", "cost_vector"}, _scale_partition, "hoffman1993", 20),
+    ({"num_users", "nodes", "maximum_ride_time", "num_vehicles"}, _scale_darp, "cordeau2006", 8),
+    ({"network", "commodities"}, _scale_flow, "barnhart2000", 20),
+    ({"facilities", "scenarios", "transportation_costs"}, _scale_scenarios, "bodur2017", 8),
+    ({"num_customers", "depot", "distance_matrix", "customers", "vehicle_capacity"},
+     _scale_deliveries, "nagy2015", 20),
+)
+
+
+def _profile(data):
+    for keys, scale, solver, limit in _PROFILES:
+        if not keys.issubset(data):
+            continue
+        if scale is _scale_tour and not isinstance(data["travel_times"], dict):
+            continue
+        if scale is _scale_flow and not isinstance(data["commodities"], dict):
+            continue
+        if scale is _scale_deliveries and not all("pickup_demand" in c and "delivery_demand" in c
+                                                 for c in data["customers"]):
+            continue
+        return scale, solver, limit
+    return None, None, 20
+
+
 def _growth(tiny: dict, generated: dict, schema: dict) -> float:
     """Check count/vector coherence and measure growth in problem dimensions, not serialized bytes."""
     ratios = []
@@ -313,6 +531,11 @@ def _growth(tiny: dict, generated: dict, schema: dict) -> float:
             other = new.get(key)
             field = spec.get("properties", {}).get(key, {})
             if isinstance(value, dict) and isinstance(other, dict):
+                if value and len(value) in counts and all(k.isdigit() for k in value):
+                    start = 0 if "0" in value else 1
+                    if (len(other) not in counts[len(value)]
+                            or other.keys() != {str(i + start) for i in range(len(other))}):
+                        raise ValueError(f"{key}: keys disagree with scaled count")
                 visit(value, other, field)
             elif isinstance(value, list) and value and isinstance(other, list):
                 if _fixed_axis(field, len(value)):
@@ -324,11 +547,90 @@ def _growth(tiny: dict, generated: dict, schema: dict) -> float:
                         and all(len(row) == len(value) for row in value)):
                     if any(len(row) != len(other) for row in other):
                         raise ValueError(f"{key}: expected a square matrix")
-            elif key in new and type(value) is int and value > 0 and _count(key):
+            elif key in new and key != "num_nonzeroes" and type(value) is int and value > 0 and _count(key):
                 ratios.append(other / value)
 
     visit(tiny, generated, schema)
     return max(ratios, default=0)
+
+
+def _validate_relations(tiny, data):
+    """Check cross-field constraints that annotated JSON schemas cannot express."""
+    scale, _, _ = _profile(tiny)
+    if scale is _scale_tour:
+        n, times = data["n"], data["travel_times"]
+        if (len(data["prizes"]) != n or set(data["prizes"]) != {str(i) for i in range(1, n + 1)}
+                or data["prizes"].get(str(data["depot"])) != 0 or len(times) != n * (n - 1) // 2
+                or any(times.get(f"({i},{j})", 0) <= 0 for i in range(1, n) for j in range(i + 1, n + 1))):
+            raise ValueError("missing city or invalid pairwise travel time")
+    elif scale is _scale_partition:
+        dims = data["dimensions"]
+        cols = data["constraint_matrix_A"]["columns"]
+        m, n = dims["num_rows"], dims["num_cols"]
+        if (n != len(cols) or len(data["cost_vector"]) != n
+                or any(not c or sorted(set(c)) != c for c in cols)
+                or len(set(map(tuple, cols))) != n
+                or {r for col in cols for r in col} != set(range(m))
+                or ("num_nonzeroes" in dims and dims["num_nonzeroes"] != sum(map(len, cols)))):
+            raise ValueError("invalid partition columns, coverage or nonzero count")
+    elif scale is _scale_darp:
+        n, nodes = data["num_users"], data["nodes"]
+        if (data["num_nodes"] != len(nodes) or len(nodes) != 2 * n + 2
+                or any(v["node_id"] != i for i, v in enumerate(nodes))
+                or nodes[0]["node_type"] != "origin_depot" or nodes[-1]["node_type"] != "destination_depot"):
+            raise ValueError("invalid depot or request count")
+        for i in range(1, n + 1):
+            a, b = nodes[i], nodes[i + n]
+            if (a["node_type"] != "pickup" or b["node_type"] != "dropoff"
+                    or a["user_id"] != i or b["user_id"] != i or a["paired_node"] != i + n or b["paired_node"] != i
+                    or a["request_type"] != b["request_type"]
+                    or a["load"] != -b["load"] or not 0 < a["load"] <= data["vehicle_capacity"]):
+                raise ValueError(f"broken pickup/dropoff pair {i}")
+    elif scale is _scale_flow:
+        graph, orders = data["network"], data["commodities"]
+        nodes, arcs, items = graph["nodes"], graph["arcs"], orders["commodity_list"]
+        if (len(nodes) != graph["num_nodes"] or len(set(nodes)) != len(nodes) or len(arcs) != graph["num_arcs"]
+                or len({a["arc_id"] for a in arcs}) != len(arcs) or len(items) != orders["num_commodities"]
+                or len({c["commodity_id"] for c in items}) != len(items)):
+            raise ValueError("invalid network dimensions or duplicate identifiers")
+        # A reject-all solution passes the checker even for a disconnected graph.
+        import networkx as nx
+
+        network = nx.DiGraph()
+        network.add_nodes_from(nodes)
+        network.add_edges_from((a["from_node"], a["to_node"]) for a in arcs if a["capacity"] > 0)
+        if not nodes or len(network) != len(nodes) or not nx.is_strongly_connected(network):
+            raise ValueError("disconnected directed network")
+        if any(c["origin"] not in network or c["destination"] not in network
+               or c["origin"] == c["destination"] or c["demand"] <= 0 for c in items):
+            raise ValueError("invalid commodity endpoints")
+        if items and min(a["capacity"] for a in arcs) < max(c["demand"] for c in items):
+            for demand in {c["demand"] for c in items}:
+                usable = nx.DiGraph()
+                usable.add_nodes_from(nodes)
+                usable.add_edges_from((a["from_node"], a["to_node"]) for a in arcs if a["capacity"] >= demand)
+                if any(not nx.has_path(usable, c["origin"], c["destination"]) for c in items if c["demand"] == demand):
+                    raise ValueError("no capacity-feasible path for commodity")
+    elif scale is _scale_scenarios:
+        scenarios = data["scenarios"]
+        capacity = sum(f["capacity"] for f in data["facilities"])
+        if (not math.isclose(sum(s["probability"] for s in scenarios), 1)
+                or any(s["probability"] < 0 or min(s["demands"]) < 0 or sum(s["demands"]) > capacity + 1e-6
+                       for s in scenarios)):
+            raise ValueError("invalid probabilities or insufficient facility capacity")
+        for key in ("facilities", "customers", "scenarios"):
+            if len(data[key]) != data["num_" + key] or any(r["id"] != i for i, r in enumerate(data[key])):
+                raise ValueError(f"invalid {key} identifiers")
+    elif scale is _scale_deliveries:
+        n, customers = data["num_customers"], data["customers"]
+        if (len(customers) != n or data["depot"]["id"] != 0
+                or any(c["id"] != i or not 0 <= c[k] <= data["vehicle_capacity"]
+                       for i, c in enumerate(customers, 1) for k in ("pickup_demand", "delivery_demand"))):
+            raise ValueError("invalid customer or demand exceeds vehicle capacity")
+        points = [(v["x"], v["y"]) for v in [data["depot"], *customers]]
+        if any(row != [round(math.dist(a, b)) for b in points]
+               for a, row in zip(points, data["distance_matrix"], strict=True)):
+            raise ValueError("distance matrix disagrees with customer locations")
 
 
 _GENERATOR_CLI = """
@@ -350,83 +652,151 @@ if __name__ == "__main__":
 """
 
 
-def _probe_published_checker(problem: Problem, tiny: Instance, examples: dict, timeout: int) -> None:
-    """A checker rejects bad *solutions*. A clean rejection exercises its instance reader.
-
-    Require actual acceptance of a supplied tiny witness. Without a matching stress
-    witness we can only detect checker errors, not certify feasibility.
-    """
+def _probe_published_checker(problem: Problem, tiny: Instance, examples: dict, timeout: int,
+                             witness_source: str | None = None) -> None:
+    """Only a positive verdict on a matching witness certifies an instance."""
     if not problem.checker.is_file():
         return
+    data = json.loads(tiny.path.read_text())
+    _, solver, _ = _profile(data)
     sample = _sample(problem)
     with tempfile.TemporaryDirectory(prefix="forlab-probe-") as temp:
-        probe = Path(temp) / "probe.json"
-        if not sample:
-            schema = _schema(json.loads(problem.text("solution_schema.json") or "{}"))
-            solution = _example(schema, json.loads(tiny.path.read_text()))
-            solution.setdefault("objective_value", 0)
-            probe.write_text(json.dumps(solution))
-        for size, instance in {"tiny": json.loads(tiny.path.read_text()), **examples}.items():
-            path = Path(temp) / f"{size}.json"
-            path.write_text(json.dumps(instance))
-            result = run_checker(problem.checker, path, sample or probe, timeout=timeout)
-            if result.status not in ("feasible", "infeasible") or (sample and size == "tiny" and not result.feasible):
+        root = Path(temp)
+        for size, instance in {"tiny": data, **examples}.items():
+            if size != "tiny":
+                _validate_relations(data, instance)
+            path = root / f"{size}.json"
+            path.write_text(json.dumps(instance, allow_nan=False))
+            if sample and size == "tiny":
+                witness = sample
+            elif solver and (folder := paths.ROOT / "fallbacks" / solver).is_dir():
+                run = run_algorithm(folder, problem.slug, path, time_limit=timeout, workdir=root / f"{size}-run")
+                if run.status == "timeout":
+                    raise _ProbeTimeout(f"{size}: witness solver timed out")
+                if run.status != "ok":
+                    raise ValueError(f"{size}: could not construct a feasible witness: {run.status}")
+                witness = Path(run.solution_path)
+            elif witness_source:
+                solution = _trial(witness_source, instance, "module.witness(data)", timeout)
+                witness = root / "probe.json"
+                witness.write_text(json.dumps(solution, allow_nan=False))
+            elif sample:
+                witness = sample
+            else:
+                schema = _schema(json.loads(problem.text("solution_schema.json") or "{}"))
+                solution = _example(schema, instance)
+                solution.setdefault("objective_value", 0)
+                witness = root / "probe.json"
+                witness.write_text(json.dumps(solution))
+            try:
+                result = run_checker(problem.checker, path, witness, timeout=timeout)
+            except (TimeoutError, subprocess.TimeoutExpired) as exc:
+                raise _ProbeTimeout(f"{size}: published checker timed out") from exc
+            if result.status != "feasible" or not result.feasible:
+                if "timed out" in result.message.lower() or result.status == "timeout":
+                    raise _ProbeTimeout(f"{size}: published checker timed out")
                 raise ValueError(f"{size}: published checker rejected probe: {result.message} {result.violations[:2]}")
 
 
+def _digest(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True, allow_nan=False).encode()).digest()
+
+
+def _offline_source(data, schema, scale, large):
+    if scale:
+        helpers = inspect.getsource(scale)
+        call = f'{scale.__name__}(TINY, seed, {{"medium": 5, "large": {large}}}[size])'
+    else:
+        helpers = "\n".join(map(inspect.getsource, (_count, _fixed_axis, _scale)))
+        helpers += f"\nSCHEMA = {schema!r}\n"
+        call = f"_scale(TINY, SCHEMA, seed, size, {large})"
+    return (f"import math, random, re\n\n{helpers}\nTINY = {data!r}\n\n"
+            f'def generate(seed, size="medium"):\n    return {call}\n')
+
+
+@_guard_synthesis
 def synthesize_generator(problem: Problem, out_dir: Path, backend: Backend | None = None, *,
                          seed: int = 42, timeout: int = 10) -> Path:
-    """Return a built-in generator or write gen_instances.py and two validated stress examples.
-
-    The module exports generate(seed, size="medium") like forlab.generators.make.
-    Judges can reject out-of-domain probes even when their JSON structure is correct.
-    """
+    """Publish a standalone generator and two distinct, checked stress examples."""
     if problem.slug in generators.KINDS:
         return Path(generators.module(problem.slug).__file__)
     tiny = _tiny(problem)
     data = json.loads(tiny.path.read_text())
     schema = _schema(json.loads(problem.text("instance_schema.json") or "{}"), data)
     _validate(data, schema)
+    scale, _, limit = _profile(data)
+    out_dir = Path(out_dir)
     filename = "gen_instances.py"
+    targets = {size: out_dir / f"{problem.slug}_s{seed}_{size}.json" for size in ("medium", "large")}
+    reserved = {_digest(data)}
+    for existing in out_dir.glob(f"{problem.slug}_s*_*.json"):
+        if existing not in targets.values():
+            reserved.add(_digest(json.loads(existing.read_text())))
 
-    def test(source):
+    def test(source, *, from_backend=False):
+        seen = reserved.copy()
         examples = {}
         previous = 0
-        for size in ("medium", "large"):
-            item = _trial(source, {"seed": seed, "size": size}, "module.generate(**data)", timeout)
+        offsets = {}
+        for size in targets:
+            for attempt in range(3):
+                trial_seed = seed + attempt * 1_000_003
+                item = _trial(source, {"seed": trial_seed, "size": size}, "module.generate(**data)", timeout)
+                digest = _digest(item)
+                if digest not in seen:
+                    seen.add(digest)
+                    if attempt:
+                        offsets[size] = trial_seed - seed
+                    break
+            else:
+                raise ValueError(f"{size}: duplicate instance after three seeds")
             _validate(item, schema)
+            if not problem.checker.is_file():
+                _validate_relations(data, item)
             growth = _growth(data, item, schema)
             if not 5 <= growth <= 50 or growth <= previous:
                 raise ValueError(f"{size}: expected increasing 5x–50x stress sizes, got {growth}x")
+            if from_backend:
+                other = _trial(source, {"seed": trial_seed + 1, "size": size}, "module.generate(**data)", timeout)
+                if _digest(other) in seen:
+                    raise ValueError(f"{size}: backend generated duplicate instances across seeds")
             examples[size] = item
             previous = growth
-        _probe_published_checker(problem, tiny, examples, timeout)
-        return examples
+        if offsets:
+            # Reproduce the checked files exactly when called later with the original seed.
+            source += ('\n_generate = generate\ndef generate(seed, size="medium"):\n'
+                       f'    return _generate(seed=seed + {offsets!r}.get(size, 0), size=size)\n')
+        if from_backend and re.search(r"(?m)^def witness\(", source):
+            _probe_published_checker(problem, tiny, examples, timeout, witness_source=source)
+        else:
+            _probe_published_checker(problem, tiny, examples, timeout)
+        return source, examples
 
     examples = None
     if backend:
         try:
-            source = _backend_source(backend, problem, tiny, filename, (
+            instructions = (
                 "Implement generate(seed: int, size: str = 'medium') -> dict. Preserve schema, ID relationships, "
-                "feasibility and matrix dimensions. Generate deterministic medium (5x) and large (20x) instances "
-                "relative to tiny_instance.json. Embed any data needed."))
-            examples = test(source)
-        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+                "feasibility and matrix dimensions. Generate distinct deterministic medium (5x) and large "
+                f"({limit}x) instances relative to tiny_instance.json. Embed any data needed.")
+            if problem.checker.is_file():
+                instructions += " Also implement witness(instance: dict) -> dict giving a feasible solution for each input."
+            source = _backend_source(backend, problem, tiny, filename, instructions)
+            source, examples = test(source, from_backend=True)
+        except _SYNTHESIS_ERRORS as exc:
             warnings.warn(f"Using offline generator after backend failure: {exc}", stacklevel=2)
     if examples is None:
-        # Matrices grow quadratically. Keep each trial within the harness's output limit.
         budget = math.isqrt(SOLUTION_MAX_BYTES // len(json.dumps(data)))
-        large = min(_scale_limit(data, schema), max(6, budget))
-        source = ("import math, random, re\n\n" + inspect.getsource(_count) + "\n"
-                  + inspect.getsource(_fixed_axis) + "\n" + inspect.getsource(_scale)
-                  + f"\nTINY = {data!r}\nSCHEMA = {schema!r}\n\n"
-                  + f'def generate(seed, size="medium"):\n    return _scale(TINY, SCHEMA, seed, size, {large})\n')
-        examples = test(source)
+        large = min(limit, _scale_limit(data, schema), max(6, budget))
+        try:
+            source, examples = test(_offline_source(data, schema, scale, large))
+        except (_ProbeTimeout, TimeoutError, subprocess.TimeoutExpired) as exc:
+            warnings.warn(f"Retrying synthesis with bounded scale after timeout: {exc}", stacklevel=2)
+            source, examples = test(_offline_source(data, schema, scale, 6))
 
-    out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for size, item in examples.items():
-        (out_dir / f"{problem.slug}_s{seed}_{size}.json").write_text(json.dumps(item, allow_nan=False))
+        targets[size].write_text(json.dumps(item, allow_nan=False))
     path = out_dir / filename
     path.write_text(source + "\n" + _GENERATOR_CLI)
     return path
@@ -441,7 +811,8 @@ def _check(instance, solution, schema, decisions):
         _validate(objective, {"type": "number"}, "objective_value")
         _validate(solution, schema, context=instance)
         if decisions is None:
-            return {"feasible": True, "violations": [], "schema_only": True}
+            return {"feasible": False, "schema_only": True,
+                    "violations": ["Schema only: feasibility and objective are unverified"]}
         computed, violations = decisions(instance, solution)
         if not isinstance(violations, list):
             raise TypeError("expected a list of violations")
@@ -451,7 +822,8 @@ def _check(instance, solution, schema, decisions):
                 violations.append("objective_value disagrees with decisions")
         return {"feasible": not violations, "violations": violations, "computed_objective_value": computed}
     except (ValueError, KeyError, IndexError, TypeError, OverflowError) as exc:
-        return {"feasible": False, "violations": [str(exc)], "validation_error": True}
+        return {"feasible": False, "violations": [str(exc)], "validation_error": True,
+                "schema_only": decisions is None}
 
 
 _CHECKER_CLI = """
@@ -467,11 +839,12 @@ if __name__ == "__main__":
     try:
         verdict = check(json.loads(args.instance_path.read_text()), json.loads(args.solution_path.read_text()))
     except (OSError, ValueError) as exc:
-        verdict = {"feasible": False, "violations": [str(exc)]}
+        verdict = {"feasible": False, "violations": [str(exc)], "schema_only": check_decisions is None}
     args.result_path.write_text(json.dumps(verdict, allow_nan=False))
 """
 
 
+@_guard_synthesis
 def synthesize_self_checker(problem: Problem, out_dir: Path, backend: Backend | None = None, *,
                             timeout: int = 10) -> Path:
     """Use the published checker if available, otherwise build and test a standalone local checker.
@@ -499,11 +872,40 @@ def synthesize_self_checker(problem: Problem, out_dir: Path, backend: Backend | 
                   + f"\nSCHEMA = {schema!r}\n\ndef check(instance, solution):\n"
                   "    return _check(instance, solution, SCHEMA, check_decisions)\n" + _CHECKER_CLI)
         cases = [probe, {**probe, "objective_value": False}]
-        verdict, invalid = _trial(source, {"tiny": data, "cases": cases},
-                                  "[module.check(data['tiny'], s) for s in data['cases']]", timeout)
+        if not schema_only:
+            # A type error stops in _validate. Force a second negative control
+            # through check_decisions, including for bounded numeric schemas.
+            objective = probe.get("objective_value")
+            _validate(objective, {"type": "number"})
+            spec = schema.get("properties", {}).get("objective_value", {})
+            candidates = [objective + 1_000_000, objective - 1_000_000, objective + 1, objective - 1, 0,
+                          spec.get("maximum"), spec.get("minimum"), *spec.get("enum", [])]
+            for value in candidates:
+                if type(value) not in (int, float) or math.isclose(objective, value, abs_tol=1e-6):
+                    continue
+                mismatch = {**probe, "objective_value": value}
+                try:
+                    _validate(mismatch, schema, context=data)
+                except ValueError:
+                    continue
+                cases.append(mismatch)
+                break
+            else:
+                raise ValueError("no schema-valid numeric objective mismatch for tiny tests")
+        verdict, invalid, *negatives = _trial(source, {"tiny": data, "cases": cases},
+                                              "[module.check(data['tiny'], s) for s in data['cases']]", timeout)
         # A fabricated format probe can violate domain constraints. A real sample must pass.
-        if invalid["feasible"] or verdict.get("validation_error") or ((sample or schema_only) and not verdict["feasible"]):
+        if invalid["feasible"] or verdict.get("validation_error"):
             raise ValueError(f"self-checker failed tiny tests: {verdict} {invalid}")
+        if schema_only:
+            if verdict["feasible"] or not verdict.get("schema_only"):
+                raise ValueError("schema-only checker certified feasibility")
+        else:
+            negative = negatives[0]
+            if ((sample and not verdict["feasible"]) or negative["feasible"] or negative.get("validation_error")
+                    or negative.get("schema_only")
+                    or negative.get("computed_objective_value") == mismatch["objective_value"]):
+                raise ValueError(f"self-checker failed numeric objective mismatch test: {verdict} {negative}")
         return source
 
     source = None
@@ -514,7 +916,7 @@ def synthesize_self_checker(problem: Problem, out_dir: Path, backend: Backend | 
                 "Recompute the objective from decisions and return it with a list of all constraint violations "
                 "(empty if feasible). A wrapper handles schema, objective comparison and CLI."))
             source = tested_source(model)
-        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        except _SYNTHESIS_ERRORS as exc:
             warnings.warn(f"Using schema-only checker after backend failure: {exc}", stacklevel=2)
     if source is None:
         source = tested_source()

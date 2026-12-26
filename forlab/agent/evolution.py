@@ -1,4 +1,4 @@
-"""Per-problem solver lineage and selection. Keep held-out scores out of parent selection."""
+"""Per-problem solver lineage and development-only selection."""
 
 from __future__ import annotations
 
@@ -20,6 +20,11 @@ def internal_budget_s(time_limit: float) -> float:
     return time_limit - max(3.5, 0.08 * time_limit)
 
 
+def dev_rank(dev_score: float, public_ok: bool, feasible_rate: float, max_wall_ratio: float, iteration: int) -> tuple:
+    """Break dev ties consistently across islands, preferring the earlier snapshot on an exact tie."""
+    return dev_score, public_ok, feasible_rate, -max_wall_ratio, -iteration
+
+
 @dataclass(frozen=True)
 class CandidateRecord:
     """One evaluated solver snapshot. Metadata must be JSON serializable."""
@@ -36,6 +41,8 @@ class CandidateRecord:
     parent_ids: list[str] = field(default_factory=list)
     backend_name: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
+    public_ok: bool = True
+    iteration: int = 0
 
     def __post_init__(self) -> None:
         if self.paradigm not in PARADIGMS:
@@ -48,9 +55,9 @@ class CandidateRecord:
             raise ValueError("scores must be finite")
         object.__setattr__(self, "solver_path", str(self.solver_path))
 
-    def rank(self, use_held_out: bool = False) -> tuple[float, float, float]:
-        score = self.held_out_score if use_held_out and self.held_out_score is not None else self.dev_score
-        return self.feasible_rate, score, -self.max_wall_ratio
+    def rank(self, use_held_out: bool = False) -> tuple:
+        """Rank by dev score. The legacy use_held_out argument has no effect."""
+        return dev_rank(self.dev_score, self.public_ok, self.feasible_rate, self.max_wall_ratio, self.iteration)
 
 
 @dataclass
@@ -97,9 +104,9 @@ class EvolutionaryArchive:
             return (local[:1] + donors + local[1:])[:k]
         return (local + donors)[:k]
 
-    def best_candidate(self, use_held_out: bool = True) -> CandidateRecord | None:
-        """Prefer feasibility, then held-out score when measured (otherwise dev), then lower worst wall time."""
-        return max(self._records(), key=lambda c: c.rank(use_held_out), default=None)
+    def best_candidate(self, use_held_out: bool = False) -> CandidateRecord | None:
+        """Always select on development results, including for callers passing the legacy flag."""
+        return max(self._records(), key=CandidateRecord.rank, default=None)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

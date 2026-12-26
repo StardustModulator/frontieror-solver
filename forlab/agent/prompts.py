@@ -86,9 +86,7 @@ at the full time limit. Check that measured run times fit the internal deadline.
 """
 
 FEEDBACK = """\
-The workflow evaluated your `candidate/solve.py` in the sandbox harness (time limit {time_limit} s, 2 CPUs,
-4 GB) on the public instances, the benchmark stand-ins for the private instances, and freshly generated held-out
-instances. Results:
+Development evaluation ({time_limit} s per instance)
 
 {table}
 
@@ -163,8 +161,10 @@ def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection
     if parents:
         sections.append("## Read-only parent snapshots")
         for p in parents:
+            solver = Path(p.solver_path)
+            relative = Path(solver.parent.name) / solver.name
             sections.append(
-                f"- {p.id} (generation {p.generation}, {p.paradigm}) at `{p.solver_path}` "
+                f"- {p.id} (generation {p.generation}, {p.paradigm}) at `{relative}` "
                 f"dev score {p.dev_score:.4f}, feasible {p.feasible_rate:.1%}, worst wall ratio {p.max_wall_ratio:.1%}\n"
                 f"  {p.bottleneck_summary}"
             )
@@ -223,14 +223,16 @@ For end-to-end tests, check this solver contract separately from solution feasib
 {SOLVER_GUARD}"""
 
 
-def format_table(results) -> str:
-    lines = ["| instance | status | objective | reference | score | runtime s | message |", "|---|---|---|---|---|---|---|"]
+def format_table(results, pairwise: dict[str, float] | None = None) -> str:
+    lines = ["| instance | status | objective | reference | official (0–2) | pairwise (0–1) | runtime s | message |",
+             "|---|---|---|---|---|---|---|---|"]
     for r in results:
         obj = "" if r.objective is None else f"{r.objective:.6g}"
         ref = "" if r.reference is None else f"{r.reference:.6g}"
-        sc = "" if r.score is None else f"{r.score:.4f}"
+        sc = "" if r.reference is None or r.score is None else f"{r.score:.4f}"
+        relative = f"{pairwise[r.instance]:.4f}" if pairwise and r.instance in pairwise else ""
         msg = (r.message or "").replace("|", "/").replace("\n", " ")[:300]
-        lines.append(f"| {r.instance} | {r.status} | {obj} | {ref} | {sc} | {r.runtime_s:.1f} | {msg} |")
+        lines.append(f"| {r.instance} | {r.status} | {obj} | {ref} | {sc} | {relative} | {r.runtime_s:.1f} | {msg} |")
     return "\n".join(lines)
 
 

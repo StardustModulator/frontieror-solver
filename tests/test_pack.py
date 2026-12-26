@@ -3,6 +3,7 @@ import zipfile
 
 import pytest
 
+from forlab.cli import main
 from forlab.pack import PackError, pack, verify
 
 
@@ -61,3 +62,25 @@ def test_too_large(tmp_path):
     with pytest.raises(PackError, match="4 MB"):
         pack(r, tmp_path / "s.zip")
     assert not (tmp_path / "s.zip").exists()
+
+
+def test_pack_audits_selected_folders_before_writing(tmp_path):
+    root = _round(tmp_path)
+    (root / "aaa2000/helper.py").write_text("import subprocess")
+    output = tmp_path / "s.zip"
+    with pytest.raises(ValueError, match="aaa2000/helper.py.*subprocess"):
+        pack(root, output)
+    assert not output.exists() and not (tmp_path / "s.zip.tmp").exists()
+    assert pack(root, output, slugs=["bbb2001"])["problems"] == ["bbb2001"]
+
+
+def test_cli_audits_finished_zip(tmp_path, monkeypatch, capsys):
+    def changed_archive(root, output, slugs):
+        info = pack(root, output, slugs)
+        with zipfile.ZipFile(output, "a") as z:
+            z.writestr("aaa2000/extra.py", "import socket")
+        return info
+
+    monkeypatch.setattr("forlab.pack.pack", changed_archive)
+    assert main(["pack", str(_round(tmp_path)), "-o", str(tmp_path / "s.zip")]) == 2
+    assert "socket" in capsys.readouterr().out

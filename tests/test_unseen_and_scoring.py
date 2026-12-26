@@ -1,16 +1,20 @@
 """Offline integration checks with small synthetic round packets and the real sandbox CLI."""
 
+import hashlib
 import json
+import math
 import subprocess
 import sys
 from dataclasses import replace
-from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+import networkx as nx
 import pytest
 
 from forlab import paths
-from forlab.agent.backends import BackendResult
+from forlab.agent import loop, synthesis
+from forlab.agent.backends import BackendResult, CodexBackend, FailoverBackend
 from forlab.agent.synthesis import (
     assert_no_leakage,
     split_dev_held_out,
@@ -19,7 +23,7 @@ from forlab.agent.synthesis import (
 )
 from forlab.evaluate import InstanceEval, evaluate_problem, summarize
 from forlab.problems import Instance, available_slugs, load_problem
-from forlab.sandbox import run_checker
+from forlab.sandbox import CheckResult, run_checker
 from forlab.scoring import rank_candidates_pairwise, score_relative
 
 TINY = {"n": 3, "weights": [2, 3, 7], "budget": 6,
@@ -192,7 +196,10 @@ def test_self_checker_offline_with_sample_and_invalid_decisions(packet, tmp_path
     sample = write_json(packet.root / "sample_solution.json", SAMPLE)
     checker = synthesize_self_checker(packet, tmp_path / "local")
     assert checker.name == "self_checker.py" and not packet.checker.exists()
-    assert run_checker(checker, tiny, sample).feasible
+    verdict = tmp_path / "schema_verdict.json"
+    result = run_checker(checker, tiny, sample, result_path=verdict)
+    assert not result.feasible and result.status == "infeasible"
+    assert json.loads(verdict.read_text())["schema_only"] is True
     for bad in ({"objective_value": 1}, dict(SAMPLE, selected=["0"]), dict(SAMPLE, selected=[False])):
         result = run_checker(checker, tiny, write_json(tmp_path / "bad.json", bad))
         assert result.status == "infeasible" and result.violations
@@ -221,12 +228,31 @@ def check_decisions(instance, solution):
     tiny = packet.instance("tiny_instance").path
     sample = write_json(packet.root / "sample_solution.json", SAMPLE)
     checker = synthesize_self_checker(packet, tmp_path / "model", FakeBackend(code))
-    assert run_checker(checker, tiny, sample).objective == 5
+    result = run_checker(checker, tiny, sample)
+    assert result.feasible and result.objective == 5
     for bad in (dict(SAMPLE, objective_value=0), {"selected": [2], "objective_value": 7}):
         assert run_checker(checker, tiny, write_json(tmp_path / "bad.json", bad)).status == "infeasible"
     with pytest.warns(UserWarning, match="schema-only"):
         fallback = synthesize_self_checker(packet, tmp_path / "bad", FakeBackend(code.replace("return weight,", "return 0,")))
-    assert run_checker(fallback, tiny, sample).feasible
+    assert not run_checker(fallback, tiny, sample).feasible
+
+
+@pytest.mark.parametrize("with_sample", [True, False])
+def test_numeric_mismatch_rejects_rubber_stamp(packet, tmp_path, with_sample):
+    if with_sample:
+        write_json(packet.root / "sample_solution.json", SAMPLE)
+    write_json(packet.root / "solution_json_schema.json", {
+        "type": "object", "required": ["objective_value", "selected"],
+        "properties": {"objective_value": {"type": "integer", "minimum": 0, "maximum": 6},
+                       "selected": {"type": "array", "items": {"type": "integer"}}}})
+    backend = FakeBackend("def check_decisions(instance, solution):\n    return solution['objective_value'], []")
+    with pytest.warns(UserWarning, match="numeric objective mismatch"):
+        checker = synthesize_self_checker(packet, tmp_path / "local", backend)
+    result_path = tmp_path / "result.json"
+    result = run_checker(checker, packet.instance("tiny_instance").path, write_json(tmp_path / "ok.json", SAMPLE),
+                         result_path=result_path)
+    assert not result.feasible
+    assert json.loads(result_path.read_text())["schema_only"] is True
 
 
 @pytest.mark.parametrize("direction,best,worse", [
@@ -320,9 +346,17 @@ def test_explicit_public_flag_also_gates_private_instances(packet, make_algo):
     assert summarize(rows)["overall_mean_score"] == 0
 
 
-def test_reference_free_evaluation_uses_local_checker(packet, make_algo):
+def test_reference_free_evaluation_uses_local_checker(packet, make_algo, tmp_path):
     algo = make_algo(f'json.dump({SAMPLE!r}, open(a.output, "w"))')
     rows = evaluate_problem(algo, packet)
+    assert [r.status for r in rows] == ["infeasible", "skipped"]
+    assert "unverified" in rows[0].message and summarize(rows)["overall_mean_score"] == 0
+    write_json(packet.instance("private_1").path, TINY)
+    code = """def check_decisions(instance, solution):
+    return sum(instance['weights'][i] for i in solution['selected']), []
+"""
+    checker = synthesize_self_checker(packet, tmp_path / "decisions", FakeBackend(code))
+    rows = evaluate_problem(algo, packet, checker=checker)
     assert all(r.status == "feasible" and r.score is None and r.objective == 5 for r in rows)
     assert all("unconfirmed" in r.message for r in rows)
     assert summarize(rows)["overall_mean_score"] is None
@@ -330,28 +364,283 @@ def test_reference_free_evaluation_uses_local_checker(packet, make_algo):
     assert [r.status for r in evaluate_problem(bad, packet)] == ["infeasible", "skipped"]
 
 
-def test_starter_plugin_runs_bounded_helper(tmp_path, packet, monkeypatch, make_algo):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "starter_plugin"))
+@pytest.mark.parametrize("published,backend", [(True, "failover"), (False, "codex")])
+def test_starter_plugin_delegates_to_v2_without_reference_files(packet, tmp_path, monkeypatch, published, backend):
+    monkeypatch.syspath_prepend(str(paths.ROOT / "starter_plugin"))
     from agent import main as plugin
 
-    commands = []
-    with monkeypatch.context() as patch:
-        def fake_run(cmd, **kwargs):
-            commands.append(cmd)
-            return SimpleNamespace(stdout='{"result":"ok"}', returncode=0)
+    checker = packet.root / "checker"
+    checker.mkdir()
+    (checker / "feasibility_check.py").write_text(PUBLISHED)
+    (checker / "helpers.py").write_text("# public helper")
+    for name in ("gurobi_code.py", "gurobi_solution.py", "gurobi_solution_1.json", "solution_logger.py"):
+        (checker / name).write_text("private reference")
+    (checker / "gurobi_solution").mkdir()
+    (checker / "gurobi_solution" / "tiny_solution.json").write_text("private reference")
+    (checker / "alias.py").symlink_to(checker / "gurobi_code.py")
+    problem = SimpleNamespace(slug="unseen", objective="maximize", description="Choose items.",
+                              instance_schema=json.dumps(ANNOTATED), solution_schema=json.dumps(SOLUTION),
+                              solution_json_schema='{"type":"object"}',
+                              checker=checker / "feasibility_check.py" if published else None,
+                              instances=[SimpleNamespace(name="public_demo", path=packet.instances[0].path,
+                                                         time_limit_s=17), packet.instances[1]])
+    tools = SimpleNamespace(runs_dir=tmp_path / "runs", log=Mock(), save=Mock(return_value=None))
 
-        patch.setattr(plugin.subprocess, "run", fake_run)
-        plugin._claude("prompt", tmp_path, {}, None)
-    cmd = commands[0]
-    assert "Bash" in cmd[cmd.index("--tools") + 1].split(",")
-    assert "Bash(python3 quicktest.py:*)" in cmd and "Bash(python3:*)" not in cmd
-    make_algo(f'assert a.time_limit == "20"\njson.dump({SAMPLE!r}, open(a.output, "w"))', "candidate")
-    (tmp_path / "SLUG").write_text(packet.slug)
-    (tmp_path / "quicktest.py").write_text(plugin.QUICKTEST)
-    (tmp_path / "instances").mkdir()
-    write_json(tmp_path / "instances" / "test.json", TINY)
-    (tmp_path / "problem").mkdir()
-    (tmp_path / "problem" / "feasibility_check.py").write_text(PUBLISHED)
-    output = subprocess.check_output([sys.executable, "quicktest.py", "instances/test.json", "999"],
-                                     text=True, cwd=tmp_path)
-    assert '"feasible": true' in output
+    def run(slug, cfg, backend):
+        assert isinstance(cfg, loop.AgentConfig) and slug == problem.slug
+        assert cfg.evolutionary and cfg.population_size == 2 and cfg.iterations == 2
+        assert cfg.held_out == 3 and cfg.time_limit == 17
+        assert cfg.agent_timeout_s == 12
+        if published:
+            assert isinstance(backend, FailoverBackend)
+            backend = backend.primary
+        assert isinstance(backend, CodexBackend) and backend.model == "custom-model"
+        staged = load_problem(slug, tasks_dir=cfg.tasks_dir)
+        assert staged.direction == "max" and staged.text("solution_json_schema.json") == problem.solution_json_schema
+        assert [(i.name, i.public) for i in staged.instances] == [("public_demo", True)]
+        assert staged.checker.is_file() == published
+        if published:
+            assert {p.name for p in staged.checker.parent.iterdir()} == {"feasibility_check.py", "helpers.py"}
+        assert all("private" not in p.read_text() for p in staged.root.rglob("*") if p.is_file())
+        winner = cfg.out_root / slug
+        winner.mkdir(parents=True)
+        (winner / "solve.py").write_text("# v2 winner")
+        return {"best": {"path": str(winner), "summary": "done"}}
+
+    engine = Mock(side_effect=run)
+    monkeypatch.setattr(loop, "run_agent", engine)
+    plugin.find_algorithm(problem, tools, dict(backend=backend, codex_model="custom-model", timeout_s=12,
+                                               population_size=2, max_attempts=4, held_out=3))
+    engine.assert_called_once()
+    tools.save.assert_called_once_with("# v2 winner", add_data_loader=False)
+
+
+def test_starter_stage_two_evolves_and_saves_the_audited_winner(packet, tmp_path, monkeypatch, make_algo):
+    monkeypatch.syspath_prepend(str(paths.ROOT / "starter_plugin"))
+    from agent import find_algorithm
+
+    problem = SimpleNamespace(slug=packet.slug, objective="maximize", description=packet.text("problem_description.txt"),
+                              instance_schema=packet.text("instance_schema.json"),
+                              solution_schema=packet.text("solution_schema.json"), instances=packet.instances, checker=None)
+    solver = make_algo(f'json.dump({SAMPLE!r}, open(a.output, "w"))') / "solve.py"
+    calls = []
+
+    def model_call(self, prompt, workdir, **kwargs):
+        calls.append(prompt)
+        assert "private_1" not in prompt
+        if "Write gen_instances.py" in prompt:
+            (workdir / "gen_instances.py").write_text("""
+def generate(seed, size='medium'):
+    n = 15 if size == 'medium' else 60
+    return {'n': n, 'weights': [2, 3] + [seed] * (n - 2), 'budget': 6,
+            'costs': [[0] * n for _ in range(n)], 'items': [{'id': i} for i in range(n)]}
+""")
+        elif "Write self_checker.py" in prompt:
+            (workdir / "self_checker.py").write_text("""
+def check_decisions(instance, solution):
+    total = sum(instance['weights'][i] for i in solution['selected'])
+    return total, ['over budget'] if total > instance['budget'] else []
+""")
+        else:
+            assert (workdir / "problem" / "feasibility_check.py").is_file()
+            assert not (workdir / "instances" / "private_1.json").exists()
+            (workdir / "candidate" / "solve.py").write_text(solver.read_text())
+        return BackendResult("ok", True)
+
+    monkeypatch.setattr(CodexBackend, "run", model_call)
+    tools = SimpleNamespace(runs_dir=tmp_path / "runs", log=Mock(), save=Mock(return_value=None))
+    find_algorithm(problem, tools, {"backend": "codex", "held_out": 1, "max_attempts": 2, "min_mem_mb": 0})
+    assert len(calls) == 4
+    winner = tools.runs_dir / "winners" / problem.slug
+    tools.save.assert_called_once_with((winner / "solve.py").read_text(), add_data_loader=False)
+    proof = json.loads((winner / "provenance.json").read_text())
+    assert len(proof["dev_instances"]) == 2 and len(proof["held_out_instances"]) == 1
+    assert all(row["status"] == "feasible" for row in proof["eval"])
+    for prompt in calls:
+        assert_no_leakage(prompt, proof["held_out_instances"])
+    assert next(tools.runs_dir.rglob("archive.json")).is_file()
+
+
+def test_starter_preserves_existing_submission_on_permanent_synthesis_failure(packet, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(paths.ROOT / "starter_plugin"))
+    from agent import find_algorithm
+
+    problem = SimpleNamespace(slug=packet.slug, instances=packet.instances, checker=None)
+    tools = SimpleNamespace(runs_dir=tmp_path / "runs", log=Mock(), save=Mock())
+    monkeypatch.setattr(loop, "run_agent", Mock(side_effect=synthesis.SynthesisError("checker timed out")))
+    find_algorithm(problem, tools, {})
+    tools.save.assert_not_called()
+    assert "checker timed out" in tools.log.call_args.args[0]
+
+
+def test_tour_reindexes_all_city_fields_with_the_same_mapping():
+    problem = load_problem("fischetti1998")
+    original = json.loads(problem.instance("tiny_instance").path.read_text())
+    cities = range(1, original["n"] + 1)
+    original["nodes"] = [{"city_id": i, "prize": original["prizes"][str(i)]} for i in cities]
+    original["labels"] = {str(i): f"prize-{original['prizes'][str(i)]}" for i in cities}
+    original["ids"] = list(cities)
+    data = synthesis._scale_tour(original, 7, 5)
+    assert data["ids"] == list(range(1, data["n"] + 1))
+    assert len(data["nodes"]) == len(data["labels"]) == data["n"]
+    for i, node in enumerate(data["nodes"], 1):
+        assert node == {"city_id": i, "prize": data["prizes"][str(i)]}
+        assert data["labels"][str(i)] == f"prize-{node['prize']}"
+
+
+def assert_relations(slug, data):
+    if slug == "fischetti1998":
+        n = data["n"]
+        assert data["prizes"].keys() == {str(i) for i in range(1, n + 1)}
+        assert data["prizes"][str(data["depot"])] == 0
+        times = data["travel_times"]
+        assert len(times) == n * (n - 1) // 2
+        assert all(times[f"({i},{j})"] > 0 for i in range(1, n) for j in range(i + 1, n + 1))
+    elif slug == "hoffman1993":
+        dims = data["dimensions"]
+        rows, cols = dims["num_rows"], dims["num_cols"]
+        columns = data["constraint_matrix_A"]["columns"]
+        assert cols == len(columns) == len(data["cost_vector"]) == len(set(map(tuple, columns)))
+        assert all(c and c == sorted(set(c)) for c in columns)
+        assert set().union(*columns) == set(range(rows))
+        assert dims["num_nonzeroes"] == sum(map(len, columns))
+        assert dims["density_percent"] == pytest.approx(100 * dims["num_nonzeroes"] / (rows * cols), abs=0.01)
+    elif slug == "cordeau2006":
+        n, nodes = data["num_users"], data["nodes"]
+        assert len(nodes) == data["num_nodes"] == 2 * n + 2
+        assert [v["node_id"] for v in nodes] == list(range(2 * n + 2))
+        assert nodes[0]["node_type"] == "origin_depot" and nodes[-1]["node_type"] == "destination_depot"
+        for i in range(1, n + 1):
+            a, b = nodes[i], nodes[i + n]
+            assert a["node_type"] == "pickup" and b["node_type"] == "dropoff"
+            assert a["user_id"] == b["user_id"] == i
+            assert a["paired_node"] == i + n and b["paired_node"] == i
+            assert 0 < a["load"] == -b["load"] <= data["vehicle_capacity"]
+    elif slug == "barnhart2000":
+        network = data["network"]
+        graph = nx.DiGraph()
+        graph.add_nodes_from(network["nodes"])
+        graph.add_edges_from((a["from_node"], a["to_node"]) for a in network["arcs"])
+        assert len(graph) == network["num_nodes"] and graph.number_of_edges() == network["num_arcs"]
+        assert nx.is_strongly_connected(graph)
+        orders = data["commodities"]["commodity_list"]
+        assert len(orders) == data["commodities"]["num_commodities"]
+        for c in orders:
+            assert c["origin"] != c["destination"] and nx.has_path(graph, c["origin"], c["destination"])
+    elif slug == "bodur2017":
+        customers = data["num_customers"]
+        assert customers == len(data["customers"])
+        assert len(data["transportation_costs"]) == data["num_facilities"] == len(data["facilities"])
+        assert all(len(row) == customers for row in data["transportation_costs"])
+        assert len(data["scenarios"]) == data["num_scenarios"]
+        assert sum(s["probability"] for s in data["scenarios"]) == pytest.approx(1)
+        capacity = sum(f["capacity"] for f in data["facilities"])
+        for i, scenario in enumerate(data["scenarios"]):
+            assert scenario["id"] == i and len(scenario["demands"]) == customers
+            assert min(scenario["demands"]) >= 0 and sum(scenario["demands"]) <= capacity
+    elif slug == "nagy2015":
+        n = data["num_customers"]
+        assert [c["id"] for c in data["customers"]] == list(range(1, n + 1))
+        assert all(0 < c[key] <= data["vehicle_capacity"] for c in data["customers"]
+                   for key in ("delivery_demand", "pickup_demand"))
+        points = [(v["x"], v["y"]) for v in [data["depot"], *data["customers"]]]
+        assert len(set(points)) == n + 1
+        assert data["distance_matrix"] == [[round(math.dist(a, b)) for b in points] for a in points]
+
+
+@pytest.mark.parametrize("slug", ["bodur2017", "fischetti1998", "hoffman1993", "cordeau2006", "barnhart2000", "nagy2015"])
+def test_unseen_real_packets_scale_with_feasible_witnesses(slug, tmp_path, monkeypatch):
+    original = load_problem(slug)
+    tiny = original.instance("tiny_instance")
+    problem = replace(original, slug=f"u_{slug}", instances=[replace(tiny, reference=None)])
+    probes = []
+
+    def record(checker, instance, solution, **kwargs):
+        assert "gurobi_solution" not in str(solution)
+        verdict = run_checker(checker, instance, solution, **kwargs)
+        probes.append((instance.stem, verdict.status))
+        return verdict
+
+    monkeypatch.setattr(synthesis, "run_checker", record)
+    path = synthesize_generator(problem, tmp_path, timeout=5)
+    assert probes == [("tiny", "feasible"), ("medium", "feasible"), ("large", "feasible")]
+    digests = set()
+    original_data = json.loads(tiny.path.read_text())
+    schema = synthesis._schema(json.loads(problem.text("instance_schema.json")), original_data)
+    for seed in (42, 43):
+        previous = 0
+        for size in ("medium", "large"):
+            data = run_generator(path, size, seed)
+            if seed == 42:
+                assert data == json.loads((tmp_path / f"u_{slug}_s42_{size}.json").read_text())
+            growth = synthesis._growth(original_data, data, schema)
+            assert 5 <= growth <= 50 and growth > previous
+            previous = growth
+            assert_relations(slug, data)
+            digests.add(hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest())
+    assert len(digests) == 4
+
+
+def test_disconnected_graph_rejected_before_reject_all_witness():
+    problem = replace(load_problem("barnhart2000"), slug="u_barnhart2000")
+    tiny = problem.instance("tiny_instance")
+    broken = json.loads(tiny.path.read_text())
+    broken["network"]["nodes"].append(broken["network"]["num_nodes"])
+    broken["network"]["num_nodes"] += 1
+    with pytest.raises(ValueError, match="disconnected"):
+        synthesis._probe_published_checker(problem, tiny, {"medium": broken}, 5)
+
+
+@pytest.mark.parametrize("status", ["infeasible", "checker_error", "timeout"])
+def test_checker_failures_never_publish_synthetics(packet, tmp_path, monkeypatch, status):
+    packet.checker.write_text(PUBLISHED)
+    write_json(packet.root / "tiny_solution.json", SAMPLE)
+
+    def fail_on_stress(checker, path, solution, **kwargs):
+        if path.stem == "tiny":
+            return run_checker(checker, path, solution, **kwargs)
+        if status == "timeout":
+            raise subprocess.TimeoutExpired("checker", 1)
+        return CheckResult(status, False, ["rejected"], None, "probe failed")
+
+    monkeypatch.setattr(synthesis, "run_checker", fail_on_stress)
+    target = tmp_path / "failed"
+    if status == "timeout":
+        with pytest.warns(UserWarning, match="Retrying synthesis"), pytest.raises(ValueError, match="timed out"):
+            synthesize_generator(packet, target)
+    else:
+        with pytest.raises(ValueError, match="rejected probe"):
+            synthesize_generator(packet, target)
+    assert not target.exists()
+
+
+def test_retry_synthesis_on_checker_timeout(packet, tmp_path, monkeypatch):
+    packet.checker.write_text(PUBLISHED)
+    write_json(packet.root / "tiny_solution.json", SAMPLE)
+
+    def bounded_checker(checker, path, solution, **kwargs):
+        if json.loads(path.read_text())["n"] > 30:
+            return CheckResult("checker_error", False, ["checker timed out"], None, "Checker timed out")
+        return run_checker(checker, path, solution, **kwargs)
+
+    monkeypatch.setattr(synthesis, "run_checker", bounded_checker)
+    with pytest.warns(UserWarning, match="Retrying synthesis"):
+        generator = synthesize_generator(packet, tmp_path / "retry")
+    assert run_generator(generator, "large")["n"] == 18
+
+
+def test_duplicate_backend_seed_and_existing_outputs(packet, tmp_path):
+    source = """
+def generate(seed, size="medium"):
+    n = 18 if size == "medium" else 30
+    return {"n": n, "weights": [9] * n, "budget": n, "costs": [[0] * n for _ in range(n)],
+            "items": [{"id": i} for i in range(n)]}
+"""
+    target = tmp_path / "gen"
+    with pytest.warns(UserWarning, match="duplicate"):
+        path = synthesize_generator(packet, target, FakeBackend(source))
+    previous = run_generator(path, "medium", seed=7)
+    write_json(target / "unseen_s2_medium.json", previous)
+    path = synthesize_generator(packet, target, seed=7)
+    current = run_generator(path, "medium", seed=7)
+    assert current != previous and current == json.loads((target / "unseen_s7_medium.json").read_text())

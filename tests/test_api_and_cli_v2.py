@@ -1,5 +1,6 @@
 """Offline checks of the Main-track client, round pipeline and CLI dispatch."""
 
+import hashlib
 import io
 import json
 import threading
@@ -16,6 +17,7 @@ from uuid import uuid4
 import pytest
 
 from forlab import api, paths
+from forlab.agent import loop
 from forlab.cli import main
 from forlab.orchestrator import run_round
 
@@ -29,6 +31,7 @@ def http(monkeypatch):
     opener = Mock(side_effect=AssertionError("unexpected request"))
     monkeypatch.setattr(urllib.request, "urlopen", opener)
     monkeypatch.delenv("FRONTIEROR_API_TOKEN", raising=False)
+    monkeypatch.delenv("FRONTIEROR_TOKEN", raising=False)
     return opener
 
 
@@ -37,6 +40,15 @@ def token(monkeypatch):
     value = uuid4().hex
     monkeypatch.setenv("FRONTIEROR_API_TOKEN", value)
     return value
+
+
+@pytest.fixture
+def archive_path(tmp_path):
+    path = tmp_path / "local.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("p/solve.py", "print(1)")
+        z.writestr("p/data.bin", b"\x00\xff\r\n")
+    return path
 
 
 def answer(data):
@@ -72,13 +84,24 @@ def test_me_uses_only_current_environment_token(monkeypatch, http, token):
 
 @pytest.mark.parametrize("value", [None, "", "  ", "invalid\nheader"])
 def test_token_required_before_io(http, monkeypatch, tmp_path, value):
-    monkeypatch.setenv("FRONTIEROR_TOKEN", uuid4().hex)
     if value is not None:
         monkeypatch.setenv("FRONTIEROR_API_TOKEN", value)
     for fn in (api.me, api.pull_round, lambda: api.submit(tmp_path / "absent.zip"), api.status):
         with pytest.raises(api.ApiError, match="FRONTIEROR_API_TOKEN"):
             fn()
     http.assert_not_called()
+
+
+@pytest.mark.parametrize("primary", [None, " "])
+def test_starter_token_fallback_and_redaction(http, monkeypatch, primary):
+    fallback = uuid4().hex
+    monkeypatch.setenv("FRONTIEROR_TOKEN", fallback)
+    if primary:
+        monkeypatch.setenv("FRONTIEROR_API_TOKEN", primary)
+    http.side_effect = [answer(ACCOUNT)]
+    assert api.me() == ACCOUNT
+    assert requests(http, fallback) == [("GET", "/me")]
+    assert fallback not in api.redact(f"failed with {fallback}")
 
 
 def test_errors_and_cli_never_echo_credentials(http, token, capsys, caplog):
@@ -131,10 +154,10 @@ def test_pull_metadata_and_status_use_only_documented_endpoints(http, token):
     ]
 
 
-def test_round_mismatch_stops_before_upload_or_download(http, token, tmp_path):
+def test_round_mismatch_stops_before_upload_or_download(http, token, tmp_path, archive_path):
     http.side_effect = [answer(ACCOUNT), answer({"round": None})]
     with pytest.raises(api.ApiError, match="round"):
-        api.submit(tmp_path / "absent.zip", round_id=7)
+        api.submit(archive_path, round_id=7)
     with pytest.raises(api.ApiError, match="round"):
         api.pull_round(round_id=2, dest=tmp_path / "unused")
     assert requests(http, token) == [("GET", "/me"), ("GET", "/me")]
@@ -186,13 +209,11 @@ def test_pull_rejects_unsafe_download_paths_without_publishing_partial_data(http
 
 
 @pytest.mark.parametrize("custom", [False, True])
-def test_submit_binary_multipart_contract(http, token, tmp_path, custom):
-    archive = tmp_path / "local.zip"
-    archive.write_bytes(b"PK\x03\x04\x00\xff\r\n")
+def test_submit_binary_multipart_contract(http, token, archive_path, custom):
     response = {"id": "abc", "status": "pending", "missing_problems": []}
     http.side_effect = [answer(response)]
     options = {"docker_image": "python-3.14", "requirements": "foo\nbar==2", "acknowledge_missing": True}
-    assert api.submit(archive, **(options if custom else {})) == response
+    assert api.submit(archive_path, **(options if custom else {})) == response
     query = "?acknowledge_missing=1" if custom else ""
     assert requests(http, token) == [("POST", "/main/submissions" + query)]
     req = http.call_args.args[0]
@@ -202,28 +223,71 @@ def test_submit_binary_multipart_contract(http, token, tmp_path, custom):
     parts = {p.get_param("name", header="content-disposition"): p for p in form.iter_parts()}
     assert parts["file"].get_filename() == "submission.zip"
     assert parts["file"].get_content_type() == "application/zip"
-    expected = {"file": archive.read_bytes(), "docker_image": b"python-3.12"}
+    expected = {"file": archive_path.read_bytes(), "docker_image": b"python-3.12"}
     if custom:
         expected.update(docker_image=b"python-3.14", requirements=b"foo\nbar==2")
     assert {k: p.get_payload(decode=True) for k, p in parts.items()} == expected
 
 
-def test_multipart_overhead_counts_toward_upload_limit(http, token, tmp_path):
-    archive = tmp_path / "large.zip"
-    archive.write_bytes(bytes(4 * 1024 * 1024))
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_multipart_overhead_counts_toward_upload_limit(http, token, archive_path, dry_run):
+    with zipfile.ZipFile(archive_path, "a") as z:
+        z.writestr("p/padding", bytes(4 * 1024 * 1024 - 400))
+    assert archive_path.stat().st_size < 4 * 1024 * 1024
     with pytest.raises(api.ApiError, match="4 MB"):
-        api.submit(archive)
+        api.submit(archive_path, dry_run=dry_run)
     http.assert_not_called()
 
 
-def test_submission_error_is_not_retried(http, token, tmp_path):
-    archive = tmp_path / "local.zip"
-    archive.write_bytes(b"PK")
+def test_submission_error_is_not_retried(http, token, archive_path):
     http.side_effect = HTTPError(BASE + "/main/submissions", 429, token, {}, answer({"error": "Daily quota used."}))
     with pytest.raises(api.ApiError, match="Daily quota") as caught:
-        api.submit(archive)
+        api.submit(archive_path)
     assert caught.value.status == 429 and token not in str(caught.value)
     assert requests(http, token) == [("POST", "/main/submissions")]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_failed_audit_blocks_even_round_lookup(http, token, archive_path, dry_run):
+    with zipfile.ZipFile(archive_path, "a") as z:
+        z.writestr("p/pkg/helper.py", "import subprocess")
+    with pytest.raises(ValueError, match="audit failed.*helper.py.*subprocess"):
+        api.submit(archive_path, round_id=2, dry_run=dry_run)
+    http.assert_not_called()
+
+
+@pytest.mark.parametrize("member", [None, "p/helper.py", "Bad slug/solve.py", "solve.py"])
+def test_submit_rejects_missing_or_invalid_solver_folder(http, token, archive_path, member):
+    with zipfile.ZipFile(archive_path, "w") as z:
+        if member:
+            z.writestr(member, "pass")
+    with pytest.raises(ValueError, match="audit failed"):
+        api.submit(archive_path)
+    http.assert_not_called()
+
+
+def test_submit_rejects_changed_archive(http, token, archive_path, monkeypatch):
+    audit = api.audit_zip
+
+    def changed(path):
+        report = audit(path)
+        path.write_bytes(b"replacement")
+        return report
+
+    monkeypatch.setattr(api, "audit_zip", changed)
+    with pytest.raises(ValueError, match="changed after audit"):
+        api.submit(archive_path, round_id=2)
+    http.assert_not_called()
+
+
+def test_dry_run_validates_credential_and_endpoint(http, monkeypatch, archive_path):
+    with pytest.raises(api.ApiError, match="TOKEN"):
+        api.submit(archive_path, dry_run=True)
+    monkeypatch.setenv("FRONTIEROR_TOKEN", uuid4().hex)
+    monkeypatch.setattr(api, "BASE_URL", "http://example.org/api/v1")
+    with pytest.raises(api.ApiError, match="endpoint"):
+        api.submit(archive_path, dry_run=True)
+    http.assert_not_called()
 
 
 def test_round_parallel_failure_isolation_and_summary(tmp_path):
@@ -332,6 +396,94 @@ def test_cli_download_then_run_public_problem(tmp_path, http, token, make_algo, 
     assert row["public"] and row["instance"] == "sample" and row["objective"] == 4
 
 
+@pytest.mark.parametrize("flag", ["--tasks-dir", "--round-dir"])
+def test_cli_agent_accepts_pulled_round(flag, tmp_path, monkeypatch):
+    run = Mock(return_value={"best": {"iteration": 1}})
+    monkeypatch.setattr(loop, "run_agent", run)
+    assert main(["agent", "p", flag, str(tmp_path), "--backend", "mock"]) == 0
+    slug, cfg = run.call_args.args
+    assert slug == "p" and cfg.tasks_dir == tmp_path and cfg.backend == "mock"
+
+
+def _pull_examples(http, root, slugs, checker=None):
+    problems = [
+        {"slug": slug, "objective": "maximize", "checker": checker, "description": "Maximize total weight.",
+         "solution_schema": {"objective_value": "<float>", "selected": "<list[int]>"}}
+        for slug in slugs
+    ]
+    replies = [answer(problems)]
+    for i, slug in enumerate(slugs):
+        replies.append(answer([{"id": slug, "name": "sample", "time_limit_s": 10 + i}]))
+        replies.append(answer({"n": 3, "weights": [2, 3, 7], "budget": 6}))
+    http.side_effect = replies
+    return api.pull_round(dest=root)
+
+
+def test_cli_round_solve_with_real_agent_loop(tmp_path, http, token, monkeypatch, capsys):
+    monkeypatch.setattr(paths, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(loop, "mem_available_mb", lambda: 10_000)
+    root = _pull_examples(http, tmp_path / "tasks", ["fresh"], checker=CHECKER)
+    assert main(["round-run", "--round-dir", str(root), "--solve", "--backend", "mock", "--iterations", "1"]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["passed_problems"] == 1
+    winner = Path(summary["out_root"]) / "fresh"
+    assert (winner / "solve.py").is_file()
+    config = json.loads((winner / "provenance.json").read_text())["config"]
+    assert config["tasks_dir"] == str(root) and config["time_limit"] == 10
+    (row,) = json.loads((paths.RUNS / "round/fresh/results.json").read_text())
+    assert row["public"] and row["status"] == "feasible" and row["objective"] == 4
+
+
+def test_missing_checker_uses_public_example_and_inline_schema(tmp_path, http, token, monkeypatch, make_algo):
+    monkeypatch.setattr(paths, "RUNS", tmp_path / "runs")
+    root = _pull_examples(http, tmp_path / "tasks", ["p"])
+    make_algo('json.dump({"objective_value": 0}, open(a.output, "w"))', name="p")
+    output = tmp_path / "out"
+    summary = run_round(root, output, algo_root=tmp_path)
+    assert summary["problems"]["p"]["status"] == "failed"
+    assert (output / "p/self_checker.py").is_file()
+    (row,) = json.loads((output / "p/results.json").read_text())
+    assert row["public"] and row["status"] == "infeasible" and "selected" in row["message"]
+
+
+def test_cli_solve_parallel_reuses_agent_checker_and_never_scores_stale_solver(
+    tmp_path, http, token, monkeypatch, make_algo, capsys
+):
+    monkeypatch.setattr(paths, "RUNS", tmp_path / "runs")
+    root = _pull_examples(http, tmp_path / "tasks", ["a", "b"])
+    output, winners = tmp_path / "reports", root / "algorithms"
+    winners.mkdir()
+    stale = make_algo('json.dump({"objective_value": 0}, open(a.output, "w"))', name="b")
+    stale.rename(winners / "b")
+    barrier = threading.Barrier(2, timeout=5)
+
+    def solve(slug, cfg):
+        assert cfg.tasks_dir == root and cfg.out_root == winners
+        assert cfg.backend == "mock" and cfg.iterations == 2 and cfg.evolutionary
+        assert cfg.time_limit == {"a": 10, "b": 11}[slug]
+        barrier.wait()
+        if slug == "b":
+            return {"best": None, "stopped": "usage_limit"}
+        workdir = tmp_path / "work"
+        workdir.mkdir()
+        (workdir / "self_checker.py").write_text(CHECKER)
+        algo = make_algo('json.dump({"objective_value": 4}, open(a.output, "w"))', name=slug)
+        return {"best": {"path": str(algo.rename(winners / slug))}, "workdir": str(workdir)}
+
+    monkeypatch.setattr(loop, "run_agent", solve)
+    assert main([
+        "round-run", "--round-dir", str(root), "--out-dir", str(output), "--workers", "2", "--solve",
+        "--backend", "mock", "--evolutionary", "--iterations", "2", "--out-root", str(winners),
+    ]) == 1
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["num_problems"] == 2 and summary["passed_problems"] == 1
+    assert summary["problems"]["a"]["status"] == "ok"
+    assert "usage_limit" in summary["problems"]["b"]["error"]
+    assert not (output / "b/results.json").exists()
+    (row,) = json.loads((output / "a/results.json").read_text())
+    assert row["objective"] == 4 and "self-check" in row["message"]
+
+
 @pytest.mark.parametrize(
     ("command", "args"),
     [
@@ -388,6 +540,7 @@ def test_cli_api_submit_arguments(monkeypatch, tmp_path, archive, capsys):
                 "--requirements-file",
                 str(reqs),
                 "--acknowledge-missing",
+                "--confirm",
             ]
         )
         == 0
@@ -398,8 +551,31 @@ def test_cli_api_submit_arguments(monkeypatch, tmp_path, archive, capsys):
         docker_image="python-3.14",
         requirements=reqs.read_text(),
         acknowledge_missing=True,
+        dry_run=False,
     )
     assert json.loads(capsys.readouterr().out) == {"id": "new"}
+
+
+def test_cli_submit_requires_explicit_confirmation(http, token, archive_path, capsys):
+    argv = ["api", "submit", str(archive_path)]
+    assert main(argv) == 2
+    err = capsys.readouterr().err
+    assert "--confirm" in err and "1/day Mon-Fri" in err
+    with pytest.raises(SystemExit) as usage:
+        main([*argv, "--conf"])
+    assert usage.value.code == 2
+    http.assert_not_called()
+
+
+def test_cli_submit_dry_run_offline(http, token, archive_path, capsys):
+    assert main(["api", "submit", str(archive_path), "--dry-run", "--round-id", "2", "--acknowledge-missing"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["dry_run"] and result["problems"] == ["p"]
+    assert result["endpoint"] == BASE + "/main/submissions?acknowledge_missing=1"
+    assert result["multipart_bytes"] > result["bytes"] == archive_path.stat().st_size
+    assert result["sha256"] == hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    assert token not in repr(result)
+    http.assert_not_called()
 
 
 def test_cli_round_run_forwards_settings_and_signals_partial_failure(monkeypatch, capsys):

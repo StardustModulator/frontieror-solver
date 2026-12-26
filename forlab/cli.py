@@ -83,17 +83,18 @@ def cmd_bench(a):
 
 
 def cmd_pack(a):
-    from forlab.pack import PackError, pack, verify
+    from forlab.audit import audit_zip
+    from forlab.pack import PackError, pack
 
     try:
         info = pack(Path(a.round_dir), Path(a.output), slugs=a.slugs or None)
     except PackError as e:
         print(f"pack failed: {e}", file=sys.stderr)
         return 2
-    probs = verify(Path(a.output), a.slugs or None)
-    info["verify"] = probs or "ok"
+    report = audit_zip(Path(a.output), info["problems"])
+    info["verify"] = report["problems"] or "ok"
     print(json.dumps(info, indent=2))
-    return 0 if not probs else 2
+    return 0 if report["passed"] else 2
 
 
 def cmd_audit_zip(a):
@@ -142,7 +143,7 @@ def cmd_agent(a):
                       paradigms=tuple(a.paradigms), population_size=a.population_size,
                       time_limit=a.time_limit, eval_instances=a.instance, held_out=a.held_out,
                       seed_from=a.seed_from, max_budget_usd=a.max_budget_usd, jobs=a.jobs,
-                      agent_timeout_s=a.agent_timeout)
+                      agent_timeout_s=a.agent_timeout, tasks_dir=Path(a.tasks_dir) if a.tasks_dir else None)
     rc = 0
     for slug in a.slugs:
         res = run_agent(slug, cfg)
@@ -164,9 +165,11 @@ def cmd_api(a):
         elif a.action == "pull-round":
             result = api.pull_round(round_id=a.round_id, dest=a.dest)
         elif a.action == "submit":
+            if not a.confirm and not a.dry_run:
+                raise ValueError("Uploads count toward the 1/day Mon-Fri quota. Use --confirm to submit or --dry-run to check locally.")
             requirements = a.requirements_file.read_text() if a.requirements_file else a.requirements
             result = api.submit(a.zip_path, round_id=a.round_id, docker_image=a.docker_image,
-                                requirements=requirements, acknowledge_missing=a.acknowledge_missing)
+                                requirements=requirements, acknowledge_missing=a.acknowledge_missing, dry_run=a.dry_run)
         else:
             result = api.status(submission_id=a.submission_id, round_id=a.round_id)
     except (api.ApiError, OSError, ValueError) as exc:
@@ -179,8 +182,15 @@ def cmd_api(a):
 def cmd_round_run(a):
     from forlab.orchestrator import run_round
 
+    options = {}
+    if a.solve:
+        options = dict(solve=True, backend=a.backend, evolutionary=a.evolutionary, iterations=a.iterations,
+                       out_root=a.out_root)
     try:
-        summary = run_round(a.round_dir, a.out_dir, workers=a.workers, algo_root=a.algo_root, time_limit=a.time_limit)
+        summary = run_round(
+            a.round_dir, a.out_dir, workers=a.workers, algo_root=a.algo_root, time_limit=a.time_limit,
+            **options,
+        )
     except (OSError, ValueError) as exc:
         print(f"round-run failed: {exc}", file=sys.stderr)
         return 2
@@ -270,16 +280,20 @@ def main(argv=None):
     from forlab.agent.backends import CLAUDE_EFFORT, CLAUDE_MODEL, CODEX_EFFORT, CODEX_MODEL
     from forlab.agent.evolution import PARADIGMS
 
+    def agent_options(sp):
+        sp.add_argument("--backend", default="claude", choices=["claude", "codex", "failover", "auto", "mock"],
+                        help="failover/auto try Codex then Claude. Codex requires external isolation")
+        sp.add_argument("--iterations", type=int, default=3, help="linear iterations or evolutionary generations")
+        sp.add_argument("--evolutionary", action="store_true", help="evolve candidates across solver paradigms")
+
     sp = sub.add_parser("agent", help="generate and evaluate algorithms/<slug>/solve.py")
     sp.add_argument("slugs", nargs="+")
-    sp.add_argument("--backend", default="claude", choices=["claude", "codex", "failover", "auto", "mock"],
-                    help="failover/auto try Codex then Claude. Codex requires external isolation")
+    sp.add_argument("--tasks-dir", "--round-dir", dest="tasks_dir", help="benchmark tasks or a pulled round directory")
+    agent_options(sp)
     sp.add_argument("--model", default=CLAUDE_MODEL, help="Claude model, including on failover")
     sp.add_argument("--effort", default=CLAUDE_EFFORT, help="Claude effort, including on failover")
     sp.add_argument("--codex-model", default=CODEX_MODEL)
     sp.add_argument("--codex-effort", default=CODEX_EFFORT)
-    sp.add_argument("--iterations", type=int, default=3, help="linear iterations or evolutionary generations")
-    sp.add_argument("--evolutionary", action="store_true", help="evolve candidates across solver paradigms")
     sp.add_argument("--paradigms", nargs="+", choices=PARADIGMS, default=PARADIGMS)
     sp.add_argument("--population-size", type=int, default=3, help="total candidates per evolutionary generation")
     sp.add_argument("--time-limit", type=int, default=60)
@@ -294,16 +308,18 @@ def main(argv=None):
     for name, help_text in standalone.items():
         sub.add_parser(name, help=help_text)
 
-    sp = sub.add_parser("api", help="Main-track API (requires FRONTIEROR_API_TOKEN)")
+    sp = sub.add_parser("api", help="Main-track API (requires FRONTIEROR_API_TOKEN or FRONTIEROR_TOKEN)")
     sp.set_defaults(fn=cmd_api)
     actions = sp.add_subparsers(dest="action", required=True)
     actions.add_parser("me", help="show account, team, current round and quota")
     pull = actions.add_parser("pull-round", help="list current problems or download them with --dest")
     pull.add_argument("--dest", type=Path, help="empty directory for problems, checkers and public instances")
-    submit = actions.add_parser("submit", help="upload a ZIP (counts against the daily quota if accepted)")
+    submit = actions.add_parser("submit", allow_abbrev=False, help="audit a ZIP and optionally upload it")
     archive = submit.add_mutually_exclusive_group(required=True)
     archive.add_argument("zip_path", nargs="?", type=Path, default=argparse.SUPPRESS, metavar="ZIP")
     archive.add_argument("--zip-path", "--zip", type=Path, metavar="ZIP")
+    submit.add_argument("--confirm", action="store_true", help="authorize an upload against the 1/day Mon-Fri quota")
+    submit.add_argument("--dry-run", action="store_true", help="check locally without contacting the portal or checking the round")
     submit.add_argument("--docker-image", default="python-3.12", choices=["python-3.12", "python-3.14"])
     deps = submit.add_mutually_exclusive_group()
     deps.add_argument("--requirements", help="extra packages as text, one per line")
@@ -322,6 +338,9 @@ def main(argv=None):
     sp.add_argument("--workers", type=int, default=3, help="parallel problems (default 3)")
     sp.add_argument("--algo-root", type=Path, help="folder of <slug>/solve.py algorithms (default algorithms/)")
     sp.add_argument("--time-limit", type=int, help="override the problem time limit in seconds")
+    sp.add_argument("--solve", action="store_true", help="run an agent on each problem before evaluating its winner")
+    sp.add_argument("--out-root", type=Path, help="generated algorithms for --solve (default <out-dir>/algorithms)")
+    agent_options(sp)
     sp.set_defaults(fn=cmd_round_run)
 
     a = p.parse_args(argv)

@@ -6,6 +6,7 @@ against /me before proceeding. It is never sent as an undocumented parameter.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -20,13 +21,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from forlab import __version__
+from forlab.audit import audit_summary, audit_zip
 from forlab.pack import MAX_ARCHIVE_BYTES
 
 BASE_URL = "https://frontieror-challenge.com/api/v1"
 TOKEN_ENV = "FRONTIEROR_API_TOKEN"
+FALLBACK_TOKEN_ENV = "FRONTIEROR_TOKEN"
 
 
 class ApiError(RuntimeError):
@@ -38,18 +41,21 @@ class ApiError(RuntimeError):
 
 
 def redact(text: str) -> str:
-    """Remove a configured credential from diagnostics, including offline solver errors."""
-    token = os.environ.get(TOKEN_ENV, "").strip()
-    return text.replace(token, "[redacted]") if token else text
+    """Remove configured credentials from diagnostics, including offline solver errors."""
+    tokens = [os.environ.get(key, "").strip() for key in (TOKEN_ENV, FALLBACK_TOKEN_ENV)]
+    for token in sorted(filter(None, tokens), key=len, reverse=True):
+        text = text.replace(token, "[redacted]")
+    return text
 
 
 def _token() -> str:
-    token = os.environ.get(TOKEN_ENV, "").strip()
-    if not token:
-        raise ApiError(f"Set {TOKEN_ENV} to your FrontierOR API token.")
-    if not token.isascii() or not token.isprintable() or " " in token:
-        raise ApiError(f"Invalid {TOKEN_ENV} value.")
-    return token
+    for key in (TOKEN_ENV, FALLBACK_TOKEN_ENV):
+        token = os.environ.get(key, "").strip()
+        if token:
+            if not token.isascii() or not token.isprintable() or " " in token:
+                raise ApiError(f"Invalid {key} value.")
+            return token
+    raise ApiError(f"Set {TOKEN_ENV} or {FALLBACK_TOKEN_ENV} to your FrontierOR API token.")
 
 
 def _http_error(exc: HTTPError, token: str) -> ApiError:
@@ -118,7 +124,7 @@ def _extract_checker(data: bytes, folder: Path) -> None:
 
 
 class FrontierORClient:
-    """Read the bearer credential from FRONTIEROR_API_TOKEN at request time."""
+    """Read FRONTIEROR_API_TOKEN, falling back to FRONTIEROR_TOKEN, at request time."""
 
     def __init__(self, *, timeout: float = 60):
         self.timeout = timeout
@@ -229,14 +235,31 @@ class FrontierORClient:
         docker_image: str = "python-3.12",
         requirements: str | None = None,
         acknowledge_missing: bool = False,
+        dry_run: bool = False,
     ) -> dict:
-        """Upload once. The portal counts accepted uploads against the daily quota."""
+        """Audit before any request. Dry runs are local and cannot check the live round or quota."""
         _token()
+        report = audit_zip(zip_path)
+        if not report["passed"]:
+            raise ValueError(redact(audit_summary(report)))
+        with Path(zip_path).open("rb") as archive:
+            data = archive.read(MAX_ARCHIVE_BYTES + 1)
+        if hashlib.sha256(data).hexdigest() != report["sha256"]:
+            raise ValueError("Submission archive changed after audit")
+        body, content_type = _multipart(data, docker_image, requirements)
+        path = "/main/submissions" + ("?acknowledge_missing=1" if acknowledge_missing else "")
+        endpoint = urlsplit(BASE_URL + path)
+        if (endpoint.scheme, endpoint.netloc, endpoint.path) != (
+            "https", "frontieror-challenge.com", "/api/v1/main/submissions"
+        ):
+            raise ApiError("Invalid FrontierOR submission endpoint.")
+        if dry_run:
+            return {
+                "dry_run": True, "endpoint": endpoint.geturl(), "sha256": report["sha256"],
+                "bytes": len(data), "multipart_bytes": len(body), "problems": sorted(report["python_files"]),
+            }
         if round_id is not None:
             self._check_round(round_id)
-        with Path(zip_path).open("rb") as archive:
-            body, content_type = _multipart(archive.read(MAX_ARCHIVE_BYTES + 1), docker_image, requirements)
-        path = "/main/submissions" + ("?acknowledge_missing=1" if acknowledge_missing else "")
         return self._request(path, body=body, content_type=content_type)
 
     def status(self, submission_id: str | None = None, round_id: str | int | None = None) -> dict:
@@ -262,6 +285,7 @@ def submit(
     docker_image: str = "python-3.12",
     requirements: str | None = None,
     acknowledge_missing: bool = False,
+    dry_run: bool = False,
 ) -> dict:
     return FrontierORClient().submit(
         zip_path,
@@ -269,6 +293,7 @@ def submit(
         docker_image=docker_image,
         requirements=requirements,
         acknowledge_missing=acknowledge_missing,
+        dry_run=dry_run,
     )
 
 

@@ -1,4 +1,23 @@
-# Status (16 Dec 2026)
+# Status (26 Dec 2026 — v2 Evolutionary Engine)
+
+> **Live Leaderboard Context (26 Dec 2026):** 1,127 Main-track teams; ranks 1–6 tied at **1.0417**. Registration closes **Wed 30 Dec 2026 10:29 AM IST**; Stage 1 opens **4 Jan 2027** (4 rounds × 10 unseen problems).
+> **Legacy v1 Disclaimer:** `results/agent.json` and `results/agent.md` (`1.0172` overall, `private_only: false`) are **16 Dec 2026 v1 in-sample** benchmarks retained for historical reference only — they predate v2 frozen dev/held-out separation and private-only scoring.
+
+## v2 Upgrades (PR #21, `feat/v2-stage1-evolutionary-engine`)
+- **Strict Anti-Leakage & Single-Shot Held-Out Evaluation:** Candidate selection uses **dev results only**; the single frozen dev winner is evaluated **once** on the held-out split. Official (0–2) and synthetic pairwise (0–1) scales are kept strictly separated.
+- **Isolated Agent Execution & Process-Group Cleanup:** Agent workspaces run in temporary directories outside the repo; frozen held-out instances are never copied into `runs/agent/`; `CodexBackend` defaults to `-s workspace-write`; both `CodexBackend` and `ClaudeBackend` use `start_new_session=True` + `os.killpg(..., SIGKILL)` on timeout.
+- **Hardened AST Audit, 64 MiB `/tmp` Cap & API Submit Gate:** `audit_dir` / `audit_zip` AST-check every `.py` file per solver folder, detect cross-file `highspy`+`ortools` conflicts, and block `subprocess`/`os.system`/`os.popen`/`__import__`/`importlib.import_module`. Wired into `forlab pack`, `save_algorithm`, and `forlab api submit` (which requires `--confirm` or `--dry-run` and accepts `FRONTIEROR_TOKEN` fallback).
+- **Live-Round Orchestration & Unseen-Problem Synthesis:** `forlab agent --tasks-dir / --round-dir` and `forlab round-run --solve` wire pulled rounds end-to-end; `synthesis.py` scales dict-keyed/relational structures cleanly across all 6 unseen benchmark problems with SHA-256 deduplication and fail-closed Stage-2 self-checkers; `starter_plugin/agent/main.py` excludes `gurobi_code.py` and delegates to v2 `forlab.agent`.
+
+## Fresh Baseline Re-Bench (26 Dec 2026 — `baselines/hoffman1993`)
+Saved to `results/hoffman1993_baseline_2026-12-26.json` (60 s limit, deterministic `SEED=20240613`, 6/6 feasible):
+- **Private-only mean (5 large instances):** **0.8737** (mean runtime 44.95 s, time share 0.7491)
+- **All-6 mean (incl. public `tiny_instance`):** **0.8947** (mean runtime 37.49 s)
+- **Regression note:** `large_instance_3` scored **0.3683** (objective **562.0** vs Gurobi incumbent `207.0`, compared to `447` on 16 Dec 2026).
+
+---
+
+## Legacy v1 Archive (16 Dec 2026)
 
 ## Built
 | Item (SPEC §) | State |

@@ -1,6 +1,6 @@
 """Linear and island-based solver search. Only development results inform model calls.
 
-Freeze the split once, then evaluate every snapshot on the held-out set after search ends.
+Freeze the split once, then evaluate only the dev winner on the held-out set after search ends.
 Only save_algorithm() writes algorithms/<slug>/.
 """
 
@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import warnings
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -28,9 +29,11 @@ from forlab.agent.backends import (
     MockBackend,
     make_backend,
 )
-from forlab.agent.evolution import PARADIGMS, CandidateRecord, EvolutionaryArchive, Paradigm
+from forlab.agent.evolution import PARADIGMS, CandidateRecord, EvolutionaryArchive, Paradigm, dev_rank
 from forlab.agent.synthesis import assert_no_leakage, split_dev_held_out, synthesize_generator, synthesize_self_checker
+from forlab.audit import audit_dir
 from forlab.evaluate import InstanceEval, evaluate_problem
+from forlab.pack import SKIP_NAMES, SKIP_SUFFIXES, SLUG_RE
 from forlab.problems import Instance, Problem, load_problem
 from forlab.scoring import mean, rank_candidates_pairwise
 
@@ -61,12 +64,15 @@ class AgentConfig:
     evolutionary: bool = False
     paradigms: tuple[Paradigm, ...] = PARADIGMS
     population_size: int = 3  # candidates per generation across all active islands
+    tasks_dir: Path | None = None
+    formulation: str | None = None  # technique note to include in evolutionary prompts
+    bypass_sandbox: bool = False
 
     def build_backend(self, slug: str) -> Backend:
         return make_backend(
             self.backend, slug, model=self.model if self.backend == "claude" else self.codex_model,
             reasoning_effort=self.codex_effort, claude_model=self.model, claude_effort=self.effort,
-            timeout_s=self.agent_timeout_s, max_budget_usd=self.max_budget_usd,
+            timeout_s=self.agent_timeout_s, max_budget_usd=self.max_budget_usd, bypass_sandbox=self.bypass_sandbox,
         )
 
 
@@ -93,7 +99,7 @@ def git_commit() -> str | None:
 
 
 def prepare_workdir(slug: str, cfg: AgentConfig, workdir: Path, problem: Problem | None = None) -> list[Instance]:
-    problem = problem or load_problem(slug)
+    problem = problem or load_problem(slug, tasks_dir=cfg.tasks_dir)
     (workdir / "problem").mkdir(parents=True, exist_ok=True)
     for name in ("problem_description.txt", "instance_schema.json", "solution_schema.json"):
         (workdir / "problem" / name).write_text(problem.text(name))
@@ -172,6 +178,9 @@ def _generate(problem: Problem, backend: Backend | None, workdir: Path, private:
     module = None
     if problem.slug not in generators.KINDS:
         module = synthesize_generator(problem, private / "synthesis", backend=backend, seed=practice[0].seed)
+        synthesis_artifacts = private / "artifacts" / "synthesis"
+        synthesis_artifacts.mkdir()
+        shutil.copyfile(module, synthesis_artifacts / module.name)
 
     dev, held = [], []
     reserved = set()
@@ -189,6 +198,8 @@ def _generate(problem: Problem, backend: Backend | None, workdir: Path, private:
             # A synthesized generator can ignore its seed. Never publish a duplicate of a frozen input.
             if digest in reserved:
                 continue
+            if module is not None:
+                shutil.copyfile(example, synthesis_artifacts / example.name)
             folder, group = workdir / "practice", dev
         else:
             reserved.add(digest)
@@ -200,31 +211,38 @@ def _generate(problem: Problem, backend: Backend | None, workdir: Path, private:
     return dev, held
 
 
-def candidate_key(results) -> tuple:
-    all_ok = all(r.status == "feasible" for r in results)
-    scored = [r.score for r in results if r.score is not None]
-    n_feasible = sum(r.status == "feasible" for r in results)
-    return (all_ok, n_feasible, round(mean(scored), 6) if scored else 0.0, -mean(r.time_share for r in results))
+def _copy_solver(src: Path, dest: Path) -> None:
+    """Copy only standalone files. Never follow an agent-created link out of the workspace."""
+    if src.is_symlink() or any(p.is_symlink() for p in src.rglob("*")):
+        raise ValueError("symbolic link in solver directory")
+    ignore = shutil.ignore_patterns(*SKIP_NAMES, *("*" + suffix for suffix in SKIP_SUFFIXES), "provenance.json")
+    shutil.copytree(src, dest, ignore=ignore, symlinks=True)
 
 
-def summary_text(results) -> str:
-    scored = [r.score for r in results if r.score is not None]
-    feas = sum(r.status == "feasible" for r in results)
-    return (f"{feas}/{len(results)} feasible, mean score {mean(scored):.4f} over {len(scored)} scored instances, "
-            f"mean time share {mean(r.time_share for r in results):.3f}")
-
-
-def save_algorithm(slug: str, src_dir: Path, out_root: Path, provenance: dict) -> Path:
-    """The only code path that writes algorithms/<slug>/."""
+def save_algorithm(slug: str, src_dir: Path, out_root: Path, provenance: dict, *, backup_root: Path | None = None) -> Path:
+    """Install exactly the audited snapshot, leaving the current submission intact on audit failure."""
+    if not SLUG_RE.fullmatch(slug):
+        raise ValueError(f"unsafe problem slug {slug!r}")
     dest = out_root / slug
-    if dest.exists():
-        # Keep the entire previous submission, including its provenance, outside the new algorithm.
-        previous = Path(provenance.get("run_dir", src_dir.parent)) / f"previous-{slug}-{time.time_ns()}"
-        shutil.move(dest, previous)
-    shutil.copytree(src_dir, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    provenance = {**provenance, "solve_py_sha256": sha256_file(dest / "solve.py"),
-                  "files": {p.relative_to(dest).as_posix(): sha256_file(p) for p in sorted(dest.rglob("*")) if p.is_file()}}
-    (dest / "provenance.json").write_text(json.dumps(provenance, indent=2, default=str) + "\n")
+    out_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".forlab-stage-", dir=out_root) as tmp:
+        staged = Path(tmp) / slug
+        _copy_solver(src_dir, staged)
+        report = audit_dir(staged)
+        if not report["passed"]:
+            raise ValueError(f"algorithm audit failed: {report['problems']}")
+        files = {p.relative_to(staged).as_posix(): sha256_file(p) for p in sorted(staged.rglob("*")) if p.is_file()}
+        provenance = {**provenance, "solve_py_sha256": files["solve.py"], "files": files}
+        (staged / "provenance.json").write_text(json.dumps(provenance, indent=2, default=str) + "\n")
+        if dest.exists():
+            # An earlier provenance record can include private evaluations. Keep it out of agent runs.
+            folder = Path(provenance.get("run_dir", src_dir.parent))
+            if backup_root is not None and (dest / "provenance.json").exists():
+                folder = backup_root
+                folder.mkdir(parents=True, exist_ok=True)
+            previous = folder / f"previous-{slug}-{time.time_ns()}"
+            shutil.move(dest, previous)
+        staged.rename(dest)
     return dest
 
 
@@ -233,21 +251,42 @@ def _cfg_dict(cfg: AgentConfig) -> dict:
     return {k: (str(v) if isinstance(v, Path) else v) for k, v in d.items()}
 
 
-def _rescore(rows_by_id: dict[str, list[InstanceEval]], direction: str) -> None:
-    """Rebase every unreferenced column, including older parents, on its best feasible incumbent."""
+def _rescore(rows_by_id: dict[str, list[InstanceEval]], direction: str) -> dict[str, dict[str, float]]:
+    """Rebase unreferenced dev cases without overwriting any official InstanceEval.score."""
     columns: dict[str, dict[str, InstanceEval]] = {}
+    pairwise = {cid: {} for cid in rows_by_id}
     for cid, rows in rows_by_id.items():
         for row in rows:
             if row.reference is None:
                 columns.setdefault(row.instance, {})[cid] = row
     for name, column in columns.items():
-        # Pairwise ranking uses score_relative. One column at a time gives the per-row scores
-        # needed by feedback and lets us combine them with official scores on mixed packets.
         ranks = rank_candidates_pairwise({
             cid: {name: row.objective if row.status == "feasible" else None} for cid, row in column.items()
         }, direction)
-        for cid, row in column.items():
-            row.score = ranks[cid]
+        for cid, score in ranks.items():
+            pairwise[cid][name] = score
+    return pairwise
+
+
+def _scores(rows: list[InstanceEval], pairwise: dict[str, float] | None = None) -> dict[str, float]:
+    """Report each scale separately. A single held-out solver has no pairwise comparator."""
+    scores = {}
+    official = [r.score for r in rows if r.reference is not None and r.score is not None]
+    if official:
+        scores["official"] = mean(official)
+    unreferenced = [r for r in rows if r.reference is None]
+    if unreferenced:
+        if pairwise is None:
+            scores["unreferenced_feasible_rate"] = mean(r.status == "feasible" for r in unreferenced)
+        else:
+            scores["pairwise"] = mean(pairwise[r.instance] for r in unreferenced)
+    return scores
+
+
+def summary_text(results: list[InstanceEval], scores: dict[str, float]) -> str:
+    feas = sum(r.status == "feasible" for r in results)
+    metrics = [f"{name.replace('_', ' ')} {score:.4f}" for name, score in scores.items()]
+    return ", ".join([f"{feas}/{len(results)} feasible", *metrics, f"mean time share {mean(r.time_share for r in results):.3f}"])
 
 
 @dataclass
@@ -255,51 +294,44 @@ class _Candidate:
     snapshot: Path
     entry: dict
     dev: list[InstanceEval]
-    held: list[InstanceEval] = field(default_factory=list)
+    pairwise: dict[str, float] = field(default_factory=dict)
 
     @property
     def public_ok(self) -> bool:
         return all(row.status == "feasible" for row in self.dev if row.public)
 
-    def update(self) -> None:
+    def update(self, pairwise: dict[str, float], time_limit: int) -> None:
         # Public examples gate the result. Only use them for scoring in a public-only smoke test.
+        self.pairwise = pairwise
         development = [r for r in self.dev if not r.public] or self.dev
-        dev_score = mean(r.score for r in development) if self.public_ok else 0.0
-        held_score = None
-        key = (self.public_ok, *candidate_key(development))
-        if self.held:
-            # After the public gate, maximize the frozen mean (failures already score zero).
-            # Break ties on held-out feasibility and time, without mixing in development scores.
-            held_score = mean(r.score for r in self.held) if self.public_ok else 0.0
-            key = (self.public_ok, held_score, sum(r.status == "feasible" for r in self.held),
-                   -mean(r.time_share for r in self.held))
+        scores = _scores(development, self.pairwise)
+        dev_score = scores.get("official", scores.get("pairwise", 0.0)) if self.public_ok else 0.0
+        feasible_rate = mean(r.status == "feasible" for r in self.dev)
+        max_wall_ratio = max((r.runtime_s / time_limit for r in self.dev), default=0.0)
         self.entry.update(
-            dev_score=dev_score, held_out_score=held_score,
-            eval=[r.to_dict() for r in self.dev + self.held], key=key,
-            summary=("Held-out " + summary_text(self.held)) if self.held else summary_text(self.dev),
+            dev_score=dev_score, dev_scores=scores, summary=summary_text(development, scores),
+            feasible_rate=feasible_rate, max_wall_ratio=max_wall_ratio,
+            key=dev_rank(dev_score, self.public_ok, feasible_rate, max_wall_ratio, self.entry["iteration"]),
+            eval=[{**r.to_dict(), "pairwise_score": self.pairwise.get(r.instance)} for r in self.dev],
         )
 
-    def record(self, time_limit: int) -> CandidateRecord:
+    def record(self, time_limit: int, root: Path) -> CandidateRecord:
         return CandidateRecord(
             id=self.snapshot.name, generation=self.entry["generation"], paradigm=self.entry["paradigm"],
-            solver_path=self.snapshot.resolve() / "solve.py", dev_score=self.entry["dev_score"],
-            held_out_score=self.entry["held_out_score"], parent_ids=self.entry["parent_ids"],
-            feasible_rate=mean(r.status == "feasible" for r in self.dev),
-            max_wall_ratio=max((r.runtime_s / time_limit for r in self.dev), default=0.0),
+            solver_path=root.resolve() / self.snapshot.name / "solve.py", dev_score=self.entry["dev_score"],
+            parent_ids=self.entry["parent_ids"], public_ok=self.public_ok, iteration=self.entry["iteration"],
+            feasible_rate=self.entry["feasible_rate"], max_wall_ratio=self.entry["max_wall_ratio"],
             bottleneck_summary=EvolutionaryArchive.summarize_bottlenecks(self.dev, time_limit),
             backend_name=self.entry["backend"], metadata={"solve_py_sha256": self.entry["solve_py_sha256"]},
         )
 
 
-def _refresh(candidates: list[_Candidate], cfg: AgentConfig, workdir: Path) -> EvolutionaryArchive:
+def _write_archive(candidates: dict[str, _Candidate], cfg: AgentConfig, workdir: Path) -> EvolutionaryArchive:
     # Records are immutable. Rebuild from the current scores so stale incumbents cannot remain elites.
     archive = EvolutionaryArchive()
-    for candidate in candidates:
-        candidate.update()
-        if cfg.evolutionary:
-            archive.add_candidate(candidate.record(cfg.time_limit))
-    if cfg.evolutionary:
-        (workdir / "archive.json").write_text(json.dumps(archive.to_dict(), indent=2) + "\n")
+    for candidate in candidates.values():
+        archive.add_candidate(candidate.record(cfg.time_limit, workdir))
+    (workdir / "archive.json").write_text(json.dumps(archive.to_dict(), indent=2) + "\n")
     return archive
 
 
@@ -314,19 +346,17 @@ def _task(problem: Problem, cfg: AgentConfig, workdir: Path, public: list[Instan
 
 
 def _feedback(candidate: _Candidate, best: _Candidate, cfg: AgentConfig) -> str:
-    # The legacy preamble describes rotating holdouts. Only development data is available during search.
-    template = "Development evaluation ({time_limit} s per instance)\n\n{table}" + prompts.FEEDBACK.partition("{table}")[2]
-    return template.format(
-        time_limit=cfg.time_limit, table=prompts.format_table(candidate.dev), summary=candidate.entry["summary"],
+    return prompts.FEEDBACK.format(
+        time_limit=cfg.time_limit, table=prompts.format_table(candidate.dev, candidate.pairwise),
+        summary=candidate.entry["summary"],
         best_iter=best.entry["iteration"], best_summary=best.entry["summary"],
         advice=prompts.advice_for(candidate.dev, cfg.time_limit))
 
 
-def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, task: str, direction: str,
-            evaluate, dev: list[Instance]) -> tuple[list[dict], list[_Candidate], str | None]:
+def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts: Path, task: str, direction: str,
+            evaluate, dev: list[Instance]) -> tuple[list[dict], dict[str, _Candidate], str | None]:
     history: list[dict] = []
-    candidates: list[_Candidate] = []
-    dev_rows: dict[str, list[InstanceEval]] = {}
+    candidates: dict[str, _Candidate] = {}
     stopped = None
     archive = EvolutionaryArchive()
     session_id = None
@@ -341,15 +371,18 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, task: str
             parents = archive.select_parents(paradigm, k=2 if it % 2 else 1, cross_island=True)
             reflection = "No development results yet."
             if parents:
-                rows = dev_rows[parents[0].id]
-                reflection = prompts.format_table(rows) + "\n" + prompts.advice_for(rows, cfg.time_limit)
-            prompt = prompts.build_evolution_prompt(parents, reflection, paradigm, base_prompt=task)
+                parent = candidates[parents[0].id]
+                reflection = prompts.format_table(parent.dev, parent.pairwise) + "\n" + prompts.advice_for(parent.dev, cfg.time_limit)
+            prompt = prompts.build_evolution_prompt(parents, reflection, paradigm, formulation=cfg.formulation,
+                                                    base_prompt=task)
             entry.update(paradigm=paradigm, parent_ids=[p.id for p in parents])
             # Start from the selected elite, never from an unrelated island's last edit or session.
             if parents:
-                shutil.copytree(Path(parents[0].solver_path).parent, workdir / "candidate", dirs_exist_ok=True)
+                shutil.copytree(artifacts / parents[0].id, workdir / "candidate", dirs_exist_ok=True)
             session_id = None
 
+        # Diagnostics from the evaluation harness can contain local paths.
+        prompt = prompt.replace(str(paths.ROOT.resolve()), "[repo]")
         (workdir / f"prompt-{it}.md").write_text(prompt)
         t0 = time.monotonic()
         res = backend.run(prompt, workdir, solver=True, session_id=session_id, log_path=workdir / f"agent-{it}.log")
@@ -373,23 +406,40 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, task: str
             prompt = "There is no candidate/solve.py yet. Write it now, following the task above."
             continue
 
-        snap = workdir / f"iter-{it}"
+        # Keep the exact bytes evaluated on dev outside the writable agent workspace.
+        snap = artifacts / f"iter-{it}"
+        _copy_solver(folder, snap)
         if cfg.evolutionary:
-            folder.rename(snap)
+            folder.rename(workdir / snap.name)
             folder.mkdir()
-        else:
-            shutil.copytree(folder, snap, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         entry["solve_py_sha256"] = sha256_file(snap / "solve.py")
         candidate = _Candidate(snap, entry, evaluate(snap, dev))
-        candidates.append(candidate)
-        dev_rows[snap.name] = candidate.dev
-        _rescore(dev_rows, direction)
-        archive = _refresh(candidates, cfg, workdir)
+        candidates[snap.name] = candidate
+        pairwise = _rescore({cid: c.dev for cid, c in candidates.items()}, direction)
+        for cid, c in candidates.items():
+            c.update(pairwise[cid], cfg.time_limit)
         (workdir / "history.json").write_text(json.dumps(history, indent=2))
-        if not cfg.evolutionary:
-            best = max(candidates, key=lambda c: c.entry["key"])
+        if cfg.evolutionary:
+            archive = _write_archive(candidates, cfg, workdir)
+        else:
+            best = max(candidates.values(), key=lambda c: c.entry["key"])
             prompt = _feedback(candidate, best, cfg)
     return history, candidates, stopped
+
+
+def _publish_run(workdir: Path, artifacts: Path, run_dir: Path) -> None:
+    """Publish frozen solver snapshots and public/dev inputs and logs after the last backend call."""
+    shutil.copytree(artifacts, run_dir)
+    for name in ("problem", "instances", "practice", "notes", "seed"):
+        source = workdir / name
+        if source.is_dir() and not source.is_symlink():
+            shutil.copytree(source, run_dir / name, ignore=lambda root, names: [
+                n for n in names if (Path(root) / n).is_symlink() or n == "__pycache__"
+            ])
+    for pattern in ("SLUG", "quicktest.py", "prompt-*.md", "agent-*.log"):
+        for source in workdir.glob(pattern):
+            if source.is_file() and not source.is_symlink():
+                shutil.copyfile(source, run_dir / source.name)
 
 
 def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> dict:
@@ -400,11 +450,12 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         raise ValueError("held_out must be nonnegative")
     if cfg.evolutionary and (cfg.population_size < 1 or not cfg.paradigms or set(cfg.paradigms) - set(PARADIGMS)):
         raise ValueError("evolutionary search needs a positive population_size and valid paradigms")
+    if not SLUG_RE.fullmatch(slug):
+        raise ValueError(f"unsafe problem slug {slug!r}")
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    workdir = (cfg.runs_root or paths.RUNS / "agent") / slug / stamp
-    workdir.mkdir(parents=True)
-    problem = load_problem(slug)
-    examples = prepare_workdir(slug, cfg, workdir, problem)
+    runs_root = cfg.runs_root or paths.RUNS / "agent"
+    run_dir = runs_root / slug / stamp
+    problem = load_problem(slug, tasks_dir=cfg.tasks_dir)
     provider = backend or cfg.build_backend(slug)
     selected = problem.instances if cfg.eval_instances is None else [problem.instance(n) for n in cfg.eval_instances]
     public = [i for i in selected if i.public]
@@ -416,18 +467,31 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     checked = _CheckedBackend(provider, [i.name for i in held + frozen])
     # MockBackend only produces solve.py. Synthesis has its own deterministic offline implementations.
     synth_backend = None if isinstance(provider, MockBackend) else checked
-    with tempfile.TemporaryDirectory(prefix="forlab-frozen-") as tmp:
-        private = Path(tmp)
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if temp_root.is_relative_to(paths.ROOT.resolve()):
+        temp_root = Path("/tmp")
+    with (
+        tempfile.TemporaryDirectory(prefix=f"forlab-work-{slug}-", dir=temp_root) as workspace,
+        tempfile.TemporaryDirectory(prefix="forlab-frozen-", dir=temp_root) as tmp,
+    ):
+        workdir, private = Path(workspace), Path(tmp)
+        artifacts = private / "artifacts"
+        artifacts.mkdir()
+        examples = prepare_workdir(slug, cfg, workdir, problem)
         try:
-            extra_dev, extra_held = _generate(problem, synth_backend, workdir, private, practice, frozen)
+            try:
+                extra_dev, extra_held = _generate(problem, synth_backend, workdir, private, practice, frozen)
+            except synthesis.SynthesisError as exc:
+                warnings.warn(f"Synthetic stress generation skipped for {slug}: {exc}", stacklevel=2)
+                extra_dev, extra_held = [], []
             dev.extend(extra_dev)
             held.extend(extra_held)
             checker = problem.checker
             if not checker.is_file():
-                checker = synthesize_self_checker(problem, private, backend=synth_backend)
+                checker = synthesize_self_checker(problem, artifacts, backend=synth_backend)
                 shutil.copyfile(checker, workdir / "problem" / "feasibility_check.py")
         except _UsageLimit:
-            history, candidates, stopped = [], [], "usage_limit"
+            history, candidates, stopped = [], {}, "usage_limit"
         else:
             def evaluate(snapshot: Path, instances: list[Instance]) -> list[InstanceEval]:
                 return evaluate_problem(snapshot, problem, instances, time_limit=cfg.time_limit,
@@ -435,37 +499,46 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                                         skip_after_public_failure=False, checker=checker)
 
             task = _task(problem, cfg, workdir, examples)
-            history, candidates, stopped = _search(cfg, checked, workdir, task, problem.direction, evaluate, public + dev)
+            history, candidates, stopped = _search(cfg, checked, workdir, artifacts, task, problem.direction,
+                                                   evaluate, public + dev)
 
-            # No more backend calls. Only now evaluate and publish frozen cases and their scores.
-            if held:
-                for candidate in candidates:
-                    candidate.held = evaluate(candidate.snapshot, held)
-                _rescore({c.snapshot.name: c.held for c in candidates}, problem.direction)
-        shutil.copytree(private, workdir, dirs_exist_ok=True)
+        best = max(candidates.values(), key=lambda c: c.entry["key"], default=None)
+        _publish_run(workdir, artifacts, run_dir)
+        if cfg.evolutionary:
+            _write_archive(candidates, cfg, run_dir)
+        split = {"public_instances": [i.name for i in public], "dev_instances": [i.name for i in dev]}
+        for entry in history:
+            entry.update(split)
+        (run_dir / "history.json").write_text(json.dumps(history, indent=2) + "\n")
+        out = {"slug": slug, "workdir": str(run_dir), "iterations_run": len(history), "stopped": stopped,
+               "total_cost_usd": round(checked.total_cost, 4), "best": None}
+        if best is None:
+            return out
 
-    _refresh(candidates, cfg, workdir)
-    split = {"public_instances": [i.name for i in public], "dev_instances": [i.name for i in dev],
-             "held_out_instances": [i.name for i in held]}
-    for entry in history:
-        entry.update(split)
-    (workdir / "history.json").write_text(json.dumps(history, indent=2) + "\n")
-    out = {"slug": slug, "workdir": str(workdir), "iterations_run": len(history), "stopped": stopped,
-           "total_cost_usd": round(checked.total_cost, 4), "best": None}
-    if candidates:
-        best = max(candidates, key=lambda c: c.entry["key"])
+        # Freeze selection before the single held-out call. Only the winner's provenance gets these results.
         winner = best.entry
+        held_rows = evaluate(best.snapshot, held) if held else []
+        held_scores = _scores(held_rows)
+        held_score = held_scores.get("official", held_scores.get("unreferenced_feasible_rate"))
+        if held_rows and not best.public_ok:
+            held_score = 0.0
+        summary = "Dev " + winner["summary"]
+        if held_rows:
+            summary += " | Held-out " + summary_text(held_rows, held_scores)
         prov = {
             "workflow": "forlab.agent.loop", "workflow_git_commit": git_commit(), "iterations_run": len(history),
-            "timestamp": dt.datetime.now(dt.UTC).isoformat(), "config": _cfg_dict(cfg), "run_dir": str(workdir),
-            "eval_summary": winner["summary"], **split,
+            "timestamp": dt.datetime.now(dt.UTC).isoformat(), "config": _cfg_dict(cfg), "run_dir": str(run_dir),
+            "eval_summary": summary, **split, "held_out_instances": [i.name for i in held],
+            "eval": winner["eval"] + [r.to_dict() for r in held_rows],
+            "held_out_scores": held_scores, "held_out_score": held_score,
             "human_edits": "none (algorithms/* is written only by forlab.agent.loop.save_algorithm)",
         }
-        for key in ("backend", "model", "effort", "iteration", "prompt_sha256", "session_id", "eval",
-                    "dev_score", "held_out_score", "paradigm", "generation", "parent_ids"):
+        for key in ("backend", "model", "effort", "iteration", "prompt_sha256", "session_id",
+                    "dev_score", "dev_scores", "paradigm", "generation", "parent_ids"):
             if key in winner:
                 prov[key] = winner[key]
-        dest = save_algorithm(slug, best.snapshot, cfg.out_root or paths.ALGORITHMS, prov)
-        out["best"] = {"iteration": winner["iteration"], "summary": winner["summary"], "path": str(dest),
-                       "dev_score": winner["dev_score"], "held_out_score": winner["held_out_score"]}
+        backup_root = runs_root.parent / f"{runs_root.name}-backups"
+        dest = save_algorithm(slug, best.snapshot, cfg.out_root or paths.ALGORITHMS, prov, backup_root=backup_root)
+        out["best"] = {"iteration": winner["iteration"], "summary": summary, "path": str(dest),
+                       "dev_score": winner["dev_score"], "held_out_score": held_score}
     return out

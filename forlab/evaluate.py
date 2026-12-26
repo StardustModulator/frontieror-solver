@@ -32,7 +32,7 @@ class InstanceEval:
     instance: str
     public: bool
     status: str  # feasible | infeasible | timeout | memory | crash | no_solution | too_large | no_objective |
-    # checker_error | start_error | skipped
+    # checker_error | start_error | tmp_limit | skipped
     score: float | None  # None: feasible but no reference to score against
     objective: float | None
     reference: float | None

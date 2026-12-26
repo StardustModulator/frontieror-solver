@@ -21,6 +21,11 @@ CHUNK = 1 << 16
 MAX_RECORD_BYTES = 4 * 1024 * 1024
 COMMERCIAL_SOLVERS = {"gurobipy", "cplex", "docplex", "xpress", "mosek", "hexaly"}
 NETWORK_MODULES = {"socket", "requests", "urllib", "http.client", "httpx", "aiohttp"}
+BLOCKED_FUNCTIONS = {
+    "os": {"system", "popen"},
+    "importlib": {"import_module"},
+    "builtins": {"__import__"},
+}
 CLI_FLAGS = ("--problem", "--instance", "--output", "--time-limit")
 PROVENANCE_NOTE = (
     "Only checks that the packed bytes are consistent with trusted local provenance.json records; "
@@ -168,21 +173,99 @@ def _imports(node: ast.Import | ast.ImportFrom) -> list[str]:
 
 def audit_solve_ast(source: str | bytes, label: str = "solve.py") -> list[dict]:
     """Check one entry point without executing it. Bytes preserve Python's encoding-cookie semantics."""
+    return _python_problems(label, source, entrypoint=True)
+
+
+def _blocked_reference(node: ast.AST, aliases: dict[str, str]) -> str | None:
+    """Catch references to a blocked function, including assignments and literal getattr lookups."""
+    match node:
+        case ast.Name(id="__import__", ctx=ast.Load()):
+            return "__import__"
+        case ast.Attribute(value=ast.Name(id=base), attr=attr):
+            pass
+        case ast.Call(func=ast.Name(id="getattr"), args=[ast.Name(id=base), ast.Constant(value=str() as attr), *_]):
+            pass
+        case ast.Subscript(value=ast.Name(id="__builtins__"), slice=ast.Constant(value="__import__")):
+            return "__import__"
+        case _:
+            return None
+    module = aliases.get(base, base)
+    if attr == "__import__" or attr in BLOCKED_FUNCTIONS.get(module, ()):
+        return f"{module}.{attr}"
+    return None
+
+
+def _static_strings(node: ast.AST, env: dict[str, set[str]]) -> set[str]:
+    """Strings an expression can evaluate to, when they are fixed by literals (bounded)."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return {node.value}
+    if isinstance(node, ast.Name):
+        return set(env.get(node.id, ()))
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _static_strings(node.left, env), _static_strings(node.right, env)
+        if left and right and len(left) * len(right) <= 64:
+            return {a + b for a in left for b in right}
+    if isinstance(node, ast.JoinedStr):
+        options = {""}
+        for part in node.values:
+            piece = part.value if isinstance(part, ast.FormattedValue) else part
+            strings = _static_strings(piece, env)
+            if not strings or len(options) * len(strings) > 64:
+                return set()
+            options = {a + b for a in options for b in strings}
+        return options
+    return set()
+
+
+def _constructed_flags(tree: ast.AST) -> set[str]:
+    """CLI flags assembled from literals, e.g. '--' + key in a loop over ('problem', ...), or f'--{key}'."""
+    found: set[str] = set()
+
+    def visit(node: ast.AST, env: dict[str, set[str]]) -> None:
+        if isinstance(node, ast.For) and isinstance(node.target, ast.Name) and isinstance(node.iter, (ast.Tuple, ast.List, ast.Set)):
+            values = {e.value for e in node.iter.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+            inner = {**env, node.target.id: values} if values else env
+            for child in [*node.body, *node.orelse]:
+                visit(child, inner)
+            if isinstance(node.iter, ast.AST):
+                visit(node.iter, env)
+            return
+        if isinstance(node, (ast.BinOp, ast.JoinedStr)):
+            found.update(_static_strings(node, env) & set(CLI_FLAGS))
+        for child in ast.iter_child_nodes(node):
+            visit(child, env)
+
+    visit(tree, {})
+    return found
+
+
+def _python_problems(
+    name: str, data: str | bytes, solver_imports: dict[str, str] | None = None, *, entrypoint: bool = False
+) -> list[dict]:
+    """Check one source file, sharing incompatible import locations only within its problem."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            tree = ast.parse(source, filename=label)
+            tree = ast.parse(data, filename=name)
             # Parsing alone accepts some invalid programs, e.g. a return outside a function.
-            compile(tree, label, "exec", dont_inherit=True)
+            compile(tree, name, "exec", dont_inherit=True)
     except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
-        return [_compile_error(label, source, exc)]
+        return [_compile_error(name, data, exc)]
 
     problems = []
 
     def add(line: int | None, error: str) -> None:
-        problems.append({"file": label, "line": line, "error": error})
+        problems.append({"file": name, "line": line, "error": error})
 
     imports: dict[str, int] = {}
+    # Find aliases even when the import is below a function definition that uses it.
+    aliases = {
+        alias.asname: alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.asname and alias.name in BLOCKED_FUNCTIONS
+    }
     flags = set()
     # Exempt at most two simple statements, e.g. "import helper" or "print(1)", unless they use a CLI.
     simple = (ast.Import, ast.ImportFrom, ast.Assign, ast.Expr, ast.Raise, ast.Pass)
@@ -194,37 +277,55 @@ def audit_solve_ast(source: str | bytes, label: str = "solve.py") -> list[dict]:
                 if module in COMMERCIAL_SOLVERS or module in NETWORK_MODULES:
                     kind = "commercial solver" if module in COMMERCIAL_SOLVERS else "network"
                     add(node.lineno, f"blocked {kind} import: {module}")
+                elif module == "subprocess":
+                    add(node.lineno, "blocked subprocess import")
+            if isinstance(node, ast.ImportFrom) and not node.level and node.module in BLOCKED_FUNCTIONS:
+                for alias in node.names:
+                    if alias.name == "*" and node.module in ("os", "importlib"):
+                        add(node.lineno, f"blocked dynamic execution: wildcard import from {node.module}")
+                    elif alias.name in BLOCKED_FUNCTIONS[node.module]:
+                        add(node.lineno, f"blocked dynamic execution: {node.module}.{alias.name}")
+        elif blocked := _blocked_reference(node, aliases):
+            add(node.lineno, f"blocked dynamic execution: {blocked}")
         elif isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
             prefix = b"/workspace/" if isinstance(node.value, bytes) else "/workspace/"
             if prefix in node.value:
                 add(node.lineno, "hardcoded /workspace/ path")
             if node.value in CLI_FLAGS:
                 flags.add(node.value)
-        elif isinstance(node, ast.Attribute) and node.attr in ("argv", "add_argument", "parse_args"):
+        if isinstance(node, ast.Attribute) and node.attr in ("argv", "add_argument", "parse_args"):
             check_cli = True
 
-    if "highspy" in imports and "ortools" in imports:
-        add(
-            max(imports["highspy"], imports["ortools"]),
-            "highspy and ortools cannot be imported together in the sandbox",
-        )
-    if check_cli or flags or "argparse" in imports:
+    if solver_imports is None:
+        solver_imports = {}
+    for module in sorted(imports.keys() & {"highspy", "ortools"}, key=imports.get):
+        if module in solver_imports:
+            continue
+        solver_imports[module] = name
+        if len(solver_imports) == 2:
+            first_module, first = next(iter(solver_imports.items()))
+            detail = f" ({first_module} imported in {first})" if first != name else ""
+            add(imports[module], "highspy and ortools cannot be imported together in the sandbox" + detail)
+    flags |= _constructed_flags(tree)
+    if (entrypoint or name.rpartition("/")[2] == "solve.py") and (check_cli or flags or "argparse" in imports):
         missing = [flag for flag in CLI_FLAGS if flag not in flags]
         if missing:
             add(None, "missing required CLI flags: " + ", ".join(missing))
     return problems
 
 
-def _python_problems(name: str, data: bytes) -> list[dict]:
-    if name.rpartition("/")[2] == "solve.py":
-        return audit_solve_ast(data, name)
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            compile(data, name, "exec", dont_inherit=True)
-    except (SyntaxError, ValueError, RecursionError, MemoryError) as e:
-        return [_compile_error(name, data, e)]
-    return []
+def audit_summary(report: dict) -> str:
+    """Format a bounded list of diagnostics for pack and submit failures."""
+    errors = report["problems"]
+    details = []
+    for problem in errors[:5]:
+        location = problem["file"] or "archive"
+        if problem["line"] is not None:
+            location += f":{problem['line']}"
+        details.append(f"{location}: {problem['error']}")
+    if len(errors) > len(details):
+        details.append(f"{len(errors) - len(details)} more")
+    return "audit failed: " + "; ".join(details)
 
 
 def audit_dir(directory: Path, expected: list[str] | None = None) -> dict:
@@ -238,15 +339,16 @@ def audit_dir(directory: Path, expected: list[str] | None = None) -> dict:
             raise ValueError("unsafe expected slug")
         for slug, files in collect(root, expected).items():
             counts[slug] = 0
+            solver_imports = {}
             for path in files:
-                if path.suffix != ".py":
+                if not path.name.endswith(".py"):
                     continue
                 name = path.relative_to(root).as_posix()
                 if not path.is_file():
                     problems.append({"file": name, "line": None, "error": "not a regular file"})
                     continue
                 counts[slug] += 1
-                problems.extend(_python_problems(name, path.read_bytes()))
+                problems.extend(_python_problems(name, path.read_bytes(), solver_imports))
     except (OSError, ValueError) as exc:
         problems.append({"file": None, "line": None, "error": str(exc)})
     return {"directory": str(directory), "python_files": counts, "problems": problems, "passed": not problems}
@@ -277,6 +379,7 @@ def _audit_members(z: zipfile.ZipFile, counts: dict[str, int], add) -> dict[str,
     if unpacked > MAX_UNPACKED:
         return add(None, f"{unpacked} unpacked bytes exceeds the limit of {MAX_UNPACKED}")
     seen, files, members = set(), set(), {}
+    solver_imports = {}
     for info in infos:
         name = info.filename
         path = name.removesuffix("/")
@@ -301,10 +404,11 @@ def _audit_members(z: zipfile.ZipFile, counts: dict[str, int], add) -> dict[str,
             continue
         files.add(name)
         if name.endswith(".py"):
-            if name.split("/")[0] in counts:
-                counts[name.split("/")[0]] += 1
+            slug = name.partition("/")[0]
+            if slug in counts:
+                counts[slug] += 1
             if data is not None:
-                for problem in _python_problems(name, data):
+                for problem in _python_problems(name, data, solver_imports.setdefault(slug, {})):
                     add(**problem)
     for slug in counts:
         if f"{slug}/solve.py" not in files:
@@ -314,18 +418,19 @@ def _audit_members(z: zipfile.ZipFile, counts: dict[str, int], add) -> dict[str,
 
 def audit_zip(
     archive: Path,
-    expected: list[str],
+    expected: list[str] | None = None,
     provenance_root: ProvenanceRoot | None = None,
     *,
     stage1_manual: frozenset[str] = frozenset(),
 ) -> dict:
     """Audit one in-memory snapshot, so the reported SHA256 is of exactly the bytes that were checked.
 
+    Without an expected list, infer the slugs from this ZIP for offline submission preflight.
     With provenance_root, compare every member with <provenance_root>/<slug>/provenance.json.
     A blend can supply a root per slug. Only explicitly listed Stage 1 manual selections skip provenance.
     """
     archive = Path(archive)
-    counts = dict.fromkeys(expected, 0)
+    counts = dict.fromkeys(expected or [], 0)
     problems: list[dict] = []
     report = {
         "archive": str(archive),
@@ -339,8 +444,11 @@ def audit_zip(
     def add(file, error, line=None):
         problems.append({"file": file, "line": line, "error": error})
 
-    records, matched = {}, dict.fromkeys(expected, 0)
+    records, matched = {}, counts.copy()
     if provenance_root is not None:
+        if expected is None:
+            add(None, "expected slugs are required for provenance checks")
+            return report
         records = _load_records(provenance_root, expected, stage1_manual, add)
         recorded = {slug: None if files is None else len(files) for slug, files in records.items()}
         report["provenance"] = {"recorded_files": recorded, "matched_files": matched, "note": PROVENANCE_NOTE}
@@ -361,6 +469,13 @@ def audit_zip(
     report.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if expected is None:
+                for info in z.infolist():
+                    slug, sep, _ = info.filename.partition("/")
+                    if sep and SLUG_RE.fullmatch(slug):
+                        counts[slug] = 0
+                if not counts:
+                    add(None, "no problem folders in archive")
             members = _audit_members(z, counts, add)
         if members is not None:
             _compare(members, records, matched, add)
