@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import os
@@ -41,6 +42,17 @@ def private_evaluation(root: Path):
         _private_root.reset(token)
 
 
+def _move_work(src: Path, dst: Path) -> None:
+    """Move a sandbox work tree, tolerating cross-device moves of read-only files."""
+    try:
+        os.rename(src, dst)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        shutil.copytree(src, dst, symlinks=True)
+        rmtree(src)
+
+
 @contextmanager
 def _capture(directory: Path | None):
     """Never pass the archive location or any previous work path to a solver."""
@@ -54,7 +66,11 @@ def _capture(directory: Path | None):
             yield {"evidence_dir": directory, "work_root": Path(tmp)}
         finally:
             if work.exists():
-                shutil.move(work, directory / "work")
+                try:
+                    _move_work(work, directory / "work")
+                finally:
+                    if work.exists():
+                        rmtree(work)
 
 
 _private_details: dict[int, tuple[object, str, list[str]]] = {}
