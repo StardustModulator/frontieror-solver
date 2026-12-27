@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import json
 import math
 import os
@@ -183,6 +184,47 @@ def practice_profile(work: Path, limit: int) -> str:
         return ""
 
 
+
+def first_legal_write(run, checker: Path | None, instance_path: Path, evidence_dir: Path | None,
+                      python: str | None = None) -> dict:
+    """Time from launch to the first written solution that the official checker accepts.
+
+    Every observed write is checked in order, so a later rewrite cannot hide an earlier legal
+    solution, and an early illegal write is not counted. The result is stored only in private
+    evidence; solver feedback never receives it.
+    """
+    record = {"observed": bool(getattr(run, "writes_observed", False)),
+              "truncated": bool(getattr(run, "writes_truncated", False)),
+              "writes": 0, "first_write_s": None, "first_legal_s": None, "first_legal_objective": None,
+              "checked": 0}
+    start = getattr(run, "writes_started", None)
+    writes = list(getattr(run, "writes", []) or [])
+    record["writes"] = len(writes)
+    if writes and start is not None:
+        record["first_write_s"] = round(writes[0][0] - start, 4)
+    if checker is not None and Path(checker).is_file() and start is not None:
+        seen: dict[bytes, tuple[bool, float | None]] = {}
+        with tempfile.TemporaryDirectory(prefix="forlab-first-legal-") as tmp:
+            snap = Path(tmp) / "snapshot.json"
+            for t, data in writes:
+                key = hashlib.sha256(data).digest()
+                if key not in seen:
+                    snap.write_bytes(data)
+                    try:
+                        verdict = run_checker(Path(checker), instance_path, snap, python=python, timeout=120)
+                        seen[key] = (bool(verdict.feasible), verdict.objective)
+                    except Exception:
+                        seen[key] = (False, None)
+                    record["checked"] += 1
+                ok, obj = seen[key]
+                if ok:
+                    record["first_legal_s"] = round(t - start, 4)
+                    record["first_legal_objective"] = obj
+                    break
+    if evidence_dir is not None:
+        (evidence_dir / "first_legal.json").write_text(json.dumps(record, indent=2))
+    return record
+
 def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_limit: int, public: bool,
                       work_root: Path | None = None, cpus=None, keep_work: bool = False,
                       mem_mode: str = "both", python: str | None = None, reserve_seconds: int = 0,
@@ -199,6 +241,11 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
         run = run_algorithm(algo_dir, problem.slug, inst.path, time_limit=time_limit, workdir=work, cpus=cpus,
                             mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds)
     finally:
+        if run is not None:
+            try:
+                first_legal_write(run, checker or problem.checker, inst.path, evidence_dir, python)
+            except Exception:
+                pass
         if evidence_dir is not None:
             # The original log stays in the private work directory. Never duplicate it into feedback.
             record = {"limit_s": time_limit, "wall_s": run.wall_s if run else time.monotonic() - start,
