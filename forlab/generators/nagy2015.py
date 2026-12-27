@@ -68,13 +68,23 @@ def _coords(rng: random.Random, n: int, clustered: bool, depot):
     return pts
 
 
-def generate(seed: int, size: str = "medium") -> dict:
+DEV_AXES = {"demand_set": ("set1", "set2", "set3"), "clustered": (False, True), "duration": (False, True)}
+
+
+def dev_features(data):
+    return {**data, "duration": "max_route_time" in data}
+
+
+def generate(seed: int, size: str = "medium", *, development=None) -> dict:
     if size not in SIZES:
         raise ValueError(f"unknown size {size!r}")
     rng = random.Random(seed)
     n, C = SIZES[size]
-    dset = "set2" if size == "tiny" else rng.choice(["set1", "set2", "set3"])
+    dset = "set2" if size == "tiny" else rng.choice(DEV_AXES["demand_set"])
     clustered = size != "tiny" and rng.random() < 0.3
+    if development:
+        dset = development.get("demand_set", dset)
+        clustered = development.get("clustered", clustered)
     depot = (35, 35) if size == "large" else (rng.randint(20, 80), rng.randint(20, 80))
     pts = _coords(rng, n, clustered, depot)
     dl, pk = _demands(rng, n, C, dset)
@@ -97,7 +107,7 @@ def generate(seed: int, size: str = "medium") -> dict:
         "distance_matrix": dm,
         "notes": dict(NOTES),
     }
-    if size in ("medium", "large") and rng.random() < 0.3:
+    if size in ("medium", "large") and (development or {}).get("duration", rng.random() < 0.3):
         inst["max_route_time"] = 200
         inst["service_time"] = 10
         inst["notes"]["route_duration_constraint"] = (

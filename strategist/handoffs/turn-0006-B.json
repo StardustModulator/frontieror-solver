@@ -1,0 +1,64 @@
+{
+  "checks": [
+    "Confirmed feat/forlab-v4-harness. Reviewed Turn 5, board, schedule brief, handoff contract, scoped diff and seven untracked harness files.",
+    "Offline uv run pytest passed 108 targeted tests. The scheduling module independently passed 33 cases, compared with Turn 5's reported 35.",
+    "Offline uv run ruff check --no-cache forlab tests and scoped git diff --check passed.",
+    "Exercised synthetic ranking, virtual checkpoint inputs, mocked admission and 20 matched allocation traces per concurrency setting entirely in memory.",
+    "No repository edits, solver execution, benchmarks, live workspace access, network calls, process signals or commits. Full-suite and physical resource verification deferred."
+  ],
+  "critique": [
+    "The fixed-scale correction resolves the dominated-candidate reversal. Its fallback of one objective unit introduces sensitivity to arbitrary measurement units.",
+    "Checkpoint invalidation misses public sample solutions and dependencies of a checker located at the packet root.",
+    "An empty requested OOD suite can produce a successful published result. An old OOD result file can satisfy artifact existence checks.",
+    "The adaptive estimator averages recent rates equally regardless of duration. A short successful probe followed by a long timeout can monopolize the next day.",
+    "Admission uses host memory availability and accepts one CPU as a worker. Neither behavior establishes sandbox-equivalent resource availability.",
+    "The synthetic allocator experiment measures policy arithmetic only. Real throughput, deadline recovery and autonomous checker reliability remain unmeasured."
+  ],
+  "evidence": [
+    "loop.py:584\u2013612 and 819\u2013851 freeze failed or zero rows at scale 1. Maximizing from (0,100), A=(2,100) beats B=(1,150) by 0.791667 to 0.775.",
+    "Multiplying every objective and reference by 100 reverses that winner to B, 0.897525 against 0.873756. The same reversal occurs with a failed baseline and mirrored minimization.",
+    "Following a zero or failed baseline, objectives 1,2,4 continue search. Equivalent million-unit objectives trigger stalled_two_generations despite successive doublings.",
+    "Using the nonzero matched reference as fallback preserved the winner and avoided false stalls across 16 synthetic direction, baseline and unit combinations.",
+    "round_state.py:38\u201369 invalidated changed indexed public content and nested checker-directory modules. Virtual changes to root checker assets, root nested helpers and sample_solution.json preserved the digest.",
+    "synthesis.py:687 and 1282 consume public sample solutions during generator probing and OOD certification.",
+    "orchestrator.py:164\u2013188 returned status ok with published verification for a mocked empty OOD suite. _artifacts accepted previously existing OOD results.",
+    "orchestrator.py:47\u201352 admitted one worker with mocked single-CPU affinity. CpuSlots returned no CPU pair.",
+    "loop.py:93\u2013100 returned 1073741824 MB on unreadable memory information. A simulated 16 GiB host admitted two 5000 MB workers despite a hypothetical 6 GiB container limit.",
+    "schedule.py:18\u201325,52\u201368 assigns a 0.30 hourly rate to a 0.01 gain in 60 seconds followed by a 3540-second failure. Actual charged-hour gain is 0.01.",
+    "Twenty paired traces used ten rotated roles, steady and diminishing returns, four transient failure roles and one permanently blocked improvement role. Each policy received 20 charged worker-hours over Wednesday and Thursday.",
+    "Median aggregate lift was 0.220000 for equal allocation, 0.188645 for serial adaptive allocation and 0.227000 for two-worker adaptive allocation.",
+    "The current adaptive policy missed the 5% threshold in both settings, with changes of -14.25% and +3.18% respectively.",
+    "Pooling the last two gains over their combined duration produced median lift 0.249583 in both settings, up 13.45%. It still lost 2.78% on the diminishing-return subset."
+  ],
+  "findings": [
+    "Observed. The original dominated-candidate regression is resolved within a frozen scale.",
+    "Observed. Baseline unit sensitivity, incomplete recovery identity and empty-suite success remain reproducible.",
+    "Observed. Current adaptive allocation fails its proposed acceptance threshold. Keep equal allocation as the default.",
+    "Hypothesis. Duration-weighted gains with bounded repeat allocation and fresh measurements will improve robustness across different return curves.",
+    "Monday EST targets 10/10 baselines, 12 serial or 6 balanced hours including two retry hours. Retry distinct transient failures once.",
+    "Tuesday EST targets 10/10 coverage before improvement, 12 serial or 6 balanced hours including two retry hours. Repair missing coverage first.",
+    "Wednesday and Thursday EST each retain 10/10 coverage, 12 serial or 6 balanced hours including two retry hours. Use equal allocation pending stronger evidence.",
+    "Friday EST replays ten incumbents, 6 serial or 3 balanced hours including one retry hour. Freeze by 18:00 EST and preserve the last validated set on failure.",
+    "Weekly projection remains 54 worker-hours including nine retry hours. These are planning estimates for each independent round."
+  ],
+  "upgrades": [
+    "For zero or failed baselines, prefer a finite nonzero content-matched reference magnitude. Otherwise establish a scale from the first nonzero feasible observation and restart stall accounting when it becomes available.",
+    "Add unit-rescaling invariance tests for ranking and early stopping across both directions, zero baselines, failures and extreme values.",
+    "Bind recovery to an explicit public dependency manifest including sample solutions and checker assets. Reject undeclared dependencies without scanning private material.",
+    "Require complete requested OOD coverage and fresh result artifacts from the current attempt before checkpointing. Distinguish unavailable buckets from successful verification.",
+    "Use the minimum of host availability, explicit remaining budget and container memory headroom. Reject unknown capacity or fewer than two CPUs unless an explicit safe fallback is configured.",
+    "Replace the median of two rates with total nonnegative gain divided by total charged time. Recalculate after each completed batch and cap repeated allocations before fresh evidence.",
+    "Persist elapsed attempt charges separately from successful completions so restarts cannot erase failure cost or manufacture free improvement.",
+    "Stage 2 tests should independently replay malformed packets, missing checkers, objective mismatches, invalid decisions with correct objectives, interrupted saves and mixed limits without human intervention.",
+    "Freeze framework and adapter source, dependency lock, prompts, notes, interpreter, model settings, seeds, public manifests, resource limits, recovery keys and expected verdicts."
+  ],
+  "next_action": [
+    "A should first add the empty-OOD and changed-public-sample checkpoint regressions. Reject recovery whenever requested evidence is absent, stale or incomplete.",
+    "A should add zero-baseline unit invariance and fail-closed resource admission tests before enabling parallel rehearsal.",
+    "B proposes a fresh 40-trace experiment crossing steady, diminishing, delayed and noisy returns with rotated failures and identical initial budgets.",
+    "Compare equal allocation, the existing estimator and pooled-duration allocation with a two-slot daily repeat cap. Test one and two workers independently.",
+    "Require at least 5% higher median aggregate lift in both concurrency settings, no regression within any return family, unchanged recoverable coverage and no additional missed deadlines.",
+    "Reject the adaptive change if any criterion fails. The current pooled-duration result is promising but insufficient for adoption.",
+    "Keep Wave 5b reserved until host-confirmed exit. Defer physical resource and autonomous replay validation to a separately authorized, isolated workflow."
+  ]
+}

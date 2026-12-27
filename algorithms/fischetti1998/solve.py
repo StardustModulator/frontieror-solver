@@ -1,1362 +1,1208 @@
-#!/usr/bin/env python3
-"""Orienteering problem (fischetti1998): maximize collected prize on a depot tour with length <= t0.
-
-Ruin-and-recreate ILS: greedy prize/cost insertion, 2-opt + or-opt (neighbor lists, queue-driven),
-replace (swap visited<->unvisited) moves, segment / spatial / random ruin, SA-style acceptance.
-"""
 import time
-
-T_START = time.time()
+t0 = time.monotonic()
 
 import argparse
+import heapq
 import json
 import math
+import mmap
 import os
-import random
+import re
 import sys
-from collections import deque
+import threading
 
-import numpy as np
-
-BIGC = 10 ** 15
-LOG = bool(os.environ.get("FO_LOG"))
-PRM = {"TS": 0.5, "TE": 0.02, "RS": 600, "KF": 0.15, "OF": 0.4, "FP": 0.65, "EP": 300, "CN": 0.5, "NP": 2, "SEED": 12345,
-       "MIP": 1, "KN": 8}
-for _k in list(PRM):
-    if ("FO_" + _k) in os.environ:
-        PRM[_k] = type(PRM[_k])(float(os.environ["FO_" + _k]))
+now = time.monotonic
+for var in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS",
+            "NUMEXPR_NUM_THREADS", "BLIS_NUM_THREADS"):
+    os.environ[var] = "1"
 
 
-# ----------------------------------------------------------------------------------------------
-def parse_args():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--problem", default="fischetti1998")
-    ap.add_argument("--instance", required=True)
-    ap.add_argument("--output", required=True)
-    ap.add_argument("--time-limit", type=float, default=60.0)
-    return ap.parse_args()
+def watchdog():
+    time.sleep(max(0., deadline + .5 - now()))
+    os._exit(0)
 
 
-def load(path):
-    with open(path) as f:
-        data = json.load(f)
-    n = int(data["n"])
-    depot = int(data.get("depot", 1))
-    t0 = data["t0"]
-    prizes_raw = data.get("prizes", {})
-    prize = [0] * n
-    for k, v in prizes_raw.items():
-        c = int(str(k).strip().strip("()")) - 1
-        if 0 <= c < n:
-            prize[c] = v
-    BIG = 10 ** 15
-    D = np.full((n, n), BIG, dtype=np.int64)
-    np.fill_diagonal(D, 0)
-    tt = data.get("travel_times", {})
-    I = np.empty(len(tt), dtype=np.int64)
-    J = np.empty(len(tt), dtype=np.int64)
-    V = np.empty(len(tt), dtype=np.float64)
-    idx = 0
-    for k, v in tt.items():
-        s = k.strip().strip("()")
-        a, b = s.split(",")
-        I[idx] = int(a) - 1
-        J[idx] = int(b) - 1
-        V[idx] = v
-        idx += 1
-    I = I[:idx]; J = J[:idx]; V = V[:idx]
-    ok = (I >= 0) & (I < n) & (J >= 0) & (J < n)
-    I = I[ok]; J = J[ok]; V = V[ok]
-    isint = bool(np.all(V == np.round(V)))
-    if not isint:
-        # scale to keep exact-ish integer arithmetic; feasibility rechecked with original floats
-        pass
-    D[I, J] = np.round(V).astype(np.int64) if isint else np.ceil(V * 1000).astype(np.int64)
-    D[J, I] = D[I, J]
-    raw = {}
-    if not isint:
-        for a, b, v in zip(I.tolist(), J.tolist(), V.tolist()):
-            raw[(min(a, b), max(a, b))] = v
-    tl = t0 if isint else int(math.floor(t0 * 1000))
-    return n, depot - 1, int(tl), prize, D, isint, raw, t0
+class Finished(Exception):
+    pass
 
 
-# ----------------------------------------------------------------------------------------------
-class Solver:
-    def __init__(self, n, depot, t0, prize, D, deadline, seed=12345):
-        self.n = n
-        self.dep = depot
-        self.t0 = t0
-        self.prize = prize
-        self.D = D
-        self.Dl = D.tolist()
-        self.deadline = deadline
-        self.rng = random.Random(seed)
-        self.nrng = np.random.default_rng(seed)
-        mx = int(D.max())
-        if mx < 4 * 10 ** 8:
-            self.Dm = D.astype(np.int32)
-            self.BIGV = 2 * 10 ** 9 - 1
-        else:
-            self.Dm = D
-            self.BIGV = BIGC
-        self.parr = np.array(prize, dtype=np.float64)
-        K = min(12, n - 1)
-        if K > 0:
-            Dm = D.astype(np.float64).copy()
-            np.fill_diagonal(Dm, np.inf)
-            nb = np.argpartition(Dm, K - 1, axis=1)[:, :K] if K < n - 1 else np.argsort(Dm, axis=1)[:, :K]
-            rows = np.arange(n)[:, None]
-            order = np.argsort(Dm[rows, nb], axis=1)
-            nb = nb[rows, order]
-            self.neigh = nb.tolist()
-        else:
-            self.neigh = [[] for _ in range(n)]
-        # spatial ruin ordering (lazy)
-        self.cand_mask = np.array([(prize[i] > 0 and i != depot) for i in range(n)], dtype=bool)
-        # nodes that can be reached at all
-        reach = (D[depot] + D[:, depot]) <= t0
-        self.cand_mask &= reach
-
-    # ---------------------------------------------------------------- basic
-    def length(self, t):
-        Dl = self.Dl
-        m = len(t)
-        if m <= 1:
-            return 0
-        s = 0
-        for i in range(m):
-            s += Dl[t[i - 1]][t[i]]
-        return s
-
-    def score(self, t):
-        p = self.prize
-        return sum(p[v] for v in t)
-
-    def build_pos(self, t):
-        pos = [-1] * self.n
-        for i, v in enumerate(t):
-            pos[v] = i
-        return pos
-
-    # ---------------------------------------------------------------- length LS
-    def ls_length(self, t, pos, queue):
-        """Queue-driven 2-opt + or-opt on cyclic list t (in-place). Returns length delta (<=0)."""
-        m = len(t)
-        if m < 5:
-            return 0
-        Dl = self.Dl
-        neigh = self.neigh
-        total = 0
-        inq = set()
-        dq = deque()
-        for v in queue:
-            if pos[v] >= 0 and v not in inq:
-                inq.add(v); dq.append(v)
-        guard = 0
-        while dq:
-            guard += 1
-            if guard & 255 == 0 and time.time() > self.deadline:
-                break
-            a = dq.popleft()
-            inq.discard(a)
-            i = pos[a]
-            if i < 0:
-                continue
-            Da = Dl[a]
-            moved = None
-            # ---------------- 2-opt, successor direction
-            b = t[(i + 1) % m]
-            dab = Da[b]
-            for c in neigh[a]:
-                j = pos[c]
-                if j < 0:
-                    continue
-                dac = Da[c]
-                if dac >= dab:
-                    break
-                d = t[(j + 1) % m]
-                if c == b or d == a:
-                    continue
-                delta = dac + Dl[b][d] - dab - Dl[c][d]
-                if delta < 0:
-                    # reverse b..c  (indices i+1 .. j cyclic)
-                    self._rev(t, pos, (i + 1) % m, j)
-                    total += delta
-                    moved = (a, b, c, d)
-                    break
-            if moved is None:
-                # ---------------- 2-opt, predecessor direction
-                b = t[i - 1]
-                dab = Da[b]
-                for c in neigh[a]:
-                    j = pos[c]
-                    if j < 0:
-                        continue
-                    dac = Da[c]
-                    if dac >= dab:
-                        break
-                    d = t[j - 1]
-                    if c == b or d == a:
-                        continue
-                    delta = dac + Dl[b][d] - dab - Dl[c][d]
-                    if delta < 0:
-                        # reverse a..d (indices i .. j-1 cyclic)
-                        self._rev(t, pos, i, (j - 1) % m)
-                        total += delta
-                        moved = (a, b, c, d)
-                        break
-            if moved is None:
-                r = self._oropt(t, pos, a)
-                if r is not None:
-                    delta, nodes = r
-                    total += delta
-                    moved = nodes
-                    t_new_len = len(t)
-                    assert t_new_len == m
-            if moved is not None:
-                for v in moved:
-                    if v not in inq:
-                        inq.add(v); dq.append(v)
-                if a not in inq:
-                    inq.add(a); dq.append(a)
-        return total
-
-    def _rev(self, t, pos, i1, j1):
-        m = len(t)
-        if i1 <= j1:
-            lo, hi = i1, j1
-        else:
-            lo, hi = j1 + 1, i1 - 1
-            if lo > hi:
-                return
-        # reverse shorter? (both give same cycle) - choose the shorter for speed
-        seglen = hi - lo + 1
-        if seglen * 2 > m:
-            # reverse the complement instead: indices hi+1 .. lo-1 cyclic
-            # do via rotation-free approach: complement may wrap; just reverse the segment
-            pass
-        t[lo:hi + 1] = t[lo:hi + 1][::-1]
-        for k in range(lo, hi + 1):
-            pos[t[k]] = k
-
-    def _oropt(self, t, pos, a):
-        m = len(t)
-        Dl = self.Dl
-        neigh = self.neigh
-        i = pos[a]
-        for k in (1, 2, 3):
-            if m < k + 3:
-                break
-            seg = [t[(i + q) % m] for q in range(k)]
-            s1 = seg[0]; sk = seg[-1]
-            p = t[i - 1]
-            nx = t[(i + k) % m]
-            gain = Dl[p][s1] + Dl[sk][nx] - Dl[p][nx]
-            if gain <= 0:
-                continue
-            segset = set(seg)
-            best = None
-            bestd = 0
-            for end in ((s1, sk) if k > 1 else (s1,)):
-                for c in neigh[end]:
-                    jc = pos[c]
-                    if jc < 0 or c in segset:
-                        continue
-                    if Dl[end][c] >= gain:
-                        break
-                    for v in (t[(jc + 1) % m], t[jc - 1]):
-                        if v in segset:
-                            continue
-                        u = c
-                        if (u == p and v == nx) or (u == nx and v == p):
-                            continue
-                        duv = Dl[u][v]
-                        # orientation u-s1..sk-v
-                        c1 = Dl[u][s1] + Dl[sk][v] - duv
-                        c2 = Dl[u][sk] + Dl[s1][v] - duv
-                        if c1 <= c2:
-                            d = c1 - gain; orient = 0
-                        else:
-                            d = c2 - gain; orient = 1
-                        if d < bestd:
-                            bestd = d; best = (u, v, orient)
-            if best is not None:
-                u, v, orient = best
-                r = t[i:] + t[:i]
-                rest = r[k:]
-                iu = rest.index(u)
-                L = len(rest)
-                if rest[(iu + 1) % L] == v:
-                    ins = seg if orient == 0 else seg[::-1]
-                    newt = rest[:iu + 1] + ins + rest[iu + 1:]
-                else:
-                    iv = rest.index(v)
-                    # v precedes u: v, X, u  where X oriented so v-end ... u-end
-                    ins = seg[::-1] if orient == 0 else seg
-                    newt = rest[:iv + 1] + ins + rest[iv + 1:]
-                t[:] = newt
-                for q, w in enumerate(t):
-                    pos[w] = q
-                return bestd, (p, nx, u, v, s1, sk)
-        return None
-
-    # ---------------------------------------------------------------- insertion
-    def _cmat(self, tt, nb, cand):
-        Dm = self.Dm
-        e = Dm[tt, nb]
-        return Dm[tt][:, cand] + Dm[nb][:, cand] - e[:, None]
-
-    def insert_phase(self, t, pos, L, unv, noise=0.0, alpha=1.0, touched=None, budget=None, maxadd=None):
-        """Greedy insertion of unvisited candidates (boolean mask unv, updated in place)."""
-        Dm = self.Dm
-        Dl = self.Dl
-        t0 = self.t0 if budget is None else budget
-        cand = np.nonzero(unv)[0]
-        U = len(cand)
-        if U == 0:
-            return L, 0
-        tt = np.array(t, dtype=np.int64)
-        nb = np.empty_like(tt)
-        nb[:-1] = tt[1:]
-        nb[-1] = tt[0]
-        m = len(t)
-        cap = m + min(U, 32)
-        C = np.empty((cap, U), dtype=Dm.dtype)
-        C[:m] = self._cmat(tt, nb, cand)
-        tail = list(t)
-        nrows = m
-        ar = np.arange(U)
-        pc = self.parr[cand]
-        if alpha != 1.0:
-            pc = pc ** alpha
-        added = 0
-        BIGV = self.BIGV
-        dead = np.zeros(U, dtype=bool)
-        while True:
-            slack = min(t0 - L, BIGV - 1)
-            rows = C[:nrows].argmin(axis=0)
-            cost = C[rows, ar]
-            feas = cost <= slack
-            if not feas.any():
-                break
-            sc = pc / (np.maximum(cost, 0) + 1.0)
-            if noise > 0:
-                sc = sc * (1.0 + noise * (self.nrng.random(U) - 0.5) * 2)
-            sc[~feas] = -1.0
-            j = int(sc.argmax())
-            r = int(rows[j])
-            x = int(cand[j])
-            L += int(cost[j])
-            a = tail[r]
-            i = pos[a]
-            b = t[(i + 1) % len(t)]
-            t.insert(i + 1, x)
-            for q in range(i + 1, len(t)):
-                pos[t[q]] = q
-            unv[x] = False
-            added += 1
-            if touched is not None:
-                touched.extend((a, b, x))
-            if maxadd is not None and added >= maxadd:
-                break
-            C[:nrows, j] = BIGV
-            if nrows + 1 > cap:
-                C2 = np.empty((cap * 2, U), dtype=Dm.dtype)
-                C2[:nrows] = C[:nrows]
-                C = C2
-                cap *= 2
-            Da = Dm[a]; Dx = Dm[x]; Db = Dm[b]
-            C[r] = Da[cand] + Dx[cand] - Dl[a][x]
-            C[nrows] = Dx[cand] + Db[cand] - Dl[x][b]
-            dead[j] = True
-            C[r, dead] = BIGV
-            C[nrows, dead] = BIGV
-            tail.append(x)
-            nrows += 1
-        return L, added
-
-    def drop_phase(self, t, pos, L, unv, noise=0.0, touched=None):
-        """Remove min prize/saving nodes until length <= t0."""
-        D = self.D
-        dep = self.dep
-        while L > self.t0 and len(t) > 1:
-            tt = np.array(t, dtype=np.int64)
-            nb = np.concatenate((tt[1:], tt[:1]))
-            pv = np.concatenate((tt[-1:], tt[:-1]))
-            sv = D[pv, tt] + D[tt, nb] - D[pv, nb]
-            sc = self.parr[tt] / (np.maximum(sv, 0) + 1.0)
-            if noise > 0:
-                sc = sc * (1.0 + noise * (self.nrng.random(len(sc)) - 0.5) * 2)
-            sc[tt == dep] = np.inf
-            i = int(sc.argmin())
-            v = t[i]
-            p = t[i - 1]; nx = t[(i + 1) % len(t)]
-            L -= int(sv[i])
-            del t[i]
-            pos[v] = -1
-            for q in range(i, len(t)):
-                pos[t[q]] = q
-            unv[v] = bool(self.cand_mask[v])
-            if touched is not None:
-                touched.extend((p, nx))
-        return L
-
-    # ---------------------------------------------------------------- replace
-    def replace_phase(self, t, pos, L, unv, touched=None, max_tries=30):
-        """Swap one visited node out and one unvisited node in, improving (prize, -length)."""
-        D = self.D
-        Dl = self.Dl
-        t0 = self.t0
-        prize = self.prize
-        dep = self.dep
-        m = len(t)
-        if m < 3:
-            return L, False
-        cand = np.nonzero(unv)[0]
-        if len(cand) == 0:
-            return L, False
-        tt = np.array(t, dtype=np.int64)
-        nb = np.concatenate((tt[1:], tt[:1]))
-        pv = np.concatenate((tt[-1:], tt[:-1]))
-        C = self._cmat(tt, nb, cand)
-        rows = C.argmin(axis=0)
-        cu = C[rows, np.arange(len(cand))].astype(np.int64)
-        sv = (D[pv, tt] + D[tt, nb] - D[pv, nb]).astype(np.int64)  # removal savings
-        isdep = tt == dep
-        sv = np.where(isdep, -BIGC, sv)
-        slack = t0 - L
-        smax = int(sv.max())
-        uf = np.nonzero(cu - smax <= slack)[0]
-        if len(uf) == 0:
-            return L, False
-        cmin = int(cu[uf].min())
-        vf = np.nonzero(sv >= cmin - slack)[0]
-        if len(vf) == 0:
-            return L, False
-        cu_f = cu[uf]
-        sv_f = sv[vf]
-        newL = L - sv_f[:, None] + cu_f[None, :]
-        dp = self.parr[cand[uf]][None, :] - self.parr[tt[vf]][:, None]
-        okm = (newL <= t0) & ((dp > 0) | ((dp == 0) & (newL < L)))
-        if not okm.any():
-            return L, False
-        key = np.where(okm, dp * 1e9 + (L - newL), -np.inf)
-        flat = key.ravel()
-        nn = min(max_tries, int(okm.sum()))
-        idxs = np.argpartition(-flat, nn - 1)[:nn]
-        idxs = idxs[np.argsort(-flat[idxs])]
-        nuf = len(uf)
-        idxs = [int(vf[f // nuf]) * len(cand) + int(uf[f % nuf]) for f in idxs.tolist()]
-        mrows = len(t)
-        for fi in idxs:
-            vi, ui = divmod(fi, len(cand))
-            v = t[vi]
-            u = int(cand[ui])
-            p = t[vi - 1]; nx = t[(vi + 1) % m]
-            sv_ = Dl[p][v] + Dl[v][nx] - Dl[p][nx]
-            col = C[:, ui].copy()
-            col[vi - 1] = self.BIGV
-            col[vi] = self.BIGV
-            q = int(col.argmin())
-            bc = int(col[q])
-            alt = Dl[p][u] + Dl[u][nx] - Dl[p][nx]
-            if alt < bc:
-                bc = alt; q = -1
-            L2 = L - sv_ + bc
-            if L2 > t0:
-                continue
-            dpr = prize[u] - prize[v]
-            if dpr > 0 or (dpr == 0 and L2 < L):
-                if q == -1:
-                    a, b = p, nx
-                    t[vi] = u
-                    pos[v] = -1
-                    pos[u] = vi
-                else:
-                    a = t[q]; b = t[(q + 1) % m]
-                    t.insert(q + 1, u)
-                    t.remove(v)
-                    pos[v] = -1
-                    for qq, w in enumerate(t):
-                        pos[w] = qq
-                unv[u] = False
-                unv[v] = bool(self.cand_mask[v])
-                if touched is not None:
-                    touched.extend((p, nx, a, b, u))
-                return L2, True
-        return L, False
-
-    # ---------------------------------------------------------------- full local search
-    def local_search(self, t, pos, L, unv, touched, noise=0.0, alpha=1.0):
-        it = 0
-        while True:
-            it += 1
-            if touched:
-                L += self.ls_length(t, pos, touched)
-            touched = []
-            L, added = self.insert_phase(t, pos, L, unv, noise=noise, alpha=alpha, touched=touched)
-            if added:
-                L += self.ls_length(t, pos, touched)
-                touched = []
-                L, added2 = self.insert_phase(t, pos, L, unv, noise=0.0, touched=touched)
-            changed_any = False
-            for _ in range(50):
-                L, ch = self.replace_phase(t, pos, L, unv, touched=touched)
-                if not ch:
-                    break
-                changed_any = True
-            if not changed_any and not touched:
-                break
-            if not changed_any:
-                # touched only from insert; run LS and one more insert attempt
-                L += self.ls_length(t, pos, touched)
-                touched = []
-                L, a3 = self.insert_phase(t, pos, L, unv, touched=touched)
-                if not a3:
-                    break
-            if time.time() > self.deadline or it > 20:
-                break
-        return L
+def check_time():
+    if now() >= stop:
+        raise Finished
 
 
-# ----------------------------------------------------------------------------------------------
-class Writer:
-    def __init__(self, path, n, depot, prize, D, t0, isint, raw, t0_raw):
+def log(*args):
+    if verbose:
+        print(round(now()-t0, 3), *args, file=sys.stderr, flush=True)
+
+
+class Incumbent:
+    def __init__(self, prizes, budget, path, ids):
+        self.prizes = prizes
+        self.budget = budget
         self.path = path
-        self.n = n
-        self.dep = depot
-        self.prize = prize
-        self.D = D
-        self.t0 = t0
-        self.isint = isint
-        self.raw = raw
-        self.t0_raw = t0_raw
-        self.best_key = None
+        self.ids = ids
+        self.value = -1
+        self.cost = math.inf
+        self.route = []
+        self.d = None
 
-    def fix_small(self, t):
-        """Ensure tour has >=3 nodes (depot + 2). Returns tour or None."""
-        dep = self.dep
-        D = self.D
-        t = list(t)
-        if dep in t:
-            i = t.index(dep)
-            t = t[i:] + t[:i]
-        else:
-            t = [dep] + t
-        if len(t) >= 3:
-            return t
-        n = self.n
-        p = np.array(self.prize, dtype=np.float64)
-        best = None
-        if len(t) == 2:
-            u = t[1]
-            c = D[dep, u] + D[u] + D[:, dep] - D[dep, u] * 0  # dep->u->v->dep
-            c = D[dep, u] + D[u, :] + D[:, dep]
-            ok = c <= self.t0
-            ok[dep] = False; ok[u] = False
-            if ok.any():
-                sc = np.where(ok, p, -1)
-                v = int(sc.argmax())
-                return [dep, u, v]
-        # best pair
-        c = D[dep][:, None] + D + D[:, dep][None, :]
-        ok = c <= self.t0
-        ok[dep, :] = False; ok[:, dep] = False
-        np.fill_diagonal(ok, False)
-        if ok.any():
-            sc = np.where(ok, p[:, None] + p[None, :], -1)
-            f = int(sc.argmax())
-            u, v = divmod(f, n)
-            return [dep, u, v]
-        # infeasible instance: return something anyway
-        others = [v for v in range(n) if v != dep]
-        if len(others) >= 2:
-            o = sorted(others, key=lambda v: D[dep, v])
-            return [dep, o[0], o[1]]
-        return t
-
-    def write(self, t, force=False):
-        t = self.fix_small(t)
-        if t is None:
-            return False
-        prize = self.prize
-        obj = sum(prize[v] for v in t)
-        L = sum(int(self.D[t[i - 1], t[i]]) for i in range(len(t)))
-        if not self.isint:
-            Lr = sum(self.raw.get((min(t[i - 1], t[i]), max(t[i - 1], t[i])), 1e18) for i in range(len(t)))
-            if Lr > self.t0_raw + 1e-7:
-                return False
-        key = (L <= self.t0, obj, -L)
-        if not force and self.best_key is not None and key <= self.best_key:
-            return False
-        self.best_key = key
-        cities = [v + 1 for v in t]
-        edges = [[cities[i], cities[(i + 1) % len(cities)]] for i in range(len(cities))]
-        sol = {
-            "objective_value": float(obj),
-            "visited_nodes": cities,
-            "edges": edges,
-            "tour": cities + [cities[0]],
-        }
-        d = os.path.dirname(os.path.abspath(self.path))
-        tmp = os.path.join(d, ".tmp_sol_%d.json" % os.getpid())
-        try:
-            with open(tmp, "w") as f:
-                json.dump(sol, f)
-            os.replace(tmp, self.path)
-        except Exception:
-            with open(self.path, "w") as f:
-                json.dump(sol, f)
-        return True
-
-
-# ----------------------------------------------------------------------------------------------
-def run(args):
-    limit = float(args.time_limit)
-    deadline = T_START + limit - max(3.5, 0.075 * limit)
-    n, dep, t0, prize, D, isint, raw, t0_raw = load(args.instance)
-    W = Writer(args.output, n, dep, prize, D, t0, isint, raw, t0_raw)
-    # trivial first solution
-    try:
-        W.write([dep], force=True)
-    except Exception:
-        pass
-    S = Solver(n, dep, t0, prize, D, deadline, seed=PRM["SEED"])
-    # ---- construction
-    t = [dep]
-    pos = S.build_pos(t)
-    unv = S.cand_mask.copy()
-    S.local_search(t, pos, 0, unv, [])
-    W.write(t)
-    if PRM["MIP"] > 0 and n >= 4 and deadline - time.time() > 2.0:
-        try:
-            if hybrid(S, t, deadline, W, n, dep, t0, prize, D):
-                return
-        except Exception:
-            import traceback
-            traceback.print_exc()
-    nproc = int(PRM["NP"])
-    if nproc > 1 and n > 30 and deadline - time.time() > 3.0:
-        try:
-            got = parallel_search(S, t, deadline, W, nproc)
-            if got > 0:
-                return
-        except Exception:
-            import traceback
-            traceback.print_exc()
-    if time.time() < deadline:
-        best = search(S, t, deadline, W.write)
-        W.write(best)
-
-
-# ----------------------------------------------------------------------------------------------
-# Hybrid: ILS worker process + HiGHS MIP (sparse edge set, subtour cuts) in the main process
-def _worker2(S, t, deadline, seed, conn, inconn):
-    try:
-        S.rng = random.Random(seed)
-        S.nrng = np.random.default_rng(seed)
-
-        def report(tt):
-            try:
-                conn.send(list(tt))
-            except Exception:
-                pass
-
-        def inbox():
-            got = None
-            try:
-                while inconn.poll(0):
-                    got = inconn.recv()
-            except Exception:
-                return None
-            return got
-        best = search(S, t, deadline, report, inbox=inbox)
-        conn.send(list(best))
-    except Exception:
-        import traceback
-        traceback.print_exc()
-    finally:
-        try:
-            conn.send(None)
-            conn.close()
-        except Exception:
-            pass
-
-
-def make_repair(S, best_obj):
-    D = S.D
-    prize = S.prize
-
-    def repair(cyc):
-        tot = sum(prize[v] for c in cyc for v in c)
-        if tot <= best_obj():
-            return None
-        t = list(cyc[0])
-        subs = sorted(cyc[1:], key=lambda c: -sum(prize[v] for v in c))
-        for c in subs:
-            if len(c) < 2 or len(t) < 2:
-                t.extend(c)
-                continue
-            ta = np.array(t); tb = np.roll(ta, -1)
-            ca = np.array(c); cb = np.roll(ca, -1)
-            base = D[ta, tb][:, None] + D[ca, cb][None, :]
-            d1 = D[ta][:, ca] + D[tb][:, cb] - base
-            d2 = D[ta][:, cb] + D[tb][:, ca] - base
-            i1 = int(d1.argmin()); i2 = int(d2.argmin())
-            k = len(c)
-            if d1.flat[i1] <= d2.flat[i2]:
-                i, j = divmod(i1, k)
-                seg = [c[(j - q) % k] for q in range(k)]
-            else:
-                i, j = divmod(i2, k)
-                seg = [c[(j + 1 + q) % k] for q in range(k)]
-            t = t[:i + 1] + seg + t[i + 1:]
-        pos = S.build_pos(t)
-        unv = S.cand_mask.copy()
-        for v in t:
-            unv[v] = False
-        L = S.length(t)
-        L += S.ls_length(t, pos, list(t))
-        L = S.drop_phase(t, pos, L, unv)
-        L = S.local_search(t, pos, L, unv, list(t))
-        L = S.length(t)
-        if L <= S.t0 and len(t) >= 3:
-            return t
-        return None
-    return repair
-
-
-def hybrid(S, t, deadline, W, n, dep, t0, prize, D):
-    import multiprocessing as mp
-    ctx = mp.get_context("fork")
-    r_up, w_up = ctx.Pipe(duplex=False)
-    r_dn, w_dn = ctx.Pipe(duplex=False)
-    p = ctx.Process(target=_worker2, args=(S, t, deadline, PRM["SEED"], w_up, r_dn), daemon=True)
-    p.start()
-    w_up.close()
-    r_dn.close()
-    st = {"alive": True, "latest": None}
-
-    def drain():
-        if not st["alive"]:
+    def offer(self, route, early_edges=None):
+        # Internal representation has depot 0 first, return edge implicit.
+        route = list(map(int, route))
+        if len(route) < 3 or route[0] or len(set(route)) != len(route):
             return
-        try:
-            while r_up.poll(0):
-                msg = r_up.recv()
-                if msg is None:
-                    st["alive"] = False
-                    break
-                if W.write(msg):
-                    st["latest"] = msg
-        except (EOFError, OSError):
-            st["alive"] = False
-
-    def poll():
-        drain()
-        x = st["latest"]
-        st["latest"] = None
-        return x
-
-    def on_tour(tt):
-        tt = list(tt)
-        if len(tt) < 3 or len(set(tt)) != len(tt) or S.length(tt) > S.t0:
+        value = sum(self.prizes[i] for i in route)
+        if value < self.value:
             return
-        if W.write(tt):
-            if LOG:
-                sys.stderr.write("%.1f mip tour P %d\n" % (time.time() - T_START, S.score(tt)))
-            try:
-                w_dn.send(tt)
-            except Exception:
-                pass
-
-    def best_obj():
-        return W.best_key[1] if W.best_key is not None and W.best_key[0] else -1
-
-    logf = (lambda s: sys.stderr.write("%.1f %s\n" % (time.time() - T_START, s))) if LOG else None
-    status = "error"
-    try:
-        status = run_mip(n, dep, t0, prize, D, deadline, [t], on_tour, poll, log=logf, kn=int(PRM["KN"]),
-                         repair=make_repair(S, best_obj))
-    except Exception:
-        import traceback
-        traceback.print_exc()
-    if LOG:
-        sys.stderr.write("%.1f mip status %s\n" % (time.time() - T_START, status))
-    drain()
-    if status == "optimal":
-        if p.is_alive():
-            p.terminate()
-        p.join(0.5)
-        drain()
-        return True
-    if time.time() < deadline - 1.0:
-        # MIP stopped early without proof: run the ILS here too (second CPU), absorbing the worker's improvements
-        def inbox():
-            drain()
-            x = st["latest"]
-            st["latest"] = None
-            return x
-        best = search(S, t, deadline, W.write, inbox=inbox)
-        W.write(best)
-    hard = deadline + 1.0
-    while st["alive"] and time.time() < hard:
-        try:
-            if r_up.poll(0.05):
-                drain()
-        except Exception:
-            break
-    if p.is_alive():
-        p.terminate()
-    p.join(0.5)
-    return True
-
-
-def run_mip(n, dep, t0, prize, D, deadline, init_tours, on_tour, poll, log=None, kn=8, repair=None):
-    import highspy
-    from scipy.sparse import csr_matrix
-    from scipy.sparse.csgraph import connected_components, maximum_flow, breadth_first_order
-
-    T = time.time()
-    # ---------------- candidate edges: kn nearest (with ties) + edges of the initial tours
-    reach = (D[dep] + D[:, dep]) <= t0
-    Dm = D.astype(np.float64) + np.eye(n) * 1e30
-    Dm[:, ~reach] = 1e30
-    kk = min(kn, max(1, int(reach.sum()) - 1))
-    kth = np.partition(Dm, kk - 1, axis=1)[:, kk - 1]
-    A = Dm <= kth[:, None]
-    if int(A.sum()) > 120000:
-        nb = np.argsort(Dm, axis=1, kind="stable")[:, :kk]
-        A = np.zeros((n, n), bool)
-        A[np.arange(n)[:, None], nb] = True
-    del Dm
-    A = A | A.T
-    A[~reach, :] = False
-    A[:, ~reach] = False
-    np.fill_diagonal(A, False)
-    for tt in init_tours:
-        for i in range(len(tt)):
-            a, b = tt[i - 1], tt[i]
-            if a != b:
-                A[a, b] = A[b, a] = True
-    I, J = np.nonzero(np.triu(A))
-    del A
-    E = np.stack([I, J], 1)
-    m = len(E)
-    if m == 0:
-        return "noedges"
-    W = D[I, J].astype(np.float64)
-    pr = np.asarray(prize, dtype=np.float64)
-    eid = {}
-    for e, (a, b) in enumerate(E.tolist()):
-        eid[(a, b)] = e
-    h = highspy.Highs()
-    h.setOptionValue("output_flag", False)
-    h.setOptionValue("threads", 1)
-    inf = highspy.kHighsInf
-    nv = m + n
-    lo = np.zeros(nv); up = np.ones(nv)
-    up[m:][~reach] = 0.0
-    lo[m + dep] = 1.0; up[m + dep] = 1.0
-    h.addVars(nv, lo, up)
-    h.changeColsCost(nv, np.arange(nv, dtype=np.int32), np.concatenate([np.zeros(m), -pr]))
-    starts = [0]; idx = []; val = []; rlo = []; rup = []
-    idx.extend(range(m)); val.extend(W.tolist()); starts.append(len(idx)); rlo.append(-inf); rup.append(float(t0))
-    inc = [[] for _ in range(n)]
-    for e, (a, b) in enumerate(E.tolist()):
-        inc[a].append(e); inc[b].append(e)
-    for i in range(n):
-        idx.extend(inc[i]); val.extend([1.0] * len(inc[i]))
-        idx.append(m + i); val.append(-2.0)
-        starts.append(len(idx)); rlo.append(0.0); rup.append(0.0)
-    for e, (a, b) in enumerate(E.tolist()):
-        for i in (a, b):
-            idx.extend((e, m + i)); val.extend((1.0, -1.0))
-            starts.append(len(idx)); rlo.append(-inf); rup.append(0.0)
-    nr = len(rlo)
-    h.addRows(nr, np.array(rlo), np.array(rup), len(idx), np.array(starts[:-1], dtype=np.int32),
-              np.array(idx, dtype=np.int32), np.array(val, dtype=np.float64))
-    del idx, val, starts
-    E0 = E[:, 0]; E1 = E[:, 1]
-    cutkeys = set()
-
-    def cutset(S_):
-        Sset = np.zeros(n, bool); Sset[S_] = True
-        return np.nonzero(Sset[E0] ^ Sset[E1])[0]
-
-    def addsec(S_, nodes):
-        key = (tuple(sorted(S_.tolist())), tuple(sorted(int(i) for i in nodes)))
-        if key in cutkeys:
-            return 0
-        cutkeys.add(key)
-        cut = cutset(S_)
-        k = 0
-        for i in nodes:
-            ix = np.concatenate([cut, [m + int(i)]]).astype(np.int32)
-            h.addRow(0.0, inf, len(ix), ix, np.concatenate([np.ones(len(cut)), [-2.0]]))
-            k += 1
-        return k
-
-    def tour_vec(tt):
-        v = np.zeros(nv)
-        for i in range(len(tt)):
-            a, b = tt[i - 1], tt[i]
-            e = eid.get((min(a, b), max(a, b)))
-            if e is None:
-                return None
-            v[e] = 1.0
-        for x in tt:
-            v[m + x] = 1.0
-        return v
-
-    def extract_cycles(xs):
-        sel = np.nonzero(xs > 0.5)[0]
-        adj = [[] for _ in range(n)]
-        for e in sel.tolist():
-            a, b = int(E0[e]), int(E1[e])
-            adj[a].append(b); adj[b].append(a)
-        seen = [False] * n
-        cyc = []
-        for s in [dep] + [i for i in range(n) if i != dep]:
-            if seen[s] or (s != dep and not adj[s]):
-                continue
-            c = [s]; seen[s] = True
-            prev = -1; cur = s
-            while True:
-                nx = None
-                for w_ in adj[cur]:
-                    if w_ != prev and not seen[w_]:
-                        nx = w_; break
-                if nx is None:
-                    break
-                c.append(nx); seen[nx] = True; prev = cur; cur = nx
-            cyc.append(c)
-        return cyc
-
-    # ---------------- root LP cut loop
-    for rnd in range(60):
-        rem = deadline - time.time()
-        if rem < 1.0:
-            return "timeout_lp"
-        h.setOptionValue("time_limit", rem)
-        h.run()
-        if h.getModelStatus() != highspy.HighsModelStatus.kOptimal:
-            return "lp_" + h.modelStatusToString(h.getModelStatus())
-        sol = np.asarray(h.getSolution().col_value)
-        x = sol[:m]; y = sol[m:]
-        added = 0
-        for thr in (1e-6, 0.3, 0.7):
-            s2 = x > thr
-            G = csr_matrix((np.ones(int(s2.sum())), (E0[s2], E1[s2])), shape=(n, n))
-            nc, lab = connected_components(G, directed=False)
-            for c in range(nc):
-                if c == lab[dep]:
-                    continue
-                S_ = np.nonzero(lab == c)[0]
-                if y[S_].max() < 1e-3:
-                    continue
-                cv = x[cutset(S_)].sum(); i = S_[np.argmax(y[S_])]
-                if cv < 2 * y[i] - 1e-4:
-                    added += addsec(S_, [i])
-        if added == 0:
-            sup = x > 1e-6
-            cap = np.round(x * 1e6).astype(np.int32)
-            G = csr_matrix((np.concatenate([cap[sup], cap[sup]]),
-                            (np.concatenate([E0[sup], E1[sup]]), np.concatenate([E1[sup], E0[sup]]))), shape=(n, n))
-            G.sum_duplicates()
-            done = np.zeros(n, bool)
-            for i in np.argsort(-y).tolist():
-                if y[i] < 1e-3:
-                    break
-                if i == dep or done[i]:
-                    continue
-                r = maximum_flow(G, dep, int(i))
-                if r.flow_value / 1e6 < 2 * y[i] - 1e-4:
-                    R = G - r.flow
-                    R.data[R.data < 0] = 0
-                    R.eliminate_zeros()
-                    rr = breadth_first_order(R, dep, directed=True, return_predecessors=False)
-                    Sset = np.ones(n, bool); Sset[rr] = False
-                    S_ = np.nonzero(Sset)[0]
-                    done[S_] = True
-                    added += addsec(S_, [i])
-                if added > 60 or time.time() > deadline - 1.0:
-                    break
-        if log:
-            log("lp round %d obj %.2f added %d" % (rnd, -h.getInfo().objective_function_value, added))
-        if added == 0:
-            break
-        poll()
-    lp_bound = -h.getInfo().objective_function_value
-
-    # ---------------- MIP rounds (re-solve after adding SECs violated by integer solutions)
-    h.changeColsIntegrality(nv, np.arange(nv, dtype=np.int32), np.ones(nv, dtype=np.uint8))
-    h.setOptionValue("mip_rel_gap", 0.0)
-    h.setOptionValue("mip_abs_gap", 0.999 if bool(np.all(pr == np.round(pr))) else 1e-6)
-    state = {"best": -1.0, "pending": [], "user": None, "bestvec": None}
-    for tt in init_tours:
-        v = tour_vec(tt)
-        if v is not None:
-            val_ = float(pr[list(tt)].sum())
-            if val_ > state["best"]:
-                state["best"] = val_; state["bestvec"] = v
-    cbt = highspy.cb.HighsCallbackType
-
-    def handle_sol(xs):
-        cyc = extract_cycles(xs)
-        if len(cyc) == 1:
-            if len(cyc[0]) >= 3:
-                on_tour(cyc[0])
-                v = tour_vec(cyc[0])
-                val_ = float(pr[cyc[0]].sum())
-                if v is not None and val_ > state["best"]:
-                    state["best"] = val_; state["bestvec"] = v
-                return True
-            return False
-        sel = xs > 0.5
-        G = csr_matrix((np.ones(int(sel.sum())), (E0[sel], E1[sel])), shape=(n, n))
-        nc, lab = connected_components(G, directed=False)
-        for c in cyc[1:]:
-            state["pending"].append(np.nonzero(lab == lab[c[0]])[0])
-        if repair is not None:
-            try:
-                rt = repair(cyc)
-                if rt is not None:
-                    on_tour(rt)
-                    v = tour_vec(rt)
-                    val_ = float(pr[rt].sum())
-                    if v is not None and val_ > state["best"]:
-                        state["best"] = val_; state["bestvec"] = v; state["user"] = v
-            except Exception:
-                pass
-        return False
-
-    def cb(ctype, msg, dout, din, ud):
-        try:
-            if ctype == cbt.kCallbackMipImprovingSolution:
-                handle_sol(np.asarray(dout.mip_solution)[:m])
-            elif ctype == cbt.kCallbackMipInterrupt:
-                if time.time() > deadline:
-                    din.user_interrupt = True
-                tt = poll()
-                if tt is not None:
-                    v = tour_vec(tt)
-                    if v is not None:
-                        val_ = float(pr[tt].sum())
-                        if val_ > state["best"]:
-                            state["best"] = val_; state["user"] = v; state["bestvec"] = v
-            elif ctype == cbt.kCallbackMipUserSolution:
-                if state["user"] is not None:
-                    din.setSolution(state["user"])
-                    state["user"] = None
-        except Exception:
-            pass
-
-    h.setCallback(cb, None)
-    h.startCallback(cbt.kCallbackMipImprovingSolution)
-    h.startCallback(cbt.kCallbackMipInterrupt)
-    h.startCallback(cbt.kCallbackMipUserSolution)
-    status = "?"
-    full = False
-    for rnd in range(10000):
-        rem = deadline - time.time()
-        if rem < 0.5:
-            status = "timeout"
-            break
-        cap_t = rem
-        h.setOptionValue("time_limit", cap_t)
-        if state["bestvec"] is not None:
-            try:
-                s0 = highspy.HighsSolution()
-                s0.col_value = state["bestvec"].tolist()
-                s0.value_valid = True
-                h.setSolution(s0)
-            except Exception:
-                pass
-        state["pending"] = []
-        h.run()
-        ms = h.getModelStatus()
-        info = h.getInfo()
-        connected = False
-        try:
-            sol = np.asarray(h.getSolution().col_value)
-            if len(sol) >= m and info.primal_solution_status >= 1:
-                connected = handle_sol(sol[:m])
-        except Exception:
-            pass
-        added = 0
-        for S_ in state["pending"]:
-            added += addsec(S_, S_.tolist() if len(S_) <= 30 else [int(S_[0])])
-        if log:
-            log("mip round %d %s obj %.1f bound %.1f lp %.1f cuts %d conn %s" % (
-                rnd, h.modelStatusToString(ms), -info.objective_function_value, -info.mip_dual_bound, lp_bound,
-                added, connected))
-        if ms == highspy.HighsModelStatus.kOptimal and connected:
-            status = "optimal"
-            break
-        if ms != highspy.HighsModelStatus.kOptimal and added == 0:
-            if ms == highspy.HighsModelStatus.kTimeLimit and cap_t < rem - 0.5 and not full:
-                full = True
-                continue
-            status = h.modelStatusToString(ms)
-            break
-    return status
-
-
-def _worker(S, t, deadline, seed, conn):
-    try:
-        S.rng = random.Random(seed)
-        S.nrng = np.random.default_rng(seed)
-
-        def report(tt):
-            try:
-                conn.send(list(tt))
-            except Exception:
-                pass
-        best = search(S, t, deadline, report)
-        conn.send(list(best))
-    except Exception:
-        import traceback
-        traceback.print_exc()
-    finally:
-        try:
-            conn.send(None)
-            conn.close()
-        except Exception:
-            pass
-
-
-def parallel_search(S, t, deadline, W, nproc):
-    import multiprocessing as mp
-    ctx = mp.get_context("fork")
-    procs = []
-    conns = []
-    for k in range(nproc):
-        r, w = ctx.Pipe(duplex=False)
-        p = ctx.Process(target=_worker, args=(S, t, deadline, PRM["SEED"] + 7919 * k, w), daemon=True)
-        p.start()
-        w.close()
-        procs.append(p)
-        conns.append(r)
-    alive = set(range(nproc))
-    got = 0
-    hard = deadline + 1.0
-    while alive and time.time() < hard:
-        for k in list(alive):
-            c = conns[k]
-            try:
-                while c.poll(0.02):
-                    msg = c.recv()
-                    if msg is None:
-                        alive.discard(k)
-                        break
-                    got += 1
-                    W.write(msg)
-            except (EOFError, OSError):
-                alive.discard(k)
-    for p in procs:
-        if p.is_alive():
-            p.terminate()
-    for p in procs:
-        p.join(0.5)
-    return got
-
-
-def search(S, t, deadline, report, inbox=None):
-    n, dep, t0, prize, D = S.n, S.dep, S.t0, S.prize, S.D
-    rng = S.rng
-    L = S.length(t)
-    best_t = t[:]; best_P = S.score(t); best_L = L
-    cur_t = t[:]; cur_P = best_P; cur_L = L
-
-    # temperature scale based on prizes
-    pos_pr = [p for p in prize if p > 0]
-    avgp = (sum(pos_pr) / len(pos_pr)) if pos_pr else 1.0
-    Tstart = PRM["TS"] * avgp
-    Tend = PRM["TE"] * avgp
-    t_begin = time.time()
-    total_time = max(1e-3, deadline - t_begin)
-    it = 0
-    last_imp_it = 0
-    final_phase = False
-    eb_t = best_t[:]; eb_P = best_P; eb_L = best_L; ep_imp_it = 0
-    nep = 0
-    while True:
-        now = time.time()
-        if now > deadline:
-            break
-        it += 1
-        if inbox is not None:
-            nt = inbox()
-            if nt:
-                nP = S.score(nt); nL = S.length(nt)
-                if nL <= t0 and (nP > best_P or (nP == best_P and nL < best_L)):
-                    best_t = list(nt); best_P = nP; best_L = nL
-                    cur_t = best_t[:]; cur_P = nP; cur_L = nL
-                    if nP > eb_P or (nP == eb_P and nL < eb_L):
-                        eb_t = best_t[:]; eb_P = nP; eb_L = nL; ep_imp_it = it
-                    last_imp_it = it
-        frac = (now - t_begin) / total_time
-        T = Tstart * (Tend / Tstart) ** frac
-        if it - last_imp_it > 4000 and n <= 60:
-            break
-        # episodes: restart from a fresh randomized construction when stuck (exploration phase),
-        # then intensify around the global best in the final phase
-        if frac >= PRM["FP"] and not final_phase:
-            final_phase = True
-            cur_t = best_t[:]; cur_P = best_P; cur_L = best_L
-            eb_t = best_t[:]; eb_P = best_P; eb_L = best_L; ep_imp_it = it
-        elif not final_phase and it - ep_imp_it > PRM["EP"]:
-            t = [dep]
-            pos = S.build_pos(t)
-            unv = S.cand_mask.copy()
-            L = S.local_search(t, pos, 0, unv, [], noise=PRM["CN"], alpha=rng.choice((1.0, 1.5, 2.0)))
-            L = S.length(t)
-            cur_t = t; cur_P = S.score(t); cur_L = L
-            eb_t = t[:]; eb_P = cur_P; eb_L = L; ep_imp_it = it
-            nep += 1
-        # restart from episode best occasionally
-        if it % PRM["RS"] == 0:
-            cur_t = eb_t[:]; cur_P = eb_P; cur_L = eb_L
-        t = cur_t[:]
-        m = len(t)
-        pos = S.build_pos(t)
-        unv = S.cand_mask.copy()
-        for v in t:
-            unv[v] = False
-        # ---- ruin
-        removable = [v for v in t if v != dep]
-        if not removable:
-            # nothing to ruin; just LS
-            L = S.local_search(t, pos, cur_L, unv, list(t), noise=0.3)
+        links = list(zip(route, route[1:] + [0]))
+        if early_edges is not None:
+            cost = sum(early_edges[min(i, j), max(i, j)] for i, j in links)
         else:
-            if rng.random() < PRM["OF"]:
-                # overfill: insert k nodes ignoring the budget, shorten, then drop worst ratio nodes
-                mr = len(removable)
-                kmax = max(1, int(PRM["KF"] * mr) + 2)
-                k = rng.randint(1, kmax)
-                touched = []
-                noise = rng.choice((0.0, 0.1, 0.3, 0.6))
-                L = cur_L
-                L, _ = S.insert_phase(t, pos, L, unv, noise=noise, alpha=rng.choice((1.0, 1.5)), touched=touched,
-                                      budget=10 ** 17, maxadd=k)
-                L += S.ls_length(t, pos, touched)
-                touched = []
-                L = S.drop_phase(t, pos, L, unv, noise=rng.choice((0.0, 0.0, 0.2)), touched=touched)
-                L += S.ls_length(t, pos, touched)
-                L = S.drop_phase(t, pos, L, unv, touched=touched)
-                L = S.local_search(t, pos, L, unv, touched)
+            cost = sum(int(self.d[i, j]) for i, j in links)
+        if cost > self.budget or (value == self.value and cost >= self.cost):
+            return
+        self.route = route
+        self.cost = cost
+        if value == self.value:
+            return
+        ids = self.ids
+        tour = [ids[i] for i in route]
+        obj = dict(visited_nodes=tour, edges=[[ids[i], ids[j]] for i, j in links],
+                   tour=tour + [ids[0]], objective_value=value)
+        with open(self.path + ".tmp", "w") as f:
+            json.dump(obj, f, allow_nan=False, separators=(",", ":"))
+        os.replace(self.path + ".tmp", self.path)
+        if self.value < 0:
+            threading.Thread(target=watchdog, daemon=True).start()
+        self.value = value
+        log('prize', value, 'length', cost, 'cities', len(route))
+
+
+def read_data(args):
+    global np, best
+    # Read the large flat edge dictionary in chunks to avoid millions of
+    # Python strings and tuples. Its keys and values are all integers.
+    with open(args.instance, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as buf:
+        def field(name):
+            return re.search(b'"' + name + rb'"\s*:\s*', buf).end()
+        def integer(name):
+            offset = field(name)
+            return int(buf[offset:offset+32].split(b',')[0].split(b'}')[0])
+        n = integer(b'n')
+        root = integer(b'depot')
+        b = integer(b't0')
+        a = field(b'prizes')
+        pd = json.loads(buf[a:buf.find(b'}', a)+1])
+        ids = list(range(1, n+1))
+        ids[0], ids[root-1] = root, 1
+        prizes = [int(pd.get(str(i), 0)) for i in ids]
+        best = Incumbent(prizes, b, args.output, ids)
+        if n < 3:
+            return
+        a = field(b'travel_times') + 1
+        end = buf.find(b'}', a)
+        # For especially large files look for a triangle before decoding
+        # the full table, trying edges incident to the depot first.
+        if end-a > 8_000_000:
+            pat = re.compile(rb'"\(\s*(\d+)\s*,\s*(\d+)\s*\)"\s*:\s*(\d+)')
+            sample = {}
+            near = {}
+            def index(i):
+                return 0 if i == root else root-1 if i == 1 else i-1
+            for m in pat.finditer(buf, a, min(end, a+2_000_000)):
+                i, j, c = map(int, m.groups())
+                i, j = sorted((index(i), index(j)))
+                if i == 0:
+                    near[j] = c
+                elif i in near and j in near and c + near[i] + near[j] <= b:
+                    sample[0, i], sample[0, j], sample[i, j] = near[i], near[j], c
+                    best.offer([0, i, j], sample)
+                    break
+                if now()-t0 > .35:
+                    break
+        import numpy as np
+        d = np.full((n, n), b+1, dtype=np.int64)
+        np.fill_diagonal(d, 0)
+        trans = bytes.maketrans(b',:', b'  ')
+        while a < end:
+            if best.route:
+                check_time()
+            q = min(a + 4_000_000, end)
+            if q < end:
+                q = buf.rfind(b'"(', a, q)
+                if q <= a:
+                    q = end
+            raw = buf[a:q].translate(trans, b' \n\r\t()"')
+            edges = np.fromstring(raw, sep=' ', dtype=np.int64).reshape(-1, 3)
+            i, j, c = edges.T
+            d[i-1, j-1] = c
+            d[j-1, i-1] = c
+            a = q
+        if root != 1:
+            d[[root-1, 0]] = d[[0, root-1]]
+            d[:, [root-1, 0]] = d[:, [0, root-1]]
+        best.d = d
+
+
+def initial_cycle(d, p, b):
+    n = len(p)
+    # A cheap triangle with a good prize to cost ratio.
+    near = np.argsort(d[0, 1:]) + 1
+    i = near[:min(64, n-1)]
+    length = d[i, 0, None] + d[np.ix_(i, i)] + d[0, i]
+    gain = p[i, None] + p[i]
+    ratio = gain / np.maximum(0.25, length)
+    ratio[length > b] = -1
+    np.fill_diagonal(ratio, -1)
+    u, v = np.unravel_index(ratio.argmax(), ratio.shape)
+    if ratio[u, v] >= 0:
+        best.offer([0, i[u], i[v]])
+    if best.route:
+        return
+    # Multi-source Dijkstra on V minus the depot. Each source starts with
+    # its direct distance from 0. Join paths with different first edges.
+    dist = d[0].copy()
+    label = np.arange(n)
+    pred = np.zeros(n, dtype=int)
+    done = np.zeros(n, dtype=bool)
+    done[0] = True
+    def path(k):
+        r = []
+        while k:
+            r.append(k)
+            k = pred[k]
+        return r
+    for _ in range(1, n):
+        if now() > stop and now()-t0 > 1.5:
+            break
+        i = np.where(done, np.iinfo(np.int64).max, dist).argmin()
+        done[i] = True
+        alt = dist[i] + d[i]
+        meet = (label != label[i]) & (alt + dist <= b)
+        meet[0] = False
+        if meet.any():
+            j = meet.argmax()
+            best.offer([0] + path(i)[::-1] + path(j))
+            if best.route:
+                return
+        improve = (~done) & (alt < dist)
+        dist[improve] = alt[improve]
+        pred[improve] = i
+        label[improve] = label[i]
+
+
+def length_of(route):
+    return sum(int(D[x, route[i-1]]) for i, x in enumerate(route))
+
+
+def top_tour(nodes, until):
+    # Try to attain the cardinality bound directly. When there are many
+    # equal short links, grow a path on the highest-prize vertices and
+    # rotate its end about an earlier vertex when the path is stuck.
+    k = len(nodes)
+    best.offer(nodes)
+    if best.value >= upper or k <= 3:
+        return
+    cutoff = B//k
+    sample = nodes[::max(1, k//64)]
+    ave = (D[sample[:, None], nodes] <= cutoff).sum()/len(sample) - 1
+    if ave < 4:
+        return
+    adj = np.empty((k, k), dtype=bool)
+    for i in range(0, k, 128):
+        if now() >= until:
+            return
+        adj[i:i+128] = D[nodes[i:i+128, None], nodes] <= cutoff
+    np.fill_diagonal(adj, False)
+    degree = adj.sum(axis=1)
+    difficult = (degree < 2).sum()
+    for attempt in range(1 if difficult else 4):
+        if now() >= until:
+            break
+        free = np.ones(k, bool)
+        available = degree + rng.random(k)
+        path = [int(available.argmin())]
+        free[path[-1]] = False
+        available -= adj[path[-1]]
+        rotations = 0
+        while len(path) < k:
+            if now() >= until:
+                return
+            v = path[-1]
+            candidates = np.flatnonzero(free & adj[v])
+            if candidates.size:
+                w = int(candidates[available[candidates].argmin()])
             else:
-                mr = len(removable)
-                kmax = max(1, min(mr, int(PRM["KF"] * mr) + 2))
-                k = rng.randint(1, kmax)
-                mode = rng.random()
-                rem = set()
-                if mode < 0.35:
-                    # consecutive segment
-                    st = rng.randrange(m)
-                    q = st
-                    while len(rem) < k:
-                        v = t[q % m]
-                        if v != dep:
-                            rem.add(v)
-                        q += 1
-                        if q - st > m:
-                            break
-                elif mode < 0.7:
-                    # spatial: nodes near a random seed among visited
-                    seed = rng.choice(removable)
-                    row = D[seed][t]
-                    order = np.argsort(row, kind="stable")
-                    for q in order.tolist():
-                        v = t[q]
-                        if v != dep:
-                            rem.add(v)
-                        if len(rem) >= k:
-                            break
-                else:
-                    rem = set(rng.sample(removable, k))
-                touched = []
-                newt = []
-                for i, v in enumerate(t):
-                    if v in rem:
-                        continue
-                    newt.append(v)
-                # touched: neighbors of removed in old tour
-                for i, v in enumerate(t):
-                    if v in rem:
-                        touched.append(t[i - 1]); touched.append(t[(i + 1) % m])
-                touched = [v for v in touched if v not in rem]
-                t = newt
-                pos = S.build_pos(t)
-                for v in rem:
-                    if S.cand_mask[v]:
-                        unv[v] = True
-                L = S.length(t)
-                # tabu: block removed nodes in first insertion round with some probability
-                blocked = []
-                if rng.random() < 0.5:
-                    for v in rem:
-                        if unv[v]:
-                            unv[v] = False; blocked.append(v)
-                L += S.ls_length(t, pos, touched)
-                touched = []
-                noise = rng.choice((0.0, 0.1, 0.3, 0.6))
-                alpha = rng.choice((1.0, 1.0, 1.5, 2.0))
-                L, _ = S.insert_phase(t, pos, L, unv, noise=noise, alpha=alpha, touched=touched)
-                for v in blocked:
-                    unv[v] = True
-                L = S.local_search(t, pos, L, unv, touched)
-        P = S.score(t)
-        # exact length sanity (cheap)
-        if it % 50 == 0:
-            L = S.length(t)
-        if L > t0:
+                pivot = np.flatnonzero(adj[v, path[:-2]])
+                if len(pivot) and rotations < 8:
+                    start = int(pivot[rng.integers(len(pivot))])+1
+                    path[start:] = path[start:][::-1]
+                    rotations += 1
+                    continue
+                candidates = np.flatnonzero(free)
+                w = int(candidates[D[nodes[v], nodes[candidates]].argmin()])
+            rotations = 0
+            path.append(w)
+            free[w] = False
+            available -= adj[w]
+        for _ in range(80):
+            if adj[path[-1], path[0]] or now() >= until:
+                break
+            pivot = np.flatnonzero(adj[path[-1], path[:-2]])
+            if not len(pivot):
+                break
+            ok = np.flatnonzero(adj[path[0], np.asarray(path)[pivot+1]])
+            start = int(pivot[ok[0] if len(ok) else rng.integers(len(pivot))])+1
+            path[start:] = path[start:][::-1]
+        r = nodes[path]
+        r = np.roll(r, -path.index(0))
+        length = D[r, np.roll(r, -1)]
+        if int(length.sum()) <= B:
+            best.offer(r)
+            return
+        # Retain the longest feasible prefix even if a few links
+        # exceeded the target length.
+        fit = np.flatnonzero(np.r_[0, length[:-1].cumsum()] + D[r, 0] <= B)
+        if len(fit):
+            best.offer(r[:fit[-1]+1])
+        if len(r) <= 1500 and now() < until:
+            repair(r.tolist(), until)
+
+
+def reduce_leaves():
+    # If i is a leaf of j, a tour using i can always visit j for free.
+    # Removing i then saves exactly twice d_ij, whatever its neighbours.
+    # Preserve the parents and charge the leaf cost in the budget row.
+    global parent, leaves
+    n = len(P)
+    parent = np.arange(n)
+    for i in range(1, n):
+        if i % 64 == 0:
+            check_time()
+        j = int(D[i].argmin())
+        if j == i:
+            j = int(np.argpartition(D[i], 1)[1])
+        if j == 0 or j == i:
             continue
-        if P > eb_P or (P == eb_P and L < eb_L):
-            if P > eb_P:
-                ep_imp_it = it
-            eb_t = t[:]; eb_P = P; eb_L = L
-        if P > best_P or (P == best_P and L < best_L):
-            Lx = S.length(t)
-            if Lx <= t0:
-                best_t = t[:]; best_P = P; best_L = Lx
-                if P > cur_P:
-                    last_imp_it = it
-                if LOG:
-                    sys.stderr.write("%.1f it %d P %d L %d\n" % (time.time() - T_START, it, P, Lx))
-                report(best_t)
-        accept = False
-        if P > cur_P or (P == cur_P and L <= cur_L):
-            accept = True
+        if D[i, j] == 0 and j > i:
+            continue
+        if D[i, 0] != D[j, 0]+D[i, j]:
+            continue
+        if np.count_nonzero(D[i] != D[j]+D[i, j]) == int(D[i, j] != 0):
+            parent[i] = j
+    # Keep one level. Do not collapse a potentially improving tour into
+    # a two-city circuit, which the simple graph formulation excludes.
+    keep = np.unique(parent)
+    parent[keep] = keep
+    total = np.zeros(n, dtype=np.int64)
+    np.add.at(total, parent, P)
+    restore = total[parent] + P[0] >= best.value
+    parent[restore] = np.flatnonzero(restore)
+    # A repeated parent can be shortcut only when the triangle inequality
+    # through that particular vertex holds. Check it, even on nonmetrics.
+    until = min(stop, now()+.25)
+    for j in np.unique(parent[parent != np.arange(n)]):
+        for a in range(0, n, 128):
+            if now() >= until or np.any(D[a:a+128] > D[j, a:a+128, None]+D[j]):
+                group = np.flatnonzero(parent == j)
+                parent[group] = group
+                break
+    leaves = np.flatnonzero(parent != np.arange(n))
+    if len(leaves):
+        log("leaf reductions", len(leaves))
+
+
+def project(route):
+    if not len(leaves):
+        return route
+    return list(dict.fromkeys(parent[route].tolist()))
+
+
+def expanded(route, chosen):
+    children = {}
+    for i in chosen:
+        children.setdefault(parent[i], []).append(i)
+    r = []
+    for i in route:
+        r.append(i)
+        if i in children:
+            r.extend(children[i])
+    return r
+
+
+def insert(route, until, weight=None):
+    # Best insertion per edge. Only the new edges and stale winners
+    # need to be recomputed after each move.
+    if weight is None:
+        weight = P
+    n = len(P)
+    used = np.zeros(n, bool)
+    used[route] = True
+    cost = length_of(route)
+    heap = []
+    def update(i, j):
+        delta = D[i] + D[j] - D[i, j]
+        rank = weight / np.maximum(delta.astype(float), .20)
+        rank -= np.minimum(0, delta) * bonus
+        rank[used | (delta > B-cost)] = -1
+        k = int(rank.argmax())
+        if rank[k] > 0:
+            heapq.heappush(heap, (-float(rank[k]), i, j, k, int(delta[k])))
+    bonus = 10 * float(weight.max()) + 1
+    for t, j in enumerate(route):
+        if t % 64 == 0 and now() >= until:
+            return route
+        update(route[t-1], j)
+    steps = 0
+    while heap and now() < until:
+        _, i, j, k, delta = heapq.heappop(heap)
+        if used[k] or delta + cost > B:
+            update(i, j)
+            continue
+        used[k] = True
+        cost += delta
+        route.insert(route.index(i)+1, k)
+        steps += 1
+        if steps % 32 == 0:
+            best.offer(route)
+        update(i, k)
+        update(k, j)
+    best.offer(route)
+    return route
+
+
+def repair(r, until, improve=True):
+    # Shorten by 2-opt. If over budget, bypass a low-prize subpath.
+    cost = length_of(r)
+    if len(r) < 3:
+        return
+    k = len(r)
+    if k*k <= 3_000_000:
+        for _ in range(12 if improve else 2):
+            if now() >= until:
+                break
+            a = np.asarray(r)
+            z = np.roll(a, -1)
+            old = D[a, z]
+            delta = D[a[:, None], a] + D[z[:, None], z] - old[:, None] - old
+            np.fill_diagonal(delta, 0)
+            i, j = divmod(int(delta.argmin()), k)
+            if delta[i, j] >= 0:
+                break
+            cost += int(delta[i, j])
+            if i > j:
+                i, j = j, i
+            r[i+1:j+1] = reversed(r[i+1:j+1])
+    while cost > B and len(r) > 3 and now() < until:
+        a = np.asarray(r+[0])
+        pref = np.r_[0, D[a[:-1], a[1:]].cumsum()]
+        prizes = np.r_[0, P[a].cumsum()]
+        choice = None
+        score = math.inf
+        for m in range(1, len(r)-2):
+            if m > 12 and choice is not None or now() >= until:
+                break
+            save = pref[m+1:] - pref[:-m-1] - D[a[:-m-1], a[m+1:]]
+            loss = prizes[m+1:-1] - prizes[1:-m-1]
+            val = loss / np.maximum(1, np.minimum(save, cost-B))
+            val[save <= 0] = np.inf
+            i = int(val.argmin())
+            if val[i] < score:
+                score = val[i]
+                choice = i+1, m, int(save[i])
+        if choice is None:
+            return
+        i, m, save = choice
+        del r[i:i+m]
+        cost -= save
+    if cost <= B:
+        best.offer(r)
+        if improve and cost < B and now() < until:
+            insert(r, until)
+
+
+def cycles_to_route(cycles, until):
+    # Splice cycles by exchanging an edge of each. Test both orientations.
+    r = cycles[0].copy()
+    for c in sorted(cycles[1:], key=len, reverse=True):
+        if now() >= until:
+            return
+        x = np.asarray(r)
+        y = np.asarray(c)
+        u = np.roll(x, -1)
+        v = np.roll(y, -1)
+        cost = D[x, u, None] + D[y, v]
+        fwd = D[x[:, None], v] + D[u[:, None], y] - cost
+        rev = D[x[:, None], y] + D[u[:, None], v] - cost
+        if fwd.min() <= rev.min():
+            i, j = divmod(int(fwd.argmin()), len(c))
+            add = c[j+1:]+c[:j+1]
         else:
-            dlt = P - cur_P
-            if dlt == 0:
-                dlt = -0.1 * avgp * (L - cur_L) / max(1, t0)
-            if rng.random() < math.exp(dlt / max(T, 1e-9)):
-                accept = True
-        if accept:
-            cur_t = t; cur_P = P; cur_L = L
-    sys.stderr.write("episodes %d " % nep)
-    sys.stderr.write("iters %d best %s len %s/%s\n" % (it, best_P, best_L, t0))
-    return best_t
+            i, j = divmod(int(rev.argmin()), len(c))
+            add = (c[j+1:]+c[:j+1])[::-1]
+        r[i+1:i+1] = add
+    if len(cycles) == 1:
+        best.offer(r)
+    else:
+        repair(r, until)
+
+
+class Neighborhood:
+    """Destroy and repair small tour segments, with fixed endpoints."""
+    def __init__(self):
+        self.stall = 0
+        self.record = -1
+        self.reward = np.ones(3)
+        self.scale = max(1., float(P.mean()))
+
+    def advance(self, until, y=None):
+        while now() < until:
+            if best.value >= upper:
+                raise Finished
+            if self.record != best.value or self.stall >= 80:
+                self.r = best.route.copy()
+                self.value, self.cost = best.value, best.cost
+                self.record = best.value
+                self.stall = 0
+            self.stall += 1
+            r = self.r
+            w = min(44, len(r)-1)
+            start = int(rng.integers(1, len(r)-w+1))
+            seg = np.array(r[start-1:start+w] + [r[(start+w) % len(r)]])
+            op = rng.choice(3, p=self.reward/self.reward.sum())
+            count = int(rng.integers(1, min(w, 6+self.stall//6)+1))
+            anchor = int(rng.integers(1, w+1))
+            old = D[seg[:-1], seg[1:]]
+            if op == 0:
+                left = max(1, min(w-count+1, anchor-count//2))
+                drop = np.arange(left, left+count)
+            elif op == 1:
+                score = D[seg[anchor], seg[1:-1]]
+                drop = 1+np.argsort(score)[:count]
+            else:
+                saving = old[:-1]+old[1:]-D[seg[:-2], seg[2:]]
+                rank = (P[seg[1:-1]]+.1*self.scale)*rng.random(w)
+                drop = 1+np.argsort(rank/np.maximum(1, saving))[:count]
+            path = np.delete(seg, drop)
+            cost = self.cost - int(old.sum()) + int(D[path[1:], path[:-1]].sum())
+            gain = self.value - int(P[seg[drop]].sum())
+            used = np.zeros(len(P), bool)
+            used[r] = True
+            used[seg[drop]] = False
+            outside = np.flatnonzero(~used)
+            if len(outside) > 192:
+                seeds = seg[[anchor, drop[0], drop[-1], 0, -1]]
+                near = D[seeds[:, None], outside]
+                chosen = outside[np.argpartition(near, 48, axis=1)[:, :48]]
+                outside = np.unique(np.r_[chosen.ravel(), seg[drop]])
+            weight = P[outside] * rng.uniform(.78, 1.22, len(outside))
+            if y is not None:
+                weight *= 1 + rng.uniform(0., .6)*y[outside]
+            # Only two new columns of insertion costs per step. Randomly
+            # vary the regret bonus and the preference for high prizes.
+            regret = rng.uniform(0., .45)
+            mult = .15 + .22*max(1., B/len(r))*rng.random()
+            for _ in range(3):
+                if now() >= until:
+                    return
+                # Internal 2-opt with fixed endpoints.
+                for _ in range(4):
+                    a, b = path[:-1], path[1:]
+                    old = D[a, b]
+                    change = D[a[:, None], a]+D[b[:, None], b]-old[:, None]-old
+                    np.fill_diagonal(change, 0)
+                    i, j = divmod(int(change.argmin()), len(a))
+                    if change[i, j] >= 0:
+                        break
+                    if i > j:
+                        i, j = j, i
+                    cost += int(change[i, j])
+                    path[i+1:j+1] = path[i+1:j+1][::-1]
+                a, b = path[:-1], path[1:]
+                delta = D[outside[:, None], a]+D[outside[:, None], b]-D[a, b]
+                while len(path) < w+count+12 and len(outside) and now() < until:
+                    order = np.partition(delta, min(1, len(path)-2), axis=1)
+                    extra = order[:, 0]
+                    second = order[:, min(1, len(path)-2)]
+                    rank = weight/(mult+np.maximum(extra, 0))
+                    rank *= 1+regret*np.minimum(2., (second-extra)/(mult+np.maximum(extra, 0)))
+                    rank[used[outside] | (extra > B-cost)] = -1
+                    t = int(rank.argmax())
+                    if rank[t] <= 0:
+                        break
+                    v = outside[t]
+                    e = int(delta[t].argmin())
+                    i, j = path[e:e+2]
+                    path = np.insert(path, e+1, v)
+                    used[v] = True
+                    cost += int(extra[t])
+                    gain += int(P[v])
+                    new = D[outside, v]
+                    delta[:, e] = D[outside, i]+new-D[i, v]
+                    delta = np.column_stack((delta[:, :e+1], new+D[outside, j]-D[v, j],
+                                             delta[:, e+1:]))
+                if len(path) <= 2 or not len(outside):
+                    break
+                # Best feasible one-for-one exchange within the segment.
+                a, v, b = path[:-2], path[1:-1], path[2:]
+                extra = D[outside[:, None], a]+D[outside[:, None], b]-D[a, v]-D[v, b]
+                diff = P[outside, None]-P[v]
+                score = diff.astype(float) - .1*self.scale*extra/max(1., B/len(r))
+                score[(extra > B-cost) | (diff < 0)] = -1
+                score[used[outside]] = -1
+                t, e = divmod(int(score.argmax()), len(v))
+                if score[t, e] <= 0:
+                    break
+                cost += int(extra[t, e])
+                gain += int(diff[t, e])
+                used[outside[t]] = True
+                used[v[e]] = False
+                path[e+1] = outside[t]
+            if cost > B or len(r)-w+len(path)-2 < 3:
+                continue
+            temp = self.scale*(.03+.25*(self.stall % 20)/20)
+            if gain < self.value - temp*rng.exponential():
+                continue
+            self.r = r[:start] + path[1:-1].tolist() + r[start+w:]
+            self.cost, self.value = cost, gain
+            if gain >= best.value:
+                best.offer(self.r)
+            self.reward[op] = .95*self.reward[op] + .05 + .4*(gain > self.record)
+
+
+def connected_groups(edges, n):
+    parent = list(range(n))
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    active = set()
+    for i, j in edges:
+        active.add(i)
+        active.add(j)
+        a, b = root(i), root(j)
+        if a != b:
+            parent[b] = a
+    groups = {}
+    for i in active:
+        groups.setdefault(root(i), []).append(i)
+    return groups.values()
+
+
+def decompose(edges):
+    adj = {}
+    for i, j in edges:
+        adj.setdefault(i, []).append(j)
+        adj.setdefault(j, []).append(i)
+    if 0 not in adj or any(len(t) != 2 for t in adj.values()):
+        return []
+    cycles = []
+    start = 0
+    while adj:
+        r = []
+        i = start
+        prev = -1
+        while i in adj:
+            r.append(i)
+            a, b = adj.pop(i)
+            prev, i = i, a if a != prev else b
+        if i != start:
+            return []
+        cycles.append(r)
+        if adj:
+            start = next(iter(adj))
+    return cycles
+
+
+def round_lp(y, edges, until, noise=0.):
+    # Round fractional links to disjoint paths, then concatenate
+    # endpoints. Score the LP support before any of the other links.
+    n = len(y)
+    if noise:
+        select = y > rng.random(n)
+    else:
+        select = y >= .5
+    select[0] = True
+    select[leaves] = False
+    nodes = np.flatnonzero(select)
+    if len(nodes) < 3 or len(nodes) > 2400 or now() >= until:
+        return
+    other = list(range(n))
+    deg = [0]*n
+    links = []
+    def add(i, j):
+        a, b = other[i], other[j]
+        if deg[i] == 2 or deg[j] == 2 or a == j:
+            return
+        deg[i] += 1
+        deg[j] += 1
+        other[a] = b
+        other[b] = a
+        links.append((i, j))
+    if noise:
+        edges = [(i, j, x+noise*z) for (i, j, x), z in zip(edges, rng.random(len(edges)))]
+    for i, j, x in sorted(edges, key=lambda t: -t[2]):
+        if select[i] and select[j]:
+            add(i, j)
+    ends = np.array([i for i in nodes if deg[i] < 2], dtype=int)
+    if len(ends) > 2:
+        i, j = np.triu_indices(len(ends), 1)
+        a, b = ends[i], ends[j]
+        order = np.argsort(D[a, b], kind='stable')
+        for idx, k in enumerate(order):
+            if idx % 1024 == 0 and now() >= until:
+                return
+            add(int(a[k]), int(b[k]))
+            if len(links) == len(nodes)-1:
+                break
+    ends = [int(i) for i in nodes if deg[i] == 1]
+    if len(ends) == 2:
+        links.append(tuple(ends))
+        cycles = decompose(links)
+        if len(cycles) == 1:
+            repair(cycles[0], until)
+
+
+class Model:
+    """Undirected optional 2-factor, with dynamically separated valid rows."""
+    def __init__(self, prob, idx, integer=False, radius=None):
+        n = prob.n
+        self.n = n
+        self.idx = idx
+        self.i, self.j = i, j = prob.i[idx], prob.j[idx]
+        m = len(i)
+        h = self.h = hs.Highs()
+        h.silent()
+        h.setOptionValue('threads', 1)
+        h.setOptionValue('random_seed', 27)
+        h.setMaximize()
+        if not integer:
+            h.setOptionValue("presolve", "off")
+            h.setOptionValue("solver", "simplex")
+        else:
+            h.setOptionValue("mip_rel_gap", 0.)
+            h.setOptionValue("mip_abs_gap", 1e-9)
+            h.setOptionValue("mip_detect_symmetry", False)
+        h.addRows(n+1, np.r_[np.zeros(n), -hs.kHighsInf],
+                  np.r_[np.zeros(n), B], 0, [], [], [])
+        lo = np.zeros(n+m)
+        hi = np.ones(n+m)
+        lo[0] = 1.
+        if integer:
+            # Any improvement attainable inside this dual bound must
+            # respect these variable fixings. Keep the warm start too.
+            a = np.zeros(n+m)
+            a[best.route] = 1.
+            a[project(best.route)] = 1.
+            a[n:] = prob.incumbent_edges[idx]
+            rc = np.r_[prob.rc_y, prob.rc[idx]]
+            lo[(rc > radius) & (a > .5)] = 1.
+            hi[(rc < -radius) & (a < .5)] = 0.
+        rows = np.arange(n)
+        rows[leaves] = n
+        coefs = np.full(n, -2.)
+        coefs[leaves] = 2*D[leaves, parent[leaves]]
+        h.addCols(n, P.astype(float), lo[:n], hi[:n], n, np.arange(n), rows, coefs)
+        if len(leaves):
+            l = len(leaves)
+            h.addRows(l, np.full(l, -hs.kHighsInf), np.zeros(l), 2*l,
+                      2*np.arange(l), np.column_stack((leaves, parent[leaves])).ravel(),
+                      np.tile([1., -1.], l))
+        mat = np.column_stack((i, j, np.full(m, n))).astype(np.int32)
+        vals = np.column_stack((np.ones((m, 2)), D[i, j]))
+        h.addCols(m, np.zeros(m), lo[n:], hi[n:], 3*m,
+                  np.arange(0, 3*m, 3), mat.ravel(), vals.ravel())
+        self.numcuts = 0
+        self.add_cuts(prob.cuts)
+        if integer:
+            var = np.arange(n+m, dtype=np.int32)
+            h.changeColsIntegrality(n+m, var, np.ones(n+m, dtype=np.uint8))
+            h.setSolution(n+m, var, a)
+
+    def add_cuts(self, cuts):
+        # A record (S, k, F) represents
+        # x(E(S)) - sum_{i in S} y_i + y_k <= 0             (connectivity)
+        # x(E(S)) - sum_{i in S} y_i + x(F) <= floor(|F|/2) (odd cut)
+        n = self.n
+        idx = self.idx
+        mask = np.zeros(n, bool)
+        for S, k, F in cuts[self.numcuts:]:
+            if self.numcuts % 32 == 0:
+                check_time()
+            self.numcuts += 1
+            if len(S) > 1:
+                mask[list(S)] = True
+                internal = n + np.flatnonzero(mask[self.i] & mask[self.j])
+                mask[list(S)] = False
+            else:
+                internal = np.empty(0, int)
+            v = [u for u in S if u != k]
+            if F:
+                f = np.array(F)
+                z = np.searchsorted(idx, f)
+                ok = z < len(idx)
+                z = z[ok]
+                z = z[idx[z] == f[ok]]
+                internal = np.concatenate((internal, n+z))
+            if not len(internal):
+                continue
+            row = np.concatenate((v, internal)).astype(np.int32)
+            vals = np.ones(len(row))
+            vals[:len(v)] = -1
+            self.h.addRow(-hs.kHighsInf, len(F)//2, len(row), row, vals)
+
+
+class Problem:
+    def __init__(self, i, j, exact, start_mask, nodes):
+        self.n = n = len(P)
+        self.i, self.j = i, j
+        self.cost = D[i, j]
+        self.exact = exact
+        self.nodes = nodes
+        self.cover = math.inf if exact else -math.inf
+        self.cuts = []
+        self.seen = set()
+        self.update_tour()
+        self.active = start_mask | self.incumbent_edges
+        self.lp = None
+        self.bound = math.inf
+        self.scale = max(1., float(P.mean()))
+        self.iter = 0
+
+    def update_tour(self):
+        r = project(best.route)
+        next_city = np.full(self.n, -1)
+        next_city[r] = r[1:] + [0]
+        self.incumbent_edges = ((next_city[self.i] == self.j) |
+                                (next_city[self.j] == self.i))
+        if not self.exact and hasattr(self, 'rc') and self.incumbent_edges.sum() < len(r):
+            have = set(zip(self.i[self.incumbent_edges].tolist(),
+                           self.j[self.incumbent_edges].tolist()))
+            missing = [tuple(sorted((r[k-1], j))) for k, j in enumerate(r)]
+            missing = [e for e in missing if e not in have]
+            a, b = np.asarray(missing).T
+            self.i = np.concatenate((self.i, a))
+            self.j = np.concatenate((self.j, b))
+            self.cost = np.concatenate((self.cost, D[a, b]))
+            self.rc = np.r_[self.rc, np.zeros(len(a))]
+            self.active = np.r_[self.active, np.ones(len(a), bool)]
+            self.incumbent_edges = np.r_[self.incumbent_edges, np.ones(len(a), bool)]
+            self.lp = None
+
+    def cut(self, S, k=-1, F=()):
+        c = tuple(sorted(S)), k, tuple(sorted(F))
+        if c not in self.seen:
+            self.cuts.append(c)
+            self.seen.add(c)
+
+    def separate(self, y, idx, x):
+        n = self.n
+        nz = np.flatnonzero(x > 1.e-7)
+        ids = idx[nz]
+        edges = list(zip(self.i[ids].tolist(), self.j[ids].tolist(),
+                         x[nz].tolist(), ids.tolist()))
+        adj = [[] for _ in range(n)]
+        # x_ij <= y_i is the singleton odd-cut inequality.
+        for a, b, t, e in edges:
+            adj[a].append((b, t, e))
+            adj[b].append((a, t, e))
+            if t > y[a]+1e-6:
+                self.cut([a], F=(e,))
+            if t > y[b]+1e-6:
+                self.cut([b], F=(e,))
+        tested = set()
+
+        def test(S):
+            if len(S) < 2:
+                return
+            S = frozenset(S)
+            if S in tested:
+                return
+            tested.add(S)
+            cap = residual = 0.
+            F = []
+            for a in S:
+                for b, t, e in adj[a]:
+                    if b not in S:
+                        cap += t
+                        if t > .5:
+                            residual += 1-t
+                            F.append(e)
+                        else:
+                            residual += t
+            if residual < 1.-1.e-6 and len(F) % 2:
+                self.cut(S, F=F)
+            if 0 not in S and cap < 2.-1.e-6:
+                k = max(S, key=lambda a: (y[a], P[a]))
+                if cap < 2*y[k]-1.e-6:
+                    self.cut(S, k)
+
+        # Shrink support at different levels, including components of
+        # fractional edges for separating the parity of boundary edges.
+        groups = [[(a, b) for a, b, t, _ in edges],
+                  [(a, b) for a, b, t, _ in edges if t < 1-1e-7]]
+        if len(groups[1]):
+            for cutoff in (.999999, .5, .2, .8):
+                groups.append([(a, b) for a, b, t, _ in edges if t >= cutoff])
+            for cutoff in (.05, .2, .35):
+                groups.append([(a, b) for a, b, t, _ in edges if cutoff <= t <= 1-cutoff])
+        for g in groups:
+            for S in connected_groups(g, n):
+                test(S)
+        self.support = [(a, b, t) for a, b, t, _ in edges]
+        self.y = y
+
+    def relax(self, until, passes):
+        n = self.n
+        for _ in range(passes):
+            if now() >= until:
+                break
+            if self.lp is None:
+                if self.active.sum() > 300000:
+                    break
+                self.lp = Model(self, np.flatnonzero(self.active))
+            model = self.lp
+            model.add_cuts(self.cuts)
+            h = model.h
+            h.setOptionValue('time_limit', max(.01, until-now()))
+            h.run()
+            if h.getModelStatus() != hs.HighsModelStatus.kOptimal:
+                break
+            self.iter += 1
+            sol = h.getSolution()
+            v = np.asarray(sol.col_value)
+            dual = np.asarray(sol.row_dual)
+            # All additional rows have nonnegative edge coefficients
+            # and nonnegative multipliers. Omitting them gives an upper
+            # bound on reduced profit of each inactive column.
+            rc = -dual[self.i] - dual[self.j] - max(0., dual[n])*self.cost
+            inactive = ~self.active
+            add = (rc > 1e-7) & inactive
+            if add.any():
+                self.active |= add
+                self.lp = None
+                continue
+            cd = np.asarray(sol.col_dual)
+            rc[model.idx] = cd[n:]
+            self.rc = rc
+            self.rc_y = cd[:n]
+            self.obj = h.getObjectiveValue()
+            self.dual = dual
+            if not self.exact:
+                self.cover = -math.inf
+            self.tol = 1.e-5 + 1.e-9*abs(self.obj) + float(np.maximum(0, rc[inactive]).sum())
+            if self.exact:
+                self.bound = min(self.bound, self.obj + self.tol)
+                if self.bound < best.value+unit:
+                    raise Finished
+            before = len(self.cuts)
+            self.separate(v[:n], model.idx, v[n:])
+            if verbose and (self.iter <= 5 or self.iter % 10 == 0):
+                log('LP', self.iter, round(self.obj, 3), 'cols', len(model.idx),
+                    'cuts', len(self.cuts), 'frac', int(((v>1e-6)&(v<.999999)).sum()))
+            if len(self.cuts) == before:
+                break
+        return hasattr(self, 'rc')
+
+    def price_blocks(self, until, width):
+        # The master need not store a quadratic number of columns even
+        # to certify a bound. Scan blocks for the most profitable missing
+        # edges and add them to the sparse pool without renumbering cuts.
+        if self.exact or self.cover >= width or now() >= until:
+            return False
+        n = self.n
+        prices = np.full(n, -np.inf)
+        prices[self.nodes] = -self.dual[self.nodes]
+        time_price = max(0., self.dual[n])
+        start = 0
+        ai, aj, gains = [], [], []
+        peak = -math.inf
+        gap = self.obj+self.tol-best.value-unit
+        threshold = -min(width, gap+.001) if gap >= 0 else 1.e-7
+        for a in range(0, n, 96):
+            if now() >= until:
+                return False
+            b = min(n, a+96)
+            profit = prices[a:b, None]+prices[None, a:] - time_price*D[a:b, a:]
+            profit[np.tril_indices(b-a)] = -np.inf
+            present = (self.i >= a) & (self.i < b)
+            profit[self.i[present]-a, self.j[present]-a] = -np.inf
+            peak = max(peak, float(profit.max()))
+            u, v = np.where(profit > threshold)
+            if len(u):
+                start += len(u)
+                if start > max(30000, 10*n):
+                    return False
+                ai.append(u+a)
+                aj.append(v+a)
+                gains.append(profit[u, v])
+        log('priced remaining columns', start, 'max', round(peak, 5))
+        if peak <= 1.e-7:
+            self.tol += n*max(0., peak)
+            self.bound = min(self.bound, self.obj+self.tol)
+            self.cover = max(0., -peak)
+            if self.bound < best.value+unit:
+                raise Finished
+        if not start:
+            return False
+        self.i = np.concatenate([self.i]+ai)
+        self.j = np.concatenate([self.j]+aj)
+        self.cost = D[self.i, self.j]
+        add = np.concatenate(gains)
+        self.rc = np.r_[self.rc, np.minimum(0., add)]
+        self.active = np.r_[self.active, add > 1.e-7]
+        self.lp = None
+        if peak <= 1.e-7:
+            self.cover = max(0., -threshold)
+            return False
+        return True
+
+    def primal(self, until):
+        if all(x > .999999 for a, b, x in self.support):
+            cycles = decompose([(a, b) for a, b, x in self.support])
+            if cycles:
+                cycles_to_route(cycles, until)
+                if len(leaves) and len(cycles) == 1:
+                    insert(cycles[0], until)
+        else:
+            round_lp(self.y, self.support, until)
+        if self.bound < best.value+unit:
+            raise Finished
+
+    def mip(self, radius, until):
+        self.update_tour()
+        idx = np.flatnonzero((self.rc >= -radius) | self.incumbent_edges)
+        model = Model(self, idx, True, radius)
+        h = model.h
+        before = len(self.cuts)
+        processed = set()
+        patches = []
+        def process(a):
+            # Use only a checked, integral single tour as an incumbent.
+            x = np.asarray(a)[self.n:]
+            if len(x) != len(idx):
+                return
+            z = np.flatnonzero(x > .5)
+            chosen = leaves[np.asarray(a)[leaves] > .5]
+            signature = (z.tobytes(), chosen.tobytes())
+            if signature in processed:
+                return
+            processed.add(signature)
+            tours = decompose(zip(model.i[z].tolist(), model.j[z].tolist()))
+            if len(tours) == 1:
+                best.offer(expanded(tours[0], chosen) if len(chosen) else tours[0])
+            elif tours:
+                for S in tours[1:]:
+                    self.cut(S, max(S, key=lambda k: P[k]))
+                patches.append(tours)
+
+        def incumbent(event):
+            process(event.data_out.mip_solution)
+
+        h.cbMipImprovingSolution.subscribe(incumbent)
+        if now() >= until:
+            return False, False
+        h.setOptionValue("time_limit", max(.01, until-now()))
+        h.run()
+        h.cbMipImprovingSolution.unsubscribe(incumbent)
+        sol = h.getSolution()
+        if sol.value_valid:
+            process(sol.col_value)
+        info = h.getInfo()
+        proven = h.getModelStatus() == hs.HighsModelStatus.kOptimal and info.mip_gap <= 1e-9
+        bound = info.mip_dual_bound
+        if proven:
+            bound = info.objective_function_value
+        log('MIP', round(radius, 3), len(idx), 'primal', info.objective_function_value,
+            'bound', bound, 'cuts+', len(self.cuts)-before, 'nodes', info.mip_node_count)
+        if self.cover >= 0 and sol.value_valid and math.isfinite(bound):
+            # Any solution outside this core loses more than radius
+            # relative to the LP optimum.
+            covered = min(radius, self.cover)
+            self.bound = min(self.bound, max(bound+self.tol, self.obj+self.tol-covered))
+            if self.bound < best.value+unit:
+                raise Finished
+        for tours in patches[-3:][::-1]:
+            if now() >= stop:
+                break
+            cycles_to_route(tours, min(stop, now()+.08))
+        if self.bound < best.value+unit:
+            raise Finished
+        return proven, len(self.cuts) != before
+
+
+def make_problem():
+    n = len(P)
+    # Shortest distances give safe round-trip and edge tests even for
+    # a nonmetric matrix. Do not assume that direct links are shortest.
+    dist = D[0].copy()
+    done = np.zeros(n, dtype=bool)
+    for _ in range(n):
+        check_time()
+        i = int(np.where(done, np.iinfo(np.int64).max, dist).argmin())
+        if dist[i] > B//2:
+            break
+        done[i] = True
+        np.minimum(dist, dist[i]+D[i], out=dist)
+    # Generate a sparse LP with only the cheapest links initially.
+    done[leaves] = False
+    nodes = np.flatnonzero(done)
+    size = len(nodes)
+    exact = size*(size-1)//2 <= 2_500_000
+    width = min(size-1, max(6, int(math.log2(size))))
+    near = np.zeros(n, dtype=D.dtype)
+    rows, cols = [], []
+    for u, a in enumerate(nodes):
+        if u % 32 == 0:
+            check_time()
+        near[a] = np.partition(D[a, nodes], width)[width]
+        if exact:
+            rest = nodes[u+1:]
+            j = rest[dist[a] + D[a, rest] + dist[rest] <= B]
+        else:
+            count = min(size-1, 2*width)
+            pref = D[a, nodes] - .2*P[nodes]/max(1, int(P.max()))
+            other = nodes[np.argpartition(pref, count)[:count+1]]
+            j = other[(a != other) & (dist[a]+D[a, other]+dist[other] <= B)]
+        rows.append(np.full(len(j), a, dtype=np.int32))
+        cols.append(j.astype(np.int32))
+    i, j = np.concatenate(rows), np.concatenate(cols)
+    if not exact:
+        r = np.asarray(project(best.route))
+        i = np.r_[i, r]
+        j = np.r_[j, np.roll(r, -1)]
+        keys = np.unique(np.minimum(i,j)*n + np.maximum(i,j))
+        i, j = keys//n, keys%n
+    mask = D[i, j] <= np.maximum(near[i], near[j])
+    if mask.sum() > max(4000, 40*size):
+        # Widespread ties. Limit the initial LP only, then price all
+        # remaining columns, including the tied ones.
+        rank = (D[i, j].astype(float) - (P[i]+P[j])/(4.*max(1, int(P.max()))))
+        mask.fill(False)
+        mask[np.argpartition(rank, 20*size)[:20*size]] = True
+    log('model', n, size, len(i), 'initial', int(mask.sum()), 'exact', exact)
+    return Problem(i, j, exact, mask, nodes)
+
+
+def search(prob):
+    remaining = stop-now()
+    local = Neighborhood()
+    if not prob.relax(now()+.4*remaining, 70):
+        local.advance(stop)
+        return
+    log('LP root', prob.iter, prob.obj, len(prob.cuts))
+    prob.primal(min(stop, now()+.3))
+    width = max(prob.scale*.028, .5*unit)
+    batch = .55
+    laps = 0
+    while now() < stop-.08:
+        if prob.bound < best.value+unit or best.value == upper:
+            raise Finished
+        if not prob.exact and laps < 5:
+            until = min(stop, now()+min(2., (stop-now())*.3))
+            if prob.price_blocks(until, width):
+                prev = prob.obj
+                prob.relax(until, 15)
+                prob.primal(min(stop, now()+.1))
+                if prob.obj != prev:
+                    laps += 1
+                    continue
+        gap = max(prob.tol, prob.obj-best.value-unit+2*prob.tol)
+        radius = min(width, gap)
+        if len(prob.i) < 1000 and prob.exact:
+            radius = gap
+        count = int((prob.rc >= -radius).sum())
+        if count > 50000:
+            radius = max(prob.tol, float(np.partition(-prob.rc, 49999)[49999])-1.e-6)
+            if (prob.rc >= -radius).sum() > 90000:
+                break
+        until = min(stop-.01, now()+batch)
+        proven, cut = prob.mip(radius, until)
+        laps += 1
+        if cut and stop-now() > .08:
+            if not prob.relax(min(stop, now()+1.0), 20):
+                return
+            prob.primal(min(stop, now()+.08))
+        if proven and not cut:
+            width *= 2.5
+            if (not prob.exact and radius >= gap) or count > 50000:
+                break
+        elif not proven:
+            batch = min(8., 1.9*batch)
+            if radius < gap and laps % 2 == 0:
+                width *= 1.6
+        if now() < stop and laps % 3 == 0:
+            round_lp(prob.y, prob.support, min(stop, now()+.08), .3)
+        if not proven or not prob.exact:
+            local.advance(min(stop, now()+min(.5, .09*batch)), prob.y)
+    if best.value < upper and prob.bound >= best.value+unit:
+        local.advance(stop, prob.y)
+
+
+def solve(args):
+    global D, P, B, unit, rng, hs, upper
+    read_data(args)
+    if best.d is None:
+        return
+    D, P, B = best.d, np.asarray(best.prizes, dtype=np.int64), best.budget
+    initial_cycle(D, P, B)
+    if not best.route:
+        return
+    check_time()
+    rng = np.random.default_rng(347)
+    unit = max(1, math.gcd(*best.prizes[1:]))
+    total = sum(best.prizes)
+    if best.value == total:
+        return
+    # Degree bound on how many nondepot prizes can be collected.
+    cheap = np.empty(len(P), dtype=np.int64)
+    for k in range(0, len(P), 256):
+        check_time()
+        cheap[k:k+256] = np.partition(D[k:k+256], 2, axis=1)[:, 1:3].sum(axis=1)
+    m = int(np.searchsorted(np.sort(cheap[1:]).cumsum(), 2*B-cheap[0], side="right"))
+    top = np.r_[0, 1+np.argsort(-P[1:], kind='stable')[:m]]
+    upper = sum(best.prizes[i] for i in top)
+    if best.value == upper:
+        return
+    top_tour(top, min(stop, now()+.55))
+    if best.value == upper:
+        return
+    insert(best.route.copy(), min(stop, now()+.4))
+    if best.value == upper:
+        return
+    repair(best.route.copy(), min(stop, now()+.12))
+    check_time()
+    if best.value == upper:
+        return
+    reduce_leaves()
+    import highspy as hs
+    prob = make_problem()
+    search(prob)
 
 
 def main():
-    args = parse_args()
+    global deadline, stop, verbose
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--problem', required=True)
+    parser.add_argument('--instance', required=True)
+    parser.add_argument('--output', required=True)
+    parser.add_argument('--time-limit', required=True, type=float)
+    args = parser.parse_args()
+    deadline = t0 + args.time_limit - max(3.5, .08*args.time_limit)
+    stop = deadline - .20
+    verbose = bool(os.environ.get("OR_DEBUG"))
     try:
-        run(args)
-    except Exception as ex:  # never crash
-        import traceback
-        traceback.print_exc()
-        if not os.path.exists(args.output):
-            try:
-                n, dep, t0, prize, D, isint, raw, t0_raw = load(args.instance)
-                W = Writer(args.output, n, dep, prize, D, t0, isint, raw, t0_raw)
-                W.write([dep], force=True)
-            except Exception:
-                pass
-    sys.exit(0)
+        solve(args)
+    except Finished:
+        log("done", best.value)
+    except Exception:
+        if verbose or 'best' not in globals() or not best.route:
+            import traceback
+            traceback.print_exc()
+    if 'best' in globals() and best.route:
+        os._exit(0)
 
 
 if __name__ == "__main__":

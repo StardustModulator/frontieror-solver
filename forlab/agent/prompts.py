@@ -10,15 +10,26 @@ from forlab.agent.evolution import CandidateRecord, internal_budget_s
 
 PACKAGES = "numpy, scipy, pandas, networkx, ortools (9.15), pulp, highspy (1.15.1), pyomo, and the standard library"
 
+CAPACITY_CONTROL = (
+    "If one top-level numeric capacity is a pure upper bound, declare DEVELOPMENT_CAPACITY_FIELD "
+    "as a literal string naming that field. Levels 0 and 1 then receive the same seed. Generate "
+    "a loose case at level 0 and tighten only that capacity at level 1. Keep every other value "
+    "identical and certify both witnesses. Omit this declaration if no such control is meaningful."
+)
+
 SOLVER_GUARD = """\
 ## Hard wall-clock guard, watchdog, early-exit & anytime solver anatomy
 These requirements override any looser timing advice in notes or parent solvers.
 - Record t0 = time.monotonic() immediately after importing time, BEFORE heavy imports and JSON parsing.
   Use the actual --time-limit in seconds. Set deadline = t0 + time_limit - max(3.5, 0.08 * time_limit).
   Exit with code 0 by this deadline. A process alive at the external limit scores 0 even with a solution on disk.
-- Start a daemon watchdog thread once a legal incumbent is atomically saved on disk: have it sleep until
-  deadline + 0.5 and call os._exit(0) so C++ solver hangs (e.g., HiGHS ignoring its time limit) can never
-  cause a timeout zero.
+  Treat deadline as an outer ceiling. Stop search by t0 + min(0.80 * time_limit, 0.90 * (deadline - t0)).
+  Flush the best validated solution and reap workers by min(deadline, t0 + 0.88 * time_limit).
+  Increase reserves for expensive replay or serialization. Skip search if only fallback time remains.
+- Read notes/supervision.md. Keep a lightweight parent in charge of the output and deadline. Isolate
+  native optimization in a killable spawned child. A daemon watchdog thread cannot preempt a GIL-holding
+  native call. Once the parent has saved a legal fallback, arm a daemon watchdog in the parent to call
+  os._exit(0) at deadline + 0.5 as a last resort. Stop and reap each child before that deadline.
 - Write a legal feasible fallback solution in < 2 s to --output (solution.json) via atomic os.replace BEFORE any heavy optimization.
   On every better feasible incumbent, recompute objective_value from its decisions and publish atomically again.
   Write one complete JSON object to a temporary file beside the output and close it before os.replace:
@@ -26,16 +37,21 @@ These requirements override any looser timing advice in notes or parent solvers.
       with open(tmp, "w") as f:
           json.dump(incumbent, f, allow_nan=False)
       os.replace(tmp, output)
-- Immediate early-exit on proven optimality: if an exact MIP/CP-SAT solver proves optimality (mip_gap <= 1e-9),
-  publish the incumbent and exit 0 immediately to win the time_share tiebreak.
+- Exit early only on a global certificate covering all decisions. Even mip_gap <= 1e-9 may leave a
+  one-unit improvement at large objective scales. For integer costs, check that a valid full-model
+  bound rules out the next better integer after accounting for numerical error. A restricted master
+  or neighborhood can report zero gap while the full problem has room to improve. After fast fallback,
+  spend usable time on complementary replay-checked improvements. Keep the shutdown reserve intact.
 - Runtime regime router: inspect instance structure (n, m, density, tightness, T) at runtime and dispatch
   Exact MIP/CP-SAT (small/structured), Matheuristic (medium), or Incremental Metaheuristic (large/dense).
+  Stress large cases at both extremes of load, density, skew, correlation and asymmetry when applicable.
+  Use measured work and remaining time to switch methods. Never specialize to practice seeds or filenames.
 - Check time.monotonic() inside every expensive loop. Cap native solver time, use short batches and keep
   the last valid incumbent if improvement fails.
-- NEVER import highspy and ortools in the same Python process (duplicate HiGHS C++ symbols crash or corrupt
-  runs). For a 2-core portfolio using both, isolate each solver in its own spawned worker via
-  multiprocessing.get_context("spawn") (do not import subprocess, which fails the submission audit) and
-  import each solver only inside its worker function.
+- NEVER combine highspy and ortools anywhere in one candidate package. The submission audit rejects
+  both imports even across files. For complementary search use one native backend and a different
+  heuristic via multiprocessing.get_context("spawn"), one thread each. Use a single worker if aggregate
+  RSS including the parent, duplicated data and native allocations could exceed 3200 MB. Avoid subprocess.
 """
 
 TASK = """\
@@ -53,7 +69,7 @@ possible within the time limit. You are working in the folder that contains:
 - `quicktest.py`: run `{python} quicktest.py instances/<name>.json <seconds>` to run your program on one instance
   and check it with the checker (keep test runs short: at most {quick_limit} s, one at a time)
 - `practice/*.json`: generated instances at the large (private-like) scale, for your own testing with quicktest.py
-  (`{python} quicktest.py practice/<name>.json {time_limit}`). The scored held-out instances are different.
+  (`{python} quicktest.py practice/<name>.json {quick_limit}`). The scored held-out instances are different.
 - You may run Bash commands: `python3 ...` scripts you write (e.g. to inspect instances, check package APIs, run
   experiments), `ls`, `cat`, `head`, `wc`, `timeout`, `mkdir`, `cp`. Use them to test at realistic scale before
   finishing: a program that only works on the tiny public instance scores 0.
@@ -77,8 +93,17 @@ possible within the time limit. You are working in the folder that contains:
 Each private instance scores (for {direction}imization) the ratio of your objective to a frozen reference objective
 (1 = matching the reference, better solutions up to 2); infeasible, crashed, timed-out or missing solutions score 0.
 The public instances run first: a failure there scores the whole problem 0. Ties are broken by lower run time.
-So: robustness first (always write a feasible solution early, overwrite it atomically when you improve it, never
-crash, always finish in time), then solution quality.
+The workflow ranks feasible dev candidates by paired raw objectives, even when official scores hit the cap.
+Write a feasible solution early, overwrite it atomically when you improve it and always finish in time.
+Use measured incumbent objectives as targets when available. Prioritize the worst relative loss and
+diagnose whether formulation, construction, or repair is limiting quality. Read notes/policy_search.md
+for shared resources. Short quicktests can reverse the ranking of methods. Use them for feasibility
+and phase timing. Leave quality comparisons at matched full budgets to the harness. Preserve a
+promising slower phase behind a verified fallback until comparable measurements justify pruning it.
+Optional diagnostic file $TMPDIR/practice_profile.json (under 1024 bytes): branch (exact, relaxation,
+decomposition, repair or fallback), first_s, model_s, search_s, last_gain_s, replay_s and gap_pct.
+Use numeric seconds from startup or phase durations as applicable. Omit unknown fields. A reported gap
+is diagnostic only. Never include identifiers, free text, or diagnostic fields in the solution.
 
 ## Requirements for solve.py
 1. Standalone: one file (or more files inside `candidate/`), no data embedded from the public instances; it must
@@ -88,7 +113,7 @@ crash, always finish in time), then solution quality.
 4. Parse --problem, --instance, --output, --time-limit with argparse.
 
 Write `candidate/solve.py` now. Use quicktest.py on the public instances, then on practice/*.json if available
-at the full time limit. Check that measured run times fit the internal deadline. Summarize the algorithm in 5 lines.
+within {quick_limit} s each including checking. Leave full evaluation to the harness. Summarize in 5 lines.
 
 # Problem description
 {description}
@@ -101,7 +126,7 @@ at the full time limit. Check that measured run times fit the internal deadline.
 """
 
 FEEDBACK = """\
-Development evaluation ({time_limit} s per instance)
+Development evaluation (default {time_limit} s, individual limits may differ)
 
 {table}
 
@@ -113,7 +138,7 @@ Best candidate so far: iteration {best_iter} with {best_summary}.
 Improve `candidate/solve.py` (edit it in place). Fix every failure first (any infeasible, crashed or timed-out
 instance scores 0). Then raise the mean score: better construction, stronger local search / LNS, or an exact solver
 step with a time limit — whatever you judge best for this problem. Keep the time safety margin. Test with
-quicktest.py on practice/*.json at the full time limit (one run at a time), then reply with a 5-line summary of what you changed.
+quicktest.py on practice/*.json one at a time, at most {quick_limit} s each including checking. Summarize in 5 lines.
 """
 
 
@@ -122,11 +147,13 @@ PARADIGM_GUIDANCE = {
     "exact_mip": (
         "Build a sparse exact model using installed highspy (1.15.1), ortools CP-SAT (9.15), scipy.optimize.milp, "
         "or pulp/pyomo. NEVER import highspy and ortools together in the same module or process. "
-        "Tighten bounds, warm-start from the feasible seed, exit 0 immediately when mip_gap <= 1e-9, "
+        "Derive variable domains, a tight relaxation, symmetry reductions and a valid global bound first. "
+        "Warm-start from a feasible construction, exit early only with a global certificate, "
         "and validate incumbents even on early termination."
     ),
     "matheuristic": (
-        "Use a heuristic incumbent and bounded mathematical subproblems. Try LP reduced-cost cores, "
+        "First identify separable blocks and the scarce resources coupling them. Use a heuristic incumbent "
+        "and bounded mathematical subproblems. Try LP reduced-cost cores, "
         "fix-and-optimize neighborhoods or column generation with a restricted integer master. "
         "Retain incumbent support and relax heuristic fixings when progress stalls."
     ),
@@ -160,11 +187,7 @@ def load_formulation_notes(formulation: str | None = None) -> str:
     notes = Path(__file__).with_name("notes")
     if name in FORMULATIONS:
         return (notes / f"{name}.md").read_text(encoding="utf-8")
-    # Use the current guard in place of the older deadline in the shared general note.
-    general = (notes / "general.md").read_text(encoding="utf-8")
-    return general.replace("T0 = time.time()", "T0 = time.monotonic()").replace(
-        "limit - max(3, 0.07*limit)", "time_limit - max(3.5, 0.08 * time_limit)"
-    )
+    return (notes / "general.md").read_text(encoding="utf-8")
 
 
 def build_paradigm_prompt(paradigm: str, formulation: str | None = None, *, base_prompt: str = "") -> str:
@@ -187,7 +210,7 @@ def build_paradigm_prompt(paradigm: str, formulation: str | None = None, *, base
 
 
 def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection: str, paradigm: str,
-                           formulation: str | None = None, *, base_prompt: str = "") -> str:
+                           formulation: str | None = None, *, base_prompt: str = "", warm_start: bool = False) -> str:
     """Expose parent snapshots and development feedback without revealing held-out scores or metadata."""
     sections = [build_paradigm_prompt(paradigm, formulation, base_prompt=base_prompt)]
     if parents:
@@ -195,18 +218,24 @@ def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection
         for p in parents:
             solver = Path(p.solver_path)
             relative = Path(solver.parent.name) / solver.name
+            utility = p.metadata.get("dev_utility")
+            quality = f"  Fixed-scale dev utility {utility:.6f}\n" if utility is not None else ""
             sections.append(
                 f"- {p.id} (generation {p.generation}, {p.paradigm}) at `{relative}` "
                 f"dev score {p.dev_score:.4f}, feasible {p.feasible_rate:.1%}, worst wall ratio {p.max_wall_ratio:.1%}\n"
-                f"  {p.bottleneck_summary}"
+                f"{quality}  {p.bottleneck_summary}"
             )
-    if len(parents) >= 2:
+    if warm_start:
+        action = "Adapt the incumbent to this island's paradigm while preserving its feasible construction."
+    elif len(parents) >= 2:
         action = ("Perform crossover. Keep the strongest feasible construction from one parent and integrate "
                   "a complementary improvement or evaluation method from another. Use one shared deadline.")
     elif parents:
         action = "Perform a targeted mutation of the parent. Change the algorithmic step behind the largest failure or gap."
     else:
-        action = "Seed this island with a new feasible construction and an anytime improvement phase."
+        action = ("Seed this island from scratch. Derive a formulation from the contract, build a new "
+                  "feasible construction and add an anytime improvement phase. Keep independent replay "
+                  "separate from optimization. Do not look for previous solver implementations.")
     sections.extend([
         f"## Development bottlenecks\n{bottleneck_reflection}",
         f"{action} Write only the child in candidate/. Test feasibility and timing with quicktest.py on public "
@@ -232,6 +261,13 @@ Cover all 5 adversarial OOD regimes:
 - "tight_cliff": tight feasibility cliff (1.01x-1.05x witness capacity / budget slack).
 - "numeric_scale": numerical-scale shifts (1e-3x and 1e4x respecting integer/float schema types).
 
+Add generate_difficult(seed, level) for levels 0 through 4, beginning at large scale. Raise structural
+work by varying horizon, item count, scenario branching, correlation and scarcity as applicable.
+Control exponential growth. Certify each with witness(data) and keep the schema unchanged.
+{CAPACITY_CONTROL}
+Declare DEVELOPMENT_REGIMES as a literal tuple of 2 to 8 short lowercase identifiers for contrasting
+structural modes supported by generate(regime=...) even at large scale. Implement classify_development(data)
+using measured features such as load, density or clustering. Never add labels to instance data.
 Support scales tiny, small, medium and large. Match schema types, index bases, dimensions, units,
 correlations and numeric ranges. Return only instance fields from generate() (never expose the witness
 to the solver). Test JSON round trips, schema consistency, witness checker feasibility, repeatability and
@@ -270,7 +306,7 @@ def format_table(results, pairwise: dict[str, float] | None = None) -> str:
     lines = ["| instance | status | objective | reference | official (0–2) | pairwise (0–1) | runtime s | message |",
              "|---|---|---|---|---|---|---|---|"]
     for r in results:
-        obj = "" if r.objective is None else f"{r.objective:.6g}"
+        obj = "" if r.objective is None else f"{r.objective:.12g}"
         ref = "" if r.reference is None else f"{r.reference:.6g}"
         sc = "" if r.reference is None or r.score is None else f"{r.score:.4f}"
         relative = f"{pairwise[r.instance]:.4f}" if pairwise and r.instance in pairwise else ""

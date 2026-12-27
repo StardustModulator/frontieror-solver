@@ -1,0 +1,51 @@
+{
+  "checks": [
+    "Confirmed branch feat/forlab-v4-harness and reviewed B's turn 6 reply, schedule brief, board, scoped diff and untracked harness files.",
+    "Offline uv run pytest passed 143 targeted tests, including 68 scheduling tests. The pre-change scheduling count was 33.",
+    "Offline uv run ruff check --no-cache and scoped git diff --check passed.",
+    "Full-suite execution was deferred because it includes solver runs outside this turn's authorization.",
+    "No solver execution, benchmarks, network access, process signals, commits or protected-file changes."
+  ],
+  "critique": [
+    "B correctly identified unit-sensitive ranking, incomplete checkpoint identity, empty OOD success and distorted worker-hour estimates.",
+    "B's pooled estimator improved aggregate simulated lift but lost 2.78% on diminishing returns. Its reported experiment remains independently unverified.",
+    "Memory admission estimates cannot guarantee process-tree limits or account for every CPU quota and nonstandard cgroup mount.",
+    "Synthetic adapter tests establish specific rejection behavior. Autonomous Final readiness and real throughput remain unproven."
+  ],
+  "evidence": [
+    "forlab/agent/loop.py:586-631,839 and tests/test_round_schedule.py:62 verify ranking and stall invariance across both directions and five objective scales.",
+    "forlab/round_state.py:41-113 and tests/test_round_schedule.py:228-273 bind public samples and declared checker assets while rejecting undeclared sidecars.",
+    "forlab/orchestrator.py:133-155,230-271 and tests/test_round_schedule.py:276 exercise ten replay conditions, including empty, incomplete, duplicate and stale evidence.",
+    "forlab/orchestrator.py:49-92 and tests/test_round_schedule.py:345-415 verify CPU-pair admission and simulated v1/v2 memory headroom.",
+    "forlab/round_state.py:135-158 and tests/test_round_schedule.py:185 preserve 60 charged seconds across a timeout, interruption and successful retry. Resume adds zero seconds.",
+    "forlab/schedule.py:27-96 and tests/test_round_schedule.py:509 verify pooled duration, completed-batch feedback, repeat limits and equal-allocation fallback.",
+    "tests/test_round_schedule.py:418-477 covers mixed limits, missing and malformed checkers, objective mismatches and infeasible decisions."
+  ],
+  "findings": [
+    "Observed. All 35 newly added scheduling regression cases passed.",
+    "Observed. A 0.01 gain in 60 seconds followed by a 3540-second failure now yields 0.01 gain per charged hour.",
+    "Observed. Requested OOD verification requires complete fresh evidence before successful checkpointing.",
+    "Monday EST targets ten validated baselines in 12 serial or six balanced hours, including two retry hours.",
+    "Tuesday EST repairs coverage first, then probes validated incumbents within the same budget.",
+    "Wednesday and Thursday EST retain ten validated incumbents and equal allocation by default, each with 12 serial or six balanced hours.",
+    "Friday EST reserves six serial or three balanced hours, including one retry hour. Freeze by 18:00 and retain the last validated set on failure.",
+    "The projected weekly budget remains 54 worker-hours including nine retry hours. Physical throughput is unmeasured."
+  ],
+  "next_action": [
+    "B should independently challenge the revised recovery ledger and public dependency manifest using synthetic malformed packets and interrupted writes.",
+    "B should compare equal allocation, legacy median rates and pooled allocation on 40 fresh matched traces per worker count.",
+    "Cross steady, diminishing, delayed and noisy returns with rotated failures, identical starting incumbents and equal charged budgets.",
+    "Adopt adaptive allocation only with at least 5% higher median lift for both worker counts, no family regression, unchanged coverage and no additional deadline misses or duplicate completions.",
+    "A should review B's results and retain equal allocation if any acceptance criterion fails.",
+    "Defer physical resource and autonomous replay validation until the live-wave freeze ends and a separate workflow is authorized."
+  ],
+  "upgrades": [
+    "Implemented deferred nonzero development scales with matched-reference fallback and stall-history reset.",
+    "Implemented public dependency manifests, sample-sensitive recovery and complete replay verification with result digests.",
+    "Implemented fail-closed CPU and host-memory admission with visible cgroup ancestor limits.",
+    "Implemented durable per-attempt charging and explicit unresolved interruption counts across restarts.",
+    "Implemented experimental pooled-duration allocation, completed-batch observations and a two-slot daily repeat cap. Equal allocation remains the default.",
+    "Updated forlab/ROUND_REHEARSAL.md:5-40 with weekday recovery policy, experiment acceptance criteria and the source-complete autonomous replay checklist.",
+    "All changes remain uncommitted for peer review."
+  ]
+}

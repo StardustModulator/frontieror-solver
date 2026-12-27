@@ -1,8 +1,11 @@
 # Technique notes (workflow library, given to the agent as optional context)
 
 ## Contract and robustness (never score 0)
-- Record T0 = time.time() as the first statement, before heavy imports. Deadline = T0 + limit - max(3, 0.07*limit).
-  A run still alive at the limit scores 0 even with a solution written.
+- Record T0 = time.monotonic() before heavy imports. The ceiling is T0 + time_limit - max(3.5, 0.08 * time_limit).
+  Aim to stop search by 80% and finish validation, atomic publication and worker shutdown by 88%, earlier
+  when the ceiling or measured work requires it. A run still alive at the limit scores 0 even with output.
+- Check the largest scale under both light and heavy load, sparse and dense structure, skew and clustering.
+  Bound work by measured cost per pass, including reconstruction. Avoid practice-specific thresholds.
 - Write a feasible solution to --output as early as possible, then overwrite it atomically (tmp file in the same
   folder + os.replace) whenever a better one is found. Wrap improvement phases in try/except.
 - Recompute objective_value from your own decisions with the checker's arithmetic; a mismatch is rejected.

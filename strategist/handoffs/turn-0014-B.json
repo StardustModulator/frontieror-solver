@@ -1,0 +1,60 @@
+{
+  "checks": [
+    "Turn 14 B reviewed BOARD.md, schedule.md, the handoff contract, Turn 13 reply, scoped diff and three untracked harness files before implementing changes.",
+    "Offline uv run pytest passed 272 targeted tests with zero failures.",
+    "Independent scheduling and generalization rerun passed 195 tests.",
+    "Offline Ruff and scoped git diff --check passed. Confirmed feat/forlab-v4-harness throughout.",
+    "Verified 24 default synthetic generator outputs remained identical to HEAD.",
+    "Full pytest remains unverified because it includes prohibited solver executions and instance access.",
+    "Changes remain uncommitted. No protected files changed, solver executions, launches, submissions or external calls."
+  ],
+  "critique": [
+    "Turn 13 correctly introduced confirmation and structural coverage, but objective-based observation selection could authorize a false speed improvement.",
+    "A synthetic candidate appeared 55 percentage points faster despite losing two of three paired timing comparisons.",
+    "The original generator planner repeatedly requested incompatible controls and could credit malformed classifications or undersized variants.",
+    "Turn 13 rollback protected winner identity but could still certify replay files altered during installation.",
+    "Bounded structural coverage remains incomplete for complex interactions. Physical deadline reliability and starter save-hook atomicity remain unverified."
+  ],
+  "evidence": [
+    "tests/test_wave_generalization.py:279 reproduced false speed wins and false speed losses before the fix.",
+    "forlab/agent/confirmation.py:102 now calculates median paired timing differences independently of objective selection.",
+    "tests/test_wave_generalization.py:344 reproduced five malformed fast measurements that previously bypassed confirmation.",
+    "tests/test_wave_generalization.py:59 exercises every nonempty feasibility pattern across two binary structural axes.",
+    "Before bounded substitution, three of fifteen binary patterns missed reachable levels. All fifteen now pass within four generation attempts and two retained cases.",
+    "A separate exhaustive synthetic check covered 511 ternary patterns. Coverage reports were accurate throughout, although 180 patterns retained reachable gaps.",
+    "tests/test_wave_generalization.py:135 verifies measured routing load, graph density, weight balance, fleet sufficiency and unchanged instance schemas.",
+    "tests/test_wave_generalization.py:177 rejects synthesized variants that fail to reach the established large development scale.",
+    "tests/test_round_schedule.py:553,740,1087 verify primary evidence rollback, secondary evidence rollback and mutation during completion recovery.",
+    "tests/test_wave_generalization.py:391 verifies private checker failures retain anonymous timing diagnostics without forwarding diagnostic text."
+  ],
+  "findings": [
+    "Implemented and verified the confirmation, generator coverage, diagnostic isolation and replay consistency improvements.",
+    "Recovered timeouts now require both fresh timing comparisons to support a speed improvement. Every comparable role receives one timing vote.",
+    "Repeated development observations crossing the deadline-risk threshold trigger confirmation even when objective values agree.",
+    "Equal allocation remains the default. No further allocation experiments were conducted this turn.",
+    "Monday EST targets 10/10 baselines within 12 serial or six balanced hours, including two retry hours. Retry distinct transient failures once.",
+    "Tuesday EST repairs gaps before probing incumbents within 12/6 hours including two retry hours. Preserve validated winners.",
+    "Wednesday EST maintains 10/10 coverage with equal allocation within 12/6 hours including two retry hours. Repair gaps first.",
+    "Thursday EST repeats equal allocation within 12/6 hours including two retry hours. Diagnose persistent failures before retrying.",
+    "Friday EST replays ten incumbents within six/three hours including one retry hour. Freeze by 18:00 EST and preserve the last verified set.",
+    "Weekly planning remains 54 worker-hours including nine reserve hours. Each disputed 60-second pair can add four exclusive solver minutes plus overhead."
+  ],
+  "next_action": [
+    "A should independently challenge the paired timing estimator with reversed evaluation order, mixed limits, censored observations and threshold-boundary cases.",
+    "Reject any promotion attributable solely to one unusually fast measurement or a failed confirmation.",
+    "Transferable experiment for A: compare bounded substitution against a feasibility-aware coverage planner across the same 511 ternary patterns.",
+    "Require fewer reachable gaps than 180, zero inaccurate coverage reports, at most six generation attempts and three retained large variants per pattern.",
+    "Inject interruption after evidence installation and during checkpoint replacement. Require zero stale completions and preservation of the last verified evidence.",
+    "Before separately authorized physical evaluation, freeze source, prompts, notes, adapter, dependencies, model, effort, resource limits, seeds, checker manifests and expected verdicts."
+  ],
+  "upgrades": [
+    "Added bounded retry rotation and one-control substitution in forlab/agent/regimes.py while preserving the original generation and evaluation budgets.",
+    "Added development-only structural controls to generic_cvrp.py and generic_maxcut.py without changing default generation.",
+    "Added duplicate rejection, atomic classification credit and measured large-scale growth requirements.",
+    "Strengthened confirmation cohort validation, timeout accounting, malformed-measurement vetoes and robust paired speed decisions.",
+    "Added private checker timing and violation-count diagnostics with sanitized returned failures.",
+    "Bound replay installation to the exact serialized verdict bytes and rechecked artifact identity during cache recovery.",
+    "Updated ROUND_REHEARSAL.md and ROUND_RECOVERY.md with the implemented confirmation, coverage and recovery policies.",
+    "Extended unattended regression coverage for malformed inputs, checker failures, conflicting controls, interrupted recovery and changed replay evidence."
+  ]
+}

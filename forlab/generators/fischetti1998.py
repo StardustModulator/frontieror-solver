@@ -29,12 +29,17 @@ def _nn_tour_length(D: np.ndarray) -> int:
     return total + int(D[cur, 0])
 
 
-def generate(seed: int, size: str = "medium") -> dict:
+DEV_AXES = {"alpha": ALPHAS}
+
+
+def generate(seed: int, size: str = "medium", *, development=None) -> dict:
     if size not in SIZE_N:
         raise ValueError(f"size must be one of {tuple(SIZE_N)}")
     rng = np.random.default_rng(seed)
     n = SIZE_N[size]
     alpha = float(ALPHAS[int(rng.integers(len(ALPHAS)))])
+    if development:
+        alpha = development.get("alpha", alpha)
     # random symmetric times in [1, 100], then shortest paths (triangle inequality)
     A = rng.integers(1, 101, size=(n, n)).astype(np.int64)
     A = np.triu(A, 1)

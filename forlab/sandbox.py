@@ -31,7 +31,10 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -45,6 +48,85 @@ SOLUTION_MAX_BYTES = 16 * 1024 * 1024
 TMP_MAX_BYTES = 64 * 1024 * 1024
 NOFILE = 1024
 POLL_S = 0.05
+
+# Per-round capacity is shared by the agent, probe and evaluation paths. A nested
+# checker in a trial already owns its caller's permit, including with a one-slot pool.
+round_memory = ContextVar("round_memory", default=None)
+_lease_owner = ContextVar("lease_owner", default=None)
+
+
+class RoundCapacity:
+    """A round may reserve all its evaluation slots for an isolated comparison."""
+
+    def __init__(self, slots: int):
+        self.slots = slots
+        self._pool = threading.BoundedSemaphore(slots)
+        self._entry = threading.Lock()
+
+    def acquire(self, blocking=True):
+        if not self._entry.acquire(blocking):
+            return False
+        try:
+            return self._pool.acquire(blocking)
+        finally:
+            self._entry.release()
+
+    def release(self):
+        self._pool.release()
+
+    def __enter__(self):
+        self.acquire()
+        return self
+
+    def __exit__(self, *_):
+        self.release()
+
+    @contextmanager
+    def exclusive(self):
+        with self._entry:
+            held = 0
+            try:
+                for _ in range(self.slots):
+                    self._pool.acquire()
+                    held += 1
+                yield
+            finally:
+                for _ in range(held):
+                    self._pool.release()
+
+
+def inside_lease():
+    return _lease_owner.get() is not None
+
+
+@contextmanager
+def exclusive_evaluations():
+    pool = round_memory.get()
+    if inside_lease():
+        raise RuntimeError("Cannot upgrade an active evaluation lease")
+    if pool is None:
+        yield
+        return
+    with pool.exclusive() if isinstance(pool, RoundCapacity) else pool:
+        token = _lease_owner.set(pool)
+        try:
+            yield
+        finally:
+            _lease_owner.reset(token)
+
+
+@contextmanager
+def memory_lease(capacity=None):
+    pool = round_memory.get() if capacity is None else capacity
+    if pool is None or pool is _lease_owner.get():
+        yield
+        return
+    with pool:
+        token = _lease_owner.set(pool)
+        try:
+            yield
+        finally:
+            _lease_owner.reset(token)
 
 
 @dataclass
@@ -151,6 +233,7 @@ def sandbox_env(slug: str, time_limit: int, home: Path, python: str) -> dict[str
     return env
 
 
+@memory_lease()
 def run_algorithm(
     algo_dir: Path,
     slug: str,
@@ -323,6 +406,7 @@ def _read_verdict(raw: str, objective: float) -> CheckResult:
     return CheckResult("feasible", True, [], float(computed), "")
 
 
+@memory_lease()
 def run_checker(checker: Path, instance_path: Path, solution_path: Path, python: str | None = None,
                 timeout: float = 600, result_path: Path | None = None) -> CheckResult:
     """Run feasibility_check.py. An explicit result_path must be new, never an old verdict."""

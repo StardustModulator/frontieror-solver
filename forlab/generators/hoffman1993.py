@@ -10,10 +10,20 @@ import random
 SIZES = {"tiny": (30, 25), "small": (60, 1000), "medium": (100, 5000), "large": (100, 15000)}
 
 
-def generate(seed: int, size: str = "medium") -> dict:
+DEV_AXES = {"density": (0.05, 0.12, 0.2, 0.3)}
+
+
+def dev_features(data):
+    measured = data["dimensions"]["density_percent"] / 100
+    return {"density": min(DEV_AXES["density"], key=lambda d: abs(d - measured))}
+
+
+def generate(seed: int, size: str = "medium", *, development=None) -> dict:
     rng = random.Random(seed)
     rows, ncols = SIZES[size]
-    density = rng.choice([0.05, 0.12, 0.2, 0.3]) if size != "tiny" else 0.18
+    density = rng.choice(DEV_AXES["density"]) if size != "tiny" else 0.18
+    if development:
+        density = development.get("density", density)
     avg = max(2, int(rows * density))
     cols: list[list[int]] = []
     # planted partition

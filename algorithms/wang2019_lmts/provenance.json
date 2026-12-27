@@ -1,0 +1,873 @@
+{
+  "workflow": "forlab.agent.loop",
+  "workflow_git_commit": "d6b4702fe567428d5e947db62c908e8db036f675",
+  "iterations_run": 3,
+  "timestamp": "2026-12-26T21:42:37.984025+00:00",
+  "config": {
+    "backend": "codex",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "iterations": 8,
+    "time_limit": 60,
+    "eval_instances": null,
+    "held_out": 5,
+    "held_out_size": "large",
+    "seed_from": "/workspace/forlab-v4/algorithms/wang2019_lmts",
+    "max_budget_usd": null,
+    "jobs": 1,
+    "agent_timeout_s": 2400,
+    "out_root": null,
+    "runs_root": null,
+    "min_mem_mb": 5000,
+    "quick_limit": 20,
+    "codex_model": "gpt-6.3-astra",
+    "codex_effort": "xhigh",
+    "evolutionary": true,
+    "paradigms": [
+      "exact_mip",
+      "matheuristic",
+      "metaheuristic"
+    ],
+    "population_size": 3,
+    "tasks_dir": "/workspace/frontieror-testing-round",
+    "formulation": "mixed_integer",
+    "bypass_sandbox": false,
+    "split_seed": 42,
+    "enforce_promotion_gates": true,
+    "ood_fallback": true,
+    "use_frozen_references": true,
+    "max_rss_mb": 3200.0,
+    "max_generalization_gap": 0.05,
+    "min_score_lift": 0.0001,
+    "min_time_share_cut": 0.05,
+    "warm_start": true,
+    "allow_unavailable_ood": false,
+    "reference_override": "/workspace/forlab-v4/references/wang2019_lmts_strong_ref.json",
+    "require_watchdog": true
+  },
+  "run_dir": "/workspace/forlab-v4/runs/agent/wang2019_lmts/20261226-233811-899539",
+  "warm_started": true,
+  "seed_from": "/workspace/forlab-v4/algorithms/wang2019_lmts",
+  "eval_summary": "Dev 7/7 feasible, official 1.4267, mean time share 0.059 | Held-out 10/10 feasible, official 1.6349, mean time share 0.300",
+  "public_instances": [
+    "tiny_instance"
+  ],
+  "dev_instances": [
+    "gen_s1005_medium",
+    "gen_s1005_large",
+    "ood_degenerate_dev_s1042",
+    "ood_scale_up_dev_s1142",
+    "ood_density_extreme_dev_s1242",
+    "ood_tight_cliff_dev_s1342",
+    "ood_numeric_scale_dev_s1442"
+  ],
+  "held_out_instances": [
+    "gen_s1003_large",
+    "gen_s1001_large",
+    "gen_s1002_large",
+    "gen_s1004_large",
+    "gen_s1000_large",
+    "ood_degenerate_heldout_s5042",
+    "ood_scale_up_heldout_s5142",
+    "ood_density_extreme_heldout_s5242",
+    "ood_tight_cliff_heldout_s5342",
+    "ood_numeric_scale_heldout_s5442"
+  ],
+  "eval": [
+    {
+      "problem": "wang2019_lmts",
+      "instance": "tiny_instance",
+      "public": true,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 14.0,
+      "reference": 14.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 0.112,
+      "time_share": 0.0018593082999965797,
+      "peak_rss_mb": 26.3,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1005_medium",
+      "public": false,
+      "status": "feasible",
+      "score": 1.9800796812749004,
+      "objective": 251.0,
+      "reference": 497.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 0.532,
+      "time_share": 0.008866649816627614,
+      "peak_rss_mb": 110.8,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1005_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 3611.0,
+      "reference": 10531.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 3.231,
+      "time_share": 0.053849035316670776,
+      "peak_rss_mb": 162.4,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_degenerate_dev_s1042",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 100.0,
+      "reference": 100.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 0.109,
+      "time_share": 0.001809992616714832,
+      "peak_rss_mb": 28.9,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_scale_up_dev_s1142",
+      "public": false,
+      "status": "feasible",
+      "score": 0.6392857142857142,
+      "objective": 1400.0,
+      "reference": 895.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 6.905,
+      "time_share": 0.11508262791661157,
+      "peak_rss_mb": 217.6,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_density_extreme_dev_s1242",
+      "public": false,
+      "status": "feasible",
+      "score": 0.7512923607122344,
+      "objective": 1741.0,
+      "reference": 1308.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 11.535,
+      "time_share": 0.1922502177498245,
+      "peak_rss_mb": 132.1,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_tight_cliff_dev_s1342",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 1072.0,
+      "reference": 3246.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 0.581,
+      "time_share": 0.009676337199925911,
+      "peak_rss_mb": 109.0,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_numeric_scale_dev_s1442",
+      "public": false,
+      "status": "feasible",
+      "score": 1.6163735165012576,
+      "objective": 440554169805.0,
+      "reference": 712100092657.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 1.796,
+      "time_share": 0.02994002050011962,
+      "peak_rss_mb": 135.8,
+      "message": "",
+      "violations": [],
+      "pairwise_score": null
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1003_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 4754.0,
+      "reference": 10125.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 7.921,
+      "time_share": 0.13202452590000271,
+      "peak_rss_mb": 244.3,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1001_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 2772.0,
+      "reference": 12290.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 1.476,
+      "time_share": 0.024601970099805234,
+      "peak_rss_mb": 133.4,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1002_large",
+      "public": false,
+      "status": "feasible",
+      "score": 1.7900054122316436,
+      "objective": 5543.0,
+      "reference": 9922.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 28.262,
+      "time_share": 0.471031696266679,
+      "peak_rss_mb": 315.3,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1004_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 3588.0,
+      "reference": 8879.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 2.173,
+      "time_share": 0.036214539133410044,
+      "peak_rss_mb": 133.7,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1000_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 4621.0,
+      "reference": 11188.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 11.172,
+      "time_share": 0.18619535865000217,
+      "peak_rss_mb": 165.1,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_degenerate_heldout_s5042",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 1600.0,
+      "reference": 1600.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 0.109,
+      "time_share": 0.0018119399001686057,
+      "peak_rss_mb": 29.0,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_scale_up_heldout_s5142",
+      "public": false,
+      "status": "feasible",
+      "score": 1.3531636363636363,
+      "objective": 6875.0,
+      "reference": 9303.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 15.579,
+      "time_share": 0.25964580743335924,
+      "peak_rss_mb": 153.6,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_density_extreme_heldout_s5242",
+      "public": false,
+      "status": "feasible",
+      "score": 1.5180761324165308,
+      "objective": 56428.0,
+      "reference": 85662.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 54.707,
+      "time_share": 0.9117902531499567,
+      "peak_rss_mb": 145.5,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_tight_cliff_heldout_s5342",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 12013.0,
+      "reference": 109307.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 3.88,
+      "time_share": 0.06466835536678749,
+      "peak_rss_mb": 114.7,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_numeric_scale_heldout_s5442",
+      "public": false,
+      "status": "feasible",
+      "score": 0.6876491648046037,
+      "objective": 19298195526659.0,
+      "reference": 13270388036143.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 54.703,
+      "time_share": 0.911716413966739,
+      "peak_rss_mb": 200.4,
+      "message": "",
+      "violations": []
+    }
+  ],
+  "held_out_scores": {
+    "official": 1.6348894345816416
+  },
+  "held_out_score": 1.6348894345816416,
+  "held_suite_sha256": "880ec388e4453a1fa12fb3600c35aeb4e92f02d6efd130a791e06746bfe9fd14",
+  "paired_incumbent_rows": [
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1003_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 4756.0,
+      "reference": 10125.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 5.657,
+      "time_share": 0.0942775357667415,
+      "peak_rss_mb": 148.8,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1001_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 2772.0,
+      "reference": 12290.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 2.259,
+      "time_share": 0.03764899803330384,
+      "peak_rss_mb": 137.9,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1002_large",
+      "public": false,
+      "status": "feasible",
+      "score": 1.7871037463976944,
+      "objective": 5552.0,
+      "reference": 9922.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 8.52,
+      "time_share": 0.14199206838335765,
+      "peak_rss_mb": 150.5,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1004_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 3588.0,
+      "reference": 8879.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 2.66,
+      "time_share": 0.0443356049998935,
+      "peak_rss_mb": 133.2,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "gen_s1000_large",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 4621.0,
+      "reference": 11188.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 16.323,
+      "time_share": 0.27205618668328196,
+      "peak_rss_mb": 179.7,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_degenerate_heldout_s5042",
+      "public": false,
+      "status": "feasible",
+      "score": 1.0,
+      "objective": 1600.0,
+      "reference": 1600.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 0.108,
+      "time_share": 0.0018048528499396829,
+      "peak_rss_mb": 26.6,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_scale_up_heldout_s5142",
+      "public": false,
+      "status": "feasible",
+      "score": 1.35178727114211,
+      "objective": 6882.0,
+      "reference": 9303.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 10.451,
+      "time_share": 0.174177461899914,
+      "peak_rss_mb": 150.4,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_density_extreme_heldout_s5242",
+      "public": false,
+      "status": "feasible",
+      "score": 1.4704155723775683,
+      "objective": 58257.0,
+      "reference": 85662.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 54.703,
+      "time_share": 0.9117221391335382,
+      "peak_rss_mb": 139.1,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_tight_cliff_heldout_s5342",
+      "public": false,
+      "status": "feasible",
+      "score": 2.0,
+      "objective": 12013.0,
+      "reference": 109307.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 3.893,
+      "time_share": 0.06487524618351018,
+      "peak_rss_mb": 111.9,
+      "message": "",
+      "violations": []
+    },
+    {
+      "problem": "wang2019_lmts",
+      "instance": "ood_numeric_scale_heldout_s5442",
+      "public": false,
+      "status": "timeout",
+      "score": 0.0,
+      "objective": null,
+      "reference": 13270388036143.0,
+      "reference_status": "frozen_long_budget_offline",
+      "runtime_s": 131.304,
+      "time_share": 1.0,
+      "peak_rss_mb": 220.3,
+      "message": "Time limit exceeded (60 s)",
+      "violations": []
+    }
+  ],
+  "reference_diagnostics": {
+    "weak_reference": false,
+    "reasons": [],
+    "scored_rows": 18,
+    "capped_rows": 7,
+    "capped_fraction": 0.3888888888888889,
+    "reference_sources": {
+      "frozen_long_budget_offline": 18
+    },
+    "capped_instances": [
+      "gen_s1005_large",
+      "ood_tight_cliff_dev_s1342",
+      "gen_s1003_large",
+      "gen_s1001_large",
+      "gen_s1004_large",
+      "gen_s1000_large",
+      "ood_tight_cliff_heldout_s5342"
+    ],
+    "witness_instances": []
+  },
+  "reference_overrides": {
+    "tiny_instance": {
+      "instance": "tiny_instance",
+      "objective": 14.0,
+      "dual_bound": 8.0,
+      "source": "long_budget_offline",
+      "runtime_s": 0.08
+    },
+    "gen_s1005_medium": {
+      "instance": "gen_s1005_medium",
+      "objective": 497.0,
+      "dual_bound": 496.0,
+      "source": "long_budget_offline",
+      "runtime_s": 0.87
+    },
+    "gen_s1005_large": {
+      "instance": "gen_s1005_large",
+      "objective": 10531.0,
+      "dual_bound": 9902.0,
+      "source": "long_budget_offline",
+      "runtime_s": 35.86
+    },
+    "ood_degenerate_dev_s1042": {
+      "instance": "ood_degenerate_dev_s1042",
+      "objective": 100.0,
+      "dual_bound": 100.0,
+      "source": "long_budget_offline",
+      "runtime_s": 0.08
+    },
+    "ood_scale_up_dev_s1142": {
+      "instance": "ood_scale_up_dev_s1142",
+      "objective": 895.0,
+      "dual_bound": 876.0,
+      "source": "long_budget_offline",
+      "runtime_s": 6.05
+    },
+    "ood_density_extreme_dev_s1242": {
+      "instance": "ood_density_extreme_dev_s1242",
+      "objective": 1308.0,
+      "dual_bound": 1196.0,
+      "source": "long_budget_offline",
+      "runtime_s": 27.76
+    },
+    "ood_tight_cliff_dev_s1342": {
+      "instance": "ood_tight_cliff_dev_s1342",
+      "objective": 3246.0,
+      "dual_bound": 2944.0,
+      "source": "long_budget_offline",
+      "runtime_s": 0.44
+    },
+    "ood_numeric_scale_dev_s1442": {
+      "instance": "ood_numeric_scale_dev_s1442",
+      "objective": 712100092657.0,
+      "dual_bound": 559724871702.0,
+      "source": "long_budget_offline",
+      "runtime_s": 45.83
+    },
+    "gen_s1003_large": {
+      "instance": "gen_s1003_large",
+      "objective": 10125.0,
+      "dual_bound": 9523.0,
+      "source": "long_budget_offline",
+      "runtime_s": 30.98
+    },
+    "gen_s1001_large": {
+      "instance": "gen_s1001_large",
+      "objective": 12290.0,
+      "dual_bound": 11465.0,
+      "source": "long_budget_offline",
+      "runtime_s": 39.56
+    },
+    "gen_s1002_large": {
+      "instance": "gen_s1002_large",
+      "objective": 9922.0,
+      "dual_bound": 9357.0,
+      "source": "long_budget_offline",
+      "runtime_s": 23.96
+    },
+    "gen_s1004_large": {
+      "instance": "gen_s1004_large",
+      "objective": 8879.0,
+      "dual_bound": 8269.0,
+      "source": "long_budget_offline",
+      "runtime_s": 43.37
+    },
+    "gen_s1000_large": {
+      "instance": "gen_s1000_large",
+      "objective": 11188.0,
+      "dual_bound": 10235.0,
+      "source": "long_budget_offline",
+      "runtime_s": 37.43
+    },
+    "ood_degenerate_heldout_s5042": {
+      "instance": "ood_degenerate_heldout_s5042",
+      "objective": 1600.0,
+      "dual_bound": 1600.0,
+      "source": "long_budget_offline",
+      "runtime_s": 0.1
+    },
+    "ood_scale_up_heldout_s5142": {
+      "instance": "ood_scale_up_heldout_s5142",
+      "objective": 9303.0,
+      "dual_bound": 8760.0,
+      "source": "long_budget_offline",
+      "runtime_s": 33.84
+    },
+    "ood_density_extreme_heldout_s5242": {
+      "instance": "ood_density_extreme_heldout_s5242",
+      "objective": 85662.0,
+      "dual_bound": 49141.0,
+      "source": "long_budget_offline",
+      "runtime_s": 68.49
+    },
+    "ood_tight_cliff_heldout_s5342": {
+      "instance": "ood_tight_cliff_heldout_s5342",
+      "objective": 109307.0,
+      "dual_bound": 89620.0,
+      "source": "long_budget_offline",
+      "runtime_s": 1.61
+    },
+    "ood_numeric_scale_heldout_s5442": {
+      "instance": "ood_numeric_scale_heldout_s5442",
+      "objective": 13270388036143.0,
+      "dual_bound": 146621186164.0,
+      "source": "long_budget_offline",
+      "runtime_s": 68.38
+    }
+  },
+  "synthesis_status": {
+    "mode": "llm_witness",
+    "llm_succeeded": true,
+    "error": null,
+    "warnings": [],
+    "buckets": {
+      "degenerate": [
+        "ood_degenerate_heldout_s5042",
+        "ood_degenerate_dev_s1042"
+      ],
+      "scale_up": [
+        "ood_scale_up_heldout_s5142",
+        "ood_scale_up_dev_s1142"
+      ],
+      "density_extreme": [
+        "ood_density_extreme_heldout_s5242",
+        "ood_density_extreme_dev_s1242"
+      ],
+      "tight_cliff": [
+        "ood_tight_cliff_heldout_s5342",
+        "ood_tight_cliff_dev_s1342"
+      ],
+      "numeric_scale": [
+        "ood_numeric_scale_heldout_s5442",
+        "ood_numeric_scale_dev_s1442"
+      ]
+    },
+    "unavailable_buckets": [],
+    "ood_dev_count": 5,
+    "ood_held_out_count": 5
+  },
+  "unavailable_buckets": [],
+  "promotion_gates": {
+    "passed": true,
+    "failed_gates": [],
+    "gates": {
+      "public_and_rss": {
+        "passed": true,
+        "public_ok": true,
+        "max_rss_mb": 315.3,
+        "limit_mb": 3200.0
+      },
+      "ood_zero_tolerance": {
+        "passed": true,
+        "held_out_count": 10,
+        "all_feasible": true,
+        "dev_ood_failures": [],
+        "waived_buckets": [],
+        "held_out_score": 1.6348894345816416,
+        "ood_buckets": {
+          "degenerate": true,
+          "scale_up": true,
+          "density_extreme": true,
+          "tight_cliff": true,
+          "numeric_scale": true
+        },
+        "missing_buckets": [],
+        "unavailable_buckets": [],
+        "available_buckets": [
+          "degenerate",
+          "scale_up",
+          "density_extreme",
+          "tight_cliff",
+          "numeric_scale"
+        ],
+        "held_out_required": true,
+        "ood_required": true
+      },
+      "generalization_gap": {
+        "passed": true,
+        "reference_scored": true,
+        "gap": 0.0,
+        "limit": 0.05
+      },
+      "incumbent_improvement": {
+        "first_incumbent": false,
+        "paired": true,
+        "held_suite_sha256": "880ec388e4453a1fa12fb3600c35aeb4e92f02d6efd130a791e06746bfe9fd14",
+        "candidate_score": 1.6348894345816416,
+        "candidate_time_share": 0.299970085986691,
+        "incumbent_sha256": "36bbd7914a2960266589e802552da58e9cf38fc48982cc116c93186edc93df65",
+        "passed": true,
+        "incumbent_score": 1.560930658991737,
+        "score_delta": 0.073959,
+        "incumbent_time_share": 0.27428900939334805,
+        "time_share_reduction": -0.0257,
+        "paired_rows": [
+          {
+            "instance": "gen_s1003_large",
+            "candidate_score": 2.0,
+            "incumbent_score": 2.0,
+            "candidate_time_share": 0.13202452590000271,
+            "incumbent_time_share": 0.0942775357667415,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "gen_s1001_large",
+            "candidate_score": 2.0,
+            "incumbent_score": 2.0,
+            "candidate_time_share": 0.024601970099805234,
+            "incumbent_time_share": 0.03764899803330384,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "gen_s1002_large",
+            "candidate_score": 1.7900054122316436,
+            "incumbent_score": 1.7871037463976944,
+            "candidate_time_share": 0.471031696266679,
+            "incumbent_time_share": 0.14199206838335765,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "gen_s1004_large",
+            "candidate_score": 2.0,
+            "incumbent_score": 2.0,
+            "candidate_time_share": 0.036214539133410044,
+            "incumbent_time_share": 0.0443356049998935,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "gen_s1000_large",
+            "candidate_score": 2.0,
+            "incumbent_score": 2.0,
+            "candidate_time_share": 0.18619535865000217,
+            "incumbent_time_share": 0.27205618668328196,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "ood_degenerate_heldout_s5042",
+            "candidate_score": 1.0,
+            "incumbent_score": 1.0,
+            "candidate_time_share": 0.0018119399001686057,
+            "incumbent_time_share": 0.0018048528499396829,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "ood_scale_up_heldout_s5142",
+            "candidate_score": 1.3531636363636363,
+            "incumbent_score": 1.35178727114211,
+            "candidate_time_share": 0.25964580743335924,
+            "incumbent_time_share": 0.174177461899914,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "ood_density_extreme_heldout_s5242",
+            "candidate_score": 1.5180761324165308,
+            "incumbent_score": 1.4704155723775683,
+            "candidate_time_share": 0.9117902531499567,
+            "incumbent_time_share": 0.9117221391335382,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "ood_tight_cliff_heldout_s5342",
+            "candidate_score": 2.0,
+            "incumbent_score": 2.0,
+            "candidate_time_share": 0.06466835536678749,
+            "incumbent_time_share": 0.06487524618351018,
+            "candidate_status": "feasible",
+            "incumbent_status": "feasible"
+          },
+          {
+            "instance": "ood_numeric_scale_heldout_s5442",
+            "candidate_score": 0.6876491648046037,
+            "incumbent_score": 0.0,
+            "candidate_time_share": 0.911716413966739,
+            "incumbent_time_share": 1.0,
+            "candidate_status": "feasible",
+            "incumbent_status": "timeout"
+          }
+        ]
+      },
+      "audit_compat": {
+        "passed": true,
+        "watchdog": {
+          "passed": true,
+          "line": 216,
+          "error": null,
+          "required": true
+        },
+        "audit_passed": true,
+        "bytes": 213114,
+        "limit_bytes": 4194304,
+        "problems": []
+      }
+    }
+  },
+  "human_edits": "none (algorithms/* is written only by forlab.agent.loop.save_algorithm)",
+  "backend": "codex",
+  "model": "gpt-6.3-astra",
+  "effort": "xhigh",
+  "iteration": 2,
+  "prompt_sha256": "abdb66a48e565bcac6b0381a3d267b7bcd5bc06a904713947dcfeee3eba4a9ba",
+  "session_id": "01a2b3a1-420e-7a73-82c1-e86f7acfa058",
+  "dev_score": 1.426718753253444,
+  "dev_scores": {
+    "official": 1.426718753253444
+  },
+  "paradigm": "matheuristic",
+  "generation": 1,
+  "parent_ids": [],
+  "solve_py_sha256": "73d2ff2b30417845e44ecf5fcd0095b5e90199b8c326e80214fe5ba45f734745",
+  "files": {
+    "solve.py": "73d2ff2b30417845e44ecf5fcd0095b5e90199b8c326e80214fe5ba45f734745"
+  }
+}

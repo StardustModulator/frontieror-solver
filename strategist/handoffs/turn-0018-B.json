@@ -1,0 +1,48 @@
+{
+  "checks": [
+    "Reviewed Turn 17, the scoped diff, untracked harness files and all ten council proposals.",
+    "Reproduced the mock regression before repair. All five focused mock and lineage cases now pass.",
+    "Offline uv run pytest passed 344 selected tests.",
+    "Offline uv run ruff check and scoped whitespace checks passed.",
+    "All four development witnesses and four serial solver executions passed the published checker.",
+    "Full integration remains unverified because the suite includes prohibited held-out evaluations, process signals and packaging.",
+    "Stayed on feat/forlab-v4-harness. No protected files changed, uploads, commits or evolution launches."
+  ],
+  "critique": [
+    "Turn 17 correctly repaired empty islands but allowed a staged placeholder to survive single-session mock initialization.",
+    "One full-budget comparison per storage setting cannot establish causality or general superiority.",
+    "The loose incumbent finished at 52.843 seconds, slightly beyond the internal cleanup target.",
+    "Sampled memory measurements can miss peaks. Forced worker recovery remains untested."
+  ],
+  "evidence": [
+    "tests/test_loop_v2.py verifies configured mock initialization, resumed edits and strict island lineage.",
+    "The original repeat-run integration test and its assertions remain unchanged.",
+    "Tight storage reduced archived cost from 3377407 to 3288606, a 2.629% improvement.",
+    "Loose storage reduced archived cost from 2675895 to 2664850, a 0.413% improvement.",
+    "Incumbent runtimes were 52.451 and 52.843 seconds. Archived runtimes were 52.581 and 52.144 seconds.",
+    "Both tight plans required all 167 storage units. Loose plans required 559 and 574 of 1200 units.",
+    "Two complete raw vectors differed on both development rows.",
+    "strategist/council-response.md records the protocol, cost decomposition and all 30 council decisions."
+  ],
+  "findings": [
+    "The archived method retained its advantage under both storage settings.",
+    "Lost-sales savings contributed 76684 of the 88801 saved under tight storage.",
+    "The observed advantage decreased substantially when storage became redundant.",
+    "Resource-aware decomposition is a promising hypothesis requiring independent replication."
+  ],
+  "next_action": [
+    "Peer A should repeat the capacity intervention on substitution with reversed execution order.",
+    "Predict greater relative savings under tight storage. Reject if tight savings do not exceed loose savings.",
+    "Repeat the controlled experiment on an unfamiliar optimization family before generalizing.",
+    "Sylvie should complete the separately authorized full integration verification before launching another wave."
+  ],
+  "upgrades": [
+    "Separated single-session mock initialization from independent island initialization in backends.py and loop.py.",
+    "Added matched tight and provably redundant storage controls in forlab/generators/perishable.py.",
+    "Added an optional scalar-capacity control contract to generator synthesis and prompts.",
+    "Added independent verification that matched development cases differ only in the declared capacity.",
+    "Added regression tests for confounded, reversed, rejected and undeclared capacity controls.",
+    "Extended policy-search guidance with a transferable resource-redundancy bound.",
+    "Updated BOARD.md and council-response.md with measured results and rejection criteria."
+  ]
+}

@@ -23,8 +23,9 @@ from pathlib import Path
 
 from forlab import generators, paths
 from forlab.agent.backends import Backend
+from forlab.agent.prompts import CAPACITY_CONTROL
 from forlab.problems import Instance, Problem
-from forlab.sandbox import SOLUTION_MAX_BYTES, run_algorithm, run_checker
+from forlab.sandbox import SOLUTION_MAX_BYTES, memory_lease, run_algorithm, run_checker
 
 _SYNTHESIS_ERRORS = (OSError, ValueError, LookupError, TypeError, ArithmeticError, RuntimeError,
                      AttributeError, subprocess.TimeoutExpired)
@@ -94,7 +95,7 @@ def assert_no_leakage(feedback_text: str, held_out_names: list[str]) -> None:
     """Reject a held-out name anywhere in a feedback message, including filenames and logs."""
     for name in held_out_names:
         if name and name in feedback_text:
-            raise ValueError(f"held-out instance in feedback: {name}")
+            raise ValueError("held-out instance in feedback")
 
 
 def _tiny(problem: Problem) -> Instance:
@@ -107,8 +108,11 @@ def _tiny(problem: Problem) -> Instance:
     raise ValueError(f"{problem.slug}: synthesis needs a public example")
 
 
+PUBLIC_SAMPLE_PATHS = ("sample_solution.json", "tiny_solution.json", "solution/tiny_solution.json")
+
+
 def _sample(problem: Problem) -> Path | None:
-    for name in ("sample_solution.json", "tiny_solution.json", "solution/tiny_solution.json"):
+    for name in PUBLIC_SAMPLE_PATHS:
         if (path := problem.root / name).is_file():
             return path
     return None
@@ -249,6 +253,7 @@ def _backend_source(backend: Backend, problem: Problem, tiny: Instance, filename
         return block[1] if block else result.text
 
 
+@memory_lease()
 def _trial(source: str, payload: dict, expression: str, timeout: int):
     """Import and exercise synthesized functions in a bounded child with a fresh environment."""
     with tempfile.TemporaryDirectory(prefix="forlab-trial-") as temp:
@@ -405,8 +410,8 @@ def _scale_tour(tiny, seed, factor):
     return data
 
 
-def _scale_partition(tiny, seed, factor):
-    """Plant an exact partition, then sample unrelated sparse columns across all rows."""
+def _scale_partition(tiny, seed, factor, *, dense=False):
+    """Plant an exact partition, then sample unrelated columns across all rows."""
     rng = random.Random(seed)
     dims = tiny["dimensions"]
     m, n = dims["num_rows"] * factor, dims["num_cols"] * factor
@@ -418,7 +423,7 @@ def _scale_partition(tiny, seed, factor):
     for _ in range(10 * n):
         if len(columns) == n:
             break
-        width = min(m - 1, max(2, len(rng.choice(old)) * factor))
+        width = rng.randint(3 * m // 4, m - 2) if dense else min(m - 1, max(2, len(rng.choice(old)) * factor))
         col = sorted(rng.sample(range(m), width))
         if tuple(col) not in seen:
             columns.append(col)
@@ -677,6 +682,7 @@ if __name__ == "__main__":
 """
 
 
+@memory_lease()
 def _probe_published_checker(problem: Problem, tiny: Instance, examples: dict, timeout: int,
                              witness_source: str | None = None) -> None:
     """Only a positive verdict on a matching witness certifies an instance."""
@@ -833,7 +839,15 @@ def synthesize_generator(problem: Problem, out_dir: Path, backend: Backend | Non
                 "feasible solution for any generated instance. Support all 5 adversarial OOD regimes: "
                 "degenerate, scale_up, density_extreme, tight_cliff, numeric_scale. Preserve schema, ID "
                 "relationships, feasibility and matrix dimensions. Generate distinct deterministic medium (5x) "
-                f"and large ({limit}x) instances relative to tiny_instance.json. Embed any data needed.")
+                f"and large ({limit}x) instances relative to tiny_instance.json. Embed any data needed. "
+                "Declare DEVELOPMENT_REGIMES as a literal tuple of 2 to 8 short lowercase identifiers for "
+                "contrasting structural modes supported by generate(regime=...) at large scale. Implement "
+                "classify_development(data) returning the mode measured from actual instance fields. Vary "
+                "load, density, clustering, correlations or asymmetry as applicable. Never add label fields. "
+                "Also implement generate_difficult(seed, level) for levels 0..4. Starting at large scale, "
+                "increase structural work across horizon, branching, resource coupling or scarcity, combining "
+                "at least two regimes. Bound exponential growth, preserve the schema and support witness(data). "
+                f"{CAPACITY_CONTROL}")
             source = _backend_source(backend, problem, tiny, filename, instructions)
             source, examples = test(source, from_backend=True)
         except _SYNTHESIS_ERRORS as exc:
@@ -979,7 +993,8 @@ def synthesize_self_checker(problem: Problem, out_dir: Path, backend: Backend | 
     return path
 
 
-_COST_KEYS = ("cost", "price", "fee", "rebate", "weight", "penalty", "lost", "expire", "hold", "profit", "reward", "value")
+_COST_KEYS = ("cost", "price", "fee", "rebate", "weight", "penalty", "lost", "expire", "hold", "profit", "reward",
+              "value", "revenue", "prize")
 _CAP_KEYS = ("capacity", "budget", "limit", "quota", "cold_capacity", "regular_capacity", "express_capacity")
 _DEMAND_KEYS = ("demand", "demands", "counts", "arrivals", "load", "loads", "requirement")
 _PROTECTED_KEYS = ("id", "seed", "days", "horizon", "lead", "pack", "fleet_size", "last_departure", "stops", "supplier",
@@ -1003,6 +1018,8 @@ def _clamp_schema(val, spec: dict):
 
 def _is_cost_key(key: str) -> bool:
     low = key.lower()
+    if low in ("regular", "express"):
+        return True
     return any(tok in low for tok in _COST_KEYS) and not any(tok == low or low.endswith("_id") for tok in _PROTECTED_KEYS)
 
 
@@ -1098,12 +1115,117 @@ def _scale_lmts_routes(data: dict, rng: random.Random, factor: int) -> dict:
 
 
 
+def _tour_ood(data: dict, bucket: str, seed: int) -> dict:
+    """Use metrics by construction. Recompute the nearest-neighbour bound and budget after changing times."""
+    prizes, times = data["prizes"], data["travel_times"]
+    depot = str(data["depot"])
+    step = 1 + seed % 7
+    if bucket == "tight_cliff":
+        # Make a high-prize triangle just affordable without invalidating any existing route.
+        edges = [(t, *key[1:-1].split(",")) for key, t in times.items()]
+        home = {j if i == depot else i: t for t, i, j in edges if depot in (i, j)}
+        trips = sorted((home[i] + t + home[j], i, j) for t, i, j in edges
+                       if depot not in (i, j) and home[i] + t + home[j] > data["t0"])
+        if trips:
+            budget, i, j = trips[seed % min(3, len(trips))]
+            prizes[i], prizes[j] = 100 - step, 100
+            data["t0"] = budget
+            if data.get("nu_TSP_approx"):
+                data["alpha"] = (budget - 0.5) / data["nu_TSP_approx"]
+        return data
+    if bucket == "degenerate":
+        data["prizes"] = {i: 0 if i == depot else step for i in prizes}
+        data["travel_times"] = dict.fromkeys(times, step)
+    elif bucket == "density_extreme":
+        # A dense cluster of cheap arcs plus a few expensive outliers.
+        others = sorted(set(prizes) - {depot})
+        cluster = {depot, *random.Random(seed).sample(others, 4 * len(others) // 5)}
+        for key in times:
+            i, j = key[1:-1].split(",")
+            times[key] = 1 if i in cluster and j in cluster else 30 + step
+    else:
+        factor = 1000 * step
+        data["travel_times"] = {k: t * factor for k, t in times.items()}
+        data["prizes"] = {k: p * factor for k, p in prizes.items()}
+        if "notes" in data:
+            data["notes"].update(prize_range=f"[{factor}, {100 * factor}] for non-depot nodes, 0 for depot",
+                                 travel_time_initial_range=f"[{factor}, {100 * factor}] before triangularization")
+    return _scale_tour(data, seed, 1)
+
+
+def _spatial_ood(data: dict, profile, bucket: str, seed: int) -> dict:
+    """Perturb geometry jointly with its derived costs. Preserve paired loads and scenario feasibility."""
+    rng = random.Random(seed)
+    if profile is _scale_darp:
+        # Contracting either axis preserves every feasible time window and ride schedule (allow waiting).
+        sx, sy = {
+            "degenerate": (0, rng.uniform(0.5, 1)),
+            "density_extreme": (0.01, rng.uniform(0.02, 0.08)),
+            "numeric_scale": (0.001, rng.uniform(0.0001, 0.001)),
+            "tight_cliff": (rng.uniform(0.98, 1), 1),
+        }[bucket]
+        origin = data["nodes"][0]
+        for node in data["nodes"]:
+            for key, factor in (("x", sx), ("y", sy)):
+                node[key] = origin[key] + factor * (node[key] - origin[key])
+        return data
+
+    step = 1 + seed % 7
+    if profile is _scale_deliveries:
+        depot, customers = data["depot"], data["customers"]
+        if bucket == "density_extreme":
+            grid = [(x, y) for x in range(8) for y in range(8) if (x, y) != (depot["x"], depot["y"])]
+            for c, (x, y) in zip(customers, rng.sample(grid, len(customers)), strict=True):
+                c.update(x=x, y=y)
+            data["clustered"] = True
+        elif bucket == "degenerate":
+            for i, c in enumerate(customers, 1):
+                c.update(x=depot["x"] + i * step, y=depot["y"])
+        elif bucket == "numeric_scale":
+            for point in [depot, *customers]:
+                for key in ("x", "y"):
+                    point[key] *= 1000 * step
+        else:
+            # Distance is objective-only here, so move the depot without tightening capacity.
+            depot["x"] += step
+        points = [(p["x"], p["y"]) for p in [depot, *customers]]
+        data["distance_matrix"] = [[round(math.dist(a, b)) for b in points] for a in points]
+        return data
+
+    facilities, customers = data["facilities"], data["customers"]
+    for point in facilities + customers:
+        if bucket == "degenerate":
+            point.update(location_x=float(step), location_y=0.0 if "capacity" in point else 1.0)
+            if "opening_cost" in point:
+                point["opening_cost"] = float(step)
+        elif bucket == "density_extreme":
+            # Concentrate most locations near the same hub, leaving a few distant outliers.
+            if rng.random() < 0.85:
+                point["location_x"] = step + rng.random()
+                point["location_y"] = step + rng.random()
+        else:
+            factor = 1000 * step if bucket == "numeric_scale" else 1 + 0.01 * step
+            point["location_x"] *= factor
+            point["location_y"] *= factor
+            if bucket == "numeric_scale" and "opening_cost" in point:
+                point["opening_cost"] *= factor
+    data["transportation_costs"] = [
+        [math.hypot(f["location_x"] - c["location_x"], f["location_y"] - c["location_y"]) for c in customers]
+        for f in facilities
+    ]
+    return data
+
+
 def _safe_tight_cliff(tiny_data: dict, schema: dict, seed: int) -> dict:
     """Feasibility-preserving tight-cliff stand-in when no witness/checker certification is available.
 
-    Only objective coefficients are perturbed, so any solution feasible for the public tiny
-    instance stays feasible. Capacities and demands are left unchanged.
+    Only perturb objectives or relax constraints so existing feasible decisions remain possible.
     """
+    profile, _, _ = _profile(tiny_data)
+    if profile is _scale_tour:
+        return _tour_ood(copy.deepcopy(tiny_data), "tight_cliff", seed)
+    if profile in (_scale_darp, _scale_deliveries, _scale_scenarios):
+        return _spatial_ood(copy.deepcopy(tiny_data), profile, "tight_cliff", seed)
     step = 1 + (abs(seed) % 3)
     bumped = False
 
@@ -1138,6 +1260,7 @@ def _safe_tight_cliff(tiny_data: dict, schema: dict, seed: int) -> dict:
     return variant
 
 
+@memory_lease()
 def _checker_accepts(problem: Problem, instance: dict, solution, timeout: int) -> bool:
     if not problem.checker.is_file():
         return False
@@ -1181,6 +1304,14 @@ def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed:
     """Schema-aware deterministic OOD adversarial variant across all 5 Valkyrie buckets."""
     rng = random.Random(seed)
     data = copy.deepcopy(tiny_data)
+    scale_fn, _, limit = _profile(data)
+    if bucket != "scale_up":
+        if scale_fn is _scale_tour:
+            return _tour_ood(data, bucket, seed)
+        if scale_fn in (_scale_darp, _scale_deliveries, _scale_scenarios):
+            return _spatial_ood(data, scale_fn, bucket, seed)
+        if scale_fn is _scale_flow and bucket == "tight_cliff":
+            return _safe_tight_cliff(data, schema, seed)
 
     if bucket == "degenerate":
         # Equal-cost symmetry and zero optional fees while preserving structural feasibility.
@@ -1207,9 +1338,17 @@ def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed:
         return _walk_transform(data, schema, "", num_fn)
 
     if bucket == "density_extreme":
+        if scale_fn is _scale_partition:
+            return _scale_partition(data, seed, 1, dense=True)
+        if scale_fn is _scale_flow:
+            n = data["network"]["num_nodes"]
+            data["network"]["num_arcs"] = math.ceil(0.75 * n * (n - 1))
+            return _scale_flow(data, seed, 1)
         # Even seeds: sparse (<5% active demand/weights where non-critical); odd seeds: dense (>60% active).
         sparse = (seed % 2 == 0)
         def dens_fn(val, spec, key):
+            if key == "weights" and "budget" in data:
+                return _clamp_schema(data["budget"] + 1 if sparse else 1, spec)
             if _is_demand_key(key):
                 if sparse:
                     return _clamp_schema(val if rng.random() < 0.05 else 0, spec)
@@ -1255,7 +1394,6 @@ def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed:
         return _scale_stocksim_tree(data, rng, scale_items=3 + (seed % 3))
     if {"fleet_size", "capacity", "arrivals", "routes"}.issubset(data.keys()):
         return _scale_lmts_routes(data, rng, factor=3 + (seed % 3))
-    scale_fn, _, limit = _profile(data)
     factor = min(max(5, limit), 8)
     if scale_fn is not None:
         return scale_fn(data, seed, factor)
@@ -1293,6 +1431,7 @@ def synthesize_ood_suite(
     held_out_dir: Path | None = None,
     gen_source: str | None = None,
     witness_source: str | None = None,
+    reserved_digests: set[bytes] | None = None,
 ) -> OodSuite:
     """Build a 5-bucket adversarial OOD stress suite split into disjoint dev + frozen held-out sets.
 
@@ -1311,7 +1450,7 @@ def synthesize_ood_suite(
     raw_schema = json.loads(problem.text("instance_schema.json") or "{}")
     schema = _schema(raw_schema, tiny_data)
     suite = OodSuite(buckets={b: [] for b in OOD_BUCKETS})
-    reserved = {_digest(tiny_data)}
+    reserved = {_digest(tiny_data)} | (reserved_digests or set())
 
     # Attempt LLM witness-certified generator synthesis when a backend is supplied.
     if gen_source is None:
@@ -1348,9 +1487,10 @@ def synthesize_ood_suite(
                 scale = "large" if split == "heldout" else "medium"
                 item = _call_generate(gen_source, idx_seed, scale, timeout, regime=bucket)
                 _validate(item, schema)
+                _validate_relations(tiny_data, item)
                 digest = _digest(item)
                 reused = any(digest in llm_digests_by_bucket[other] for other in OOD_BUCKETS if other != bucket)
-                if reused or digest == _digest(tiny_data):
+                if reused or digest in reserved:
                     suite.warnings.append(
                         f"LLM generate({bucket}/{split}) ignored regime or repeated another bucket; "
                         "falling back to deterministic variant."
@@ -1363,6 +1503,7 @@ def synthesize_ood_suite(
         try:
             item = _deterministic_ood_variant(tiny_data, schema, bucket, idx_seed)
             _validate(item, schema)
+            _validate_relations(tiny_data, item)
             return item
         except _SYNTHESIS_ERRORS as exc:
             suite.warnings.append(f"Deterministic OOD variant failed for {bucket}/{split}: {exc}")
@@ -1391,6 +1532,7 @@ def synthesize_ood_suite(
                     cand = _safe_tight_cliff(tiny_data, schema, base_seed + attempt * 17)
                     try:
                         _validate(cand, schema)
+                        _validate_relations(tiny_data, cand)
                     except _SYNTHESIS_ERRORS as exc:
                         suite.warnings.append(f"Safe tight_cliff failed for {split}: {exc}")
                         continue
@@ -1405,7 +1547,13 @@ def synthesize_ood_suite(
             # Only tight_cliff may use the feasibility-preserving tight-cliff fallback.
             if chosen is None and bucket == "tight_cliff":
                 safe = _safe_tight_cliff(tiny_data, schema, base_seed + 91 + b_idx)
-                if _digest(safe) != _digest(tiny_data) and _digest(safe) not in reserved:
+                try:
+                    _validate(safe, schema)
+                    _validate_relations(tiny_data, safe)
+                except _SYNTHESIS_ERRORS as exc:
+                    suite.warnings.append(f"Safe tight_cliff failed for {split}: {exc}")
+                    continue
+                if _digest(safe) not in reserved:
                     chosen = safe
                     reserved.add(_digest(safe))
                     suite.warnings.append(f"Used feasibility-preserving tight_cliff fallback for {split}.")
@@ -1417,15 +1565,13 @@ def synthesize_ood_suite(
             group.append(Instance(name=name, path=dest, is_public=False))
             suite.buckets[bucket].append(name)
 
-    held_names = {i.name for i in suite.held_out}
-    suite.unavailable_buckets = [
-        bucket for bucket in OOD_BUCKETS
-        if not any(name.startswith(f"ood_{bucket}_heldout_") for name in held_names)
-    ]
+    suite.unavailable_buckets = [bucket for bucket, names in suite.buckets.items() if len(names) != 2]
     if suite.unavailable_buckets:
         suite.warnings.append(
             "OOD buckets structurally unavailable: " + ", ".join(suite.unavailable_buckets)
         )
     if not suite.llm_succeeded:
         suite.mode = "builtin" if problem.slug in generators.KINDS else "schema_fallback"
+    if reserved_digests is not None:
+        reserved_digests.update(reserved)
     return suite

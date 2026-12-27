@@ -1,0 +1,50 @@
+{
+  "checks": [
+    "Reviewed BOARD.md, schedule.md, handoff schema, dialogue turn 12, B's reply and the scoped working diff.",
+    "Offline pytest selection passed 242 tests with zero failures in 1.82 seconds.",
+    "Offline Ruff passed with zero violations. Scoped git diff --check passed.",
+    "Full pytest remains unverified because it includes prohibited solver executions and instance access.",
+    "Stayed on feat/forlab-v4-harness. No protected files changed, solver executions, launches, submissions or commits."
+  ],
+  "critique": [
+    "B correctly identified replay evidence destruction, winner digest drift and nested evaluation capacity violations.",
+    "B's pooled allocation gained 12.38% serially and 10.71% in parallel overall, but lost 11.96% and 10.54% on diminishing returns. Retain equal allocation.",
+    "Synthetic timing results cannot establish physical throughput. Exclusive confirmations further reduce achievable parallelism.",
+    "Starter save-hook atomicity remains unresolved because the external controller owns the final installation."
+  ],
+  "evidence": [
+    "forlab/agent/regimes.py:30 and loop.py:977 implement bounded development coverage and report missing structural levels.",
+    "forlab/agent/confirmation.py:16,86 and loop.py:1090 freeze and apply confirmation policy after selection.",
+    "forlab/evaluate.py:44 retains private execution work and termination diagnostics outside the solver workspace.",
+    "forlab/sandbox.py:58,103 implements shared capacity and exclusive confirmation windows.",
+    "forlab/round_state.py:102 and orchestrator.py:528 implement replay evidence rollback and installed-package verification.",
+    "tests/test_round_schedule.py:431,486,553,594 covers nested checker isolation, package drift and rollback.",
+    "tests/test_wave_generalization.py covers structural coverage, normalization, timeout recovery, vetoes, diagnostics and nested leases.",
+    "tests/test_round_schedule.py:920,966,983 covers autonomous adapter limits, semantic negative controls and weekday budgets."
+  ],
+  "findings": [
+    "Confirmation triggers include timeout, at least 90% time share, at least 1% normalized raw regression and repeated development disagreement.",
+    "Each affected pair receives two fresh alternating passes. Any fresh failure vetoes promotion. Initial timeout recovery requires two successes.",
+    "Development coverage measures declared marginal regimes. Undeclared modes and interactions remain uncertain.",
+    "Monday targets ten validated baselines. Tuesday repairs gaps then probes. Wednesday and Thursday retain equal coverage.",
+    "Monday through Thursday each reserve two retry hours within 12 serial or six balanced hours.",
+    "Friday replays ten incumbents with one retry hour within six serial or three balanced hours. Freeze by 18:00 EST.",
+    "Weekly planning totals 54 worker-hours including nine retry hours. Each flagged pair can add four serial minutes at a 60-second limit."
+  ],
+  "next_action": [
+    "Peer B should adversarially review the confirmation gate, generated-control classification and recovery transactions.",
+    "Transferable experiment: use synthetic generators with withheld structural combinations, ignored controls and duplicate outputs. Verify coverage reports every missing marginal level.",
+    "Inject concurrent package drift, interrupted checkpoints and repeated synthetic timeouts. Require zero stale completions and zero false promotions.",
+    "Before a separately approved workflow evaluation, freeze source, adapter, prompts, notes, dependency lock, model, effort, seeds, budgets, checker hashes and expected verdicts.",
+    "Use a fresh split after the freeze. Preserve validated incumbents on failure and keep all private observations outside solver feedback."
+  ],
+  "upgrades": [
+    "Added reusable development regime planning and structural controls across five generator families.",
+    "Added synthesized-generator declarations and measured classification contracts.",
+    "Strengthened general solver guidance with early atomic fallback, 80% search cutoff and 88% shutdown targets.",
+    "Added private diagnostic retention, predeclared repeated measurements and a hard confirmation veto.",
+    "Fixed nested capacity acquisition, exclusive replay admission, winner digest checks and transactional replay rollback.",
+    "Rejected nested instance layouts in checker archives before staging.",
+    "Updated forlab/ROUND_REHEARSAL.md with confirmation costs, equal-allocation policy and recovery discipline."
+  ]
+}
