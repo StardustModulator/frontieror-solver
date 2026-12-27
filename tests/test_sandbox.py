@@ -185,3 +185,59 @@ json.dump({"objective_value": 1}, open(a.output, "w"))
     r = run_algorithm(algo, "barnhart2000", TINY, 10, workdir=tmp_path / "w")
     assert r.status == "ok"
     assert json.loads(Path(r.solution_path).read_text())["objective_value"] == 1
+
+
+def test_capture_cross_device_move_readonly_algorithm(tmp_path, monkeypatch):
+    import errno
+    from forlab import evaluate as ev_mod
+    from forlab.sandbox import _make_readonly, rmtree
+
+    evidence = tmp_path / "evidence" / "case-0000"
+    evidence.parent.mkdir(parents=True)
+    real_rename = os.rename
+
+    def fake_exdev(src, dst, *args, **kwargs):
+        raise OSError(errno.EXDEV, "Invalid cross-device link", str(src), None, str(dst))
+
+    monkeypatch.setattr(ev_mod.os, "rename", fake_exdev)
+    with ev_mod._capture(evidence) as opts:
+        work = opts["work_root"] / "work"
+        algo = work / "algorithm"
+        sub = algo / "pkg"
+        sub.mkdir(parents=True)
+        (algo / "solve.py").write_text("print('ok')\n")
+        (sub / "helper.py").write_text("X = 1\n")
+        _make_readonly(algo)
+
+    try:
+        assert (evidence / "work" / "algorithm" / "solve.py").read_text() == "print('ok')\n"
+        assert (evidence / "work" / "algorithm" / "pkg" / "helper.py").read_text() == "X = 1\n"
+    finally:
+        monkeypatch.setattr(ev_mod.os, "rename", real_rename)
+        rmtree(evidence)
+
+
+def test_private_evaluation_cross_device_capture_end_to_end(make_algo, tmp_path, monkeypatch):
+    import errno
+    from forlab import evaluate as ev_mod
+    from forlab.sandbox import rmtree
+
+    algo = make_algo(REJECT_ALL)
+    problem = load_problem("barnhart2000")
+    inst = problem.instance("tiny_instance")
+    private_root = tmp_path / "private-evidence"
+
+    def fake_exdev(src, dst, *args, **kwargs):
+        raise OSError(errno.EXDEV, "Invalid cross-device link", str(src), None, str(dst))
+
+    monkeypatch.setattr(ev_mod.os, "rename", fake_exdev)
+    try:
+        with ev_mod.private_evaluation(private_root):
+            rows = evaluate_problem(algo, problem, [inst], time_limit=10, jobs=1)
+        assert len(rows) == 1
+        assert rows[0].status == "feasible", rows[0]
+        captured_algo = private_root / "case-0000" / "work" / "algorithm" / "solve.py"
+        assert captured_algo.is_file()
+        assert (private_root / "case-0000" / "termination.json").is_file()
+    finally:
+        rmtree(private_root)
