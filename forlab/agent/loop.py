@@ -10,6 +10,7 @@ import datetime as dt
 import hashlib
 import json
 import math
+import os
 import random
 import shutil
 import subprocess
@@ -45,6 +46,7 @@ from forlab.evaluate import (
 from forlab.pack import SKIP_NAMES, SKIP_SUFFIXES, SLUG_RE, collect
 from forlab.problems import Instance, Problem, load_problem
 from forlab.public_packet import stage_checker
+from forlab.sandbox import run_checker
 from forlab.scoring import mean, normalize_direction, rank_candidates_pairwise
 
 MIN_MEM_AVAILABLE_MB = 5000
@@ -547,6 +549,68 @@ def _incumbent_improvement(solver: Path, held_rows: list[InstanceEval], held_sco
     }
 
 
+
+# Development-only scale ladder for wang2019_lmts. Ordinary large is fleet 20.
+WANG_SCALE_LADDER = ((5, 100), (10, 200), (15, 300), (20, 400), (25, 500))
+WANG_LARGE_STRESS = (("degenerate", 40), ("density_extreme", 40), ("tight_cliff", 40), ("numeric_scale", 40))
+
+
+def _wang_development_stress(problem, workdir: Path, gen_source: str | None, witness_source: str | None,
+                             checker: Path, reserved: set, previous: set, split_seed: int,
+                             families: dict) -> list[Instance]:
+    """Add genuine 5x-25x scale-ups and large stress regimes as development practice cases."""
+    if problem.slug != "wang2019_lmts":
+        return []
+    if not gen_source or "def _build(" not in gen_source:
+        fallback = Path(__file__).with_name("wang_dev_generator.py")
+        if not fallback.is_file():
+            return []
+        gen_source = fallback.read_text(encoding="utf-8")
+    namespace: dict = {}
+    try:
+        exec(compile(gen_source, "gen_instances.py", "exec"), namespace)
+    except Exception:
+        return []
+    build = namespace.get("_build")
+    witness = namespace.get("witness")
+    if not callable(build):
+        return []
+    folder = workdir / "practice"
+    folder.mkdir(exist_ok=True)
+    added: list[Instance] = []
+    plan = [(f"dev_scaleup_{mult}x_fleet{fleet}", "scale_up", fleet, f"scale/{mult}x")
+            for mult, fleet in WANG_SCALE_LADDER]
+    plan += [(f"dev_large_{regime}_fleet{fleet}", regime, fleet, f"stress/{regime}_large")
+             for regime, fleet in WANG_LARGE_STRESS]
+    for index, (stem, regime, fleet, family) in enumerate(plan):
+        for attempt in range(6):
+            seed = 2026122900 + split_seed % 1000 + index * 10 + attempt
+            try:
+                data = build(seed, regime, fleet)
+                digest = synthesis._digest(data)
+                if digest in reserved or digest in previous:
+                    continue
+                text = json.dumps(data, sort_keys=True, allow_nan=False)
+                if callable(witness):
+                    with tempfile.TemporaryDirectory(prefix="wang-stress-") as tmp:
+                        ip, sp = Path(tmp) / "i.json", Path(tmp) / "s.json"
+                        ip.write_text(text)
+                        sp.write_text(json.dumps(witness(data), allow_nan=False))
+                        verdict = run_checker(checker, ip, sp, timeout=60)
+                        if not verdict.feasible:
+                            continue
+            except Exception:
+                continue
+            path = folder / f"{stem}_s{seed}.json"
+            if path.exists():
+                continue
+            path.write_text(text)
+            reserved.add(digest)
+            families[path.stem] = family
+            added.append(Instance(path.stem, path))
+            break
+    return added
+
 def evaluate_promotion_gates(
     *,
     slug: str,
@@ -585,6 +649,7 @@ def evaluate_promotion_gates(
     ood_buckets: dict[str, bool] = {}
     held_buckets = {bucket_name(r) for r in held_rows if r.instance.startswith("ood_")}
     dev_ood_failures = [r.instance for r in dev_rows if r.instance.startswith("ood_") and r.status != "feasible"]
+    dev_failures = [r.instance for r in dev_rows if r.status != "feasible"]
     for r in all_rows:
         if r.instance.startswith("ood_"):
             bucket = bucket_name(r)
@@ -596,7 +661,8 @@ def evaluate_promotion_gates(
     missing_buckets = [b for b in available_buckets if b not in held_buckets]
     held_all_feas = all(r.status == "feasible" for r in held_rows) if held_rows else not held_out_required
     held_positive = (held_score is not None and held_score > 0) if held_rows else not held_out_required
-    g2_ok = (not timeouts and held_all_feas and held_positive and not dev_ood_failures and not missing_buckets
+    g2_ok = (not timeouts and held_all_feas and held_positive and not dev_ood_failures and not dev_failures
+             and not missing_buckets
              and not (ood_required and unavailable and not allow))
 
     # Gate 3: one-sided overfitting gap <= 0.05 when both dev and held-out are reference-scored.
@@ -627,6 +693,7 @@ def evaluate_promotion_gates(
             "timeouts": timeouts,
             "all_feasible": not timeouts and held_all_feas and not dev_ood_failures,
             "dev_ood_failures": dev_ood_failures,
+            "dev_failures": dev_failures,
             "waived_buckets": waived,
             "held_out_score": held_score,
             "ood_buckets": ood_buckets,
@@ -1260,6 +1327,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             if not checker.is_file():
                 checker = synthesize_self_checker(problem, artifacts, backend=synth_backend)
                 shutil.copyfile(checker, workdir / "problem" / "feasibility_check.py")
+            dev.extend(_wang_development_stress(problem, workdir, gen_source, witness_source, checker,
+                                                generated_digests, previous, cfg.split_seed, families))
             frozen_refs: dict[str, reference.ReferenceEntry] = {}
             pool = public + dev + held
             eligible = sum(i.name in overrides and reference.can_override(i) for i in pool)
@@ -1332,11 +1401,17 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                     fixed = private / "comparison"
                     _copy_solver(comparison, fixed)
                     # Seed staging exposes solve.py alone. Require the exact measured package.
-                    if ((workdir / "seed/solve.py").is_file() and list(fixed.iterdir()) == [fixed / "solve.py"]
-                            and sha256_file(fixed / "solve.py") == sha256_file(workdir / "seed/solve.py")):
+                    seed_file = workdir / "seed/solve.py"
+                    if seed_file.is_file() and list(fixed.iterdir()) == [fixed / "solve.py"]:
                         public_rows = evaluate(fixed, public, serial=True)
                         if len(public_rows) == len(public) and all(r.status == "feasible" for r in public_rows):
-                            incumbent_digest = sha256_file(fixed / "solve.py")
+                            # The panel compares against the installed incumbent either way. When an
+                            # external partner is supplied, the seed itself is the cooperation base,
+                            # even if it differs from the installed incumbent.
+                            incumbent_digest = (sha256_file(seed_file) if cfg.partner_from is not None
+                                                else sha256_file(fixed / "solve.py"))
+                            if cfg.partner_from is None and sha256_file(fixed / "solve.py") != sha256_file(seed_file):
+                                incumbent_digest = None
 
                     def benchmark(cases):
                         return evaluate(fixed, cases, serial=True)
@@ -1465,6 +1540,11 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                     "dev_score", "dev_scores", "raw_dev_score", "dev_utility", "paradigm", "generation", "parent_ids"):
             if key in winner:
                 prov[key] = winner[key]
+        if os.environ.get("FORLAB_NO_PROMOTE") == "1":
+            out["promotion_locked"] = True
+            out["best"] = {"iteration": winner["iteration"], "summary": summary,
+                           "dev_score": winner["dev_score"], "held_out_score": held_score}
+            return out
         backup_root = runs_root.parent / f"{runs_root.name}-backups"
         dest = save_algorithm(slug, best.snapshot, target_root, prov, backup_root=backup_root)
         out["promoted"] = True

@@ -415,6 +415,10 @@ def test_unavailable_waiver_does_not_mask_missing_or_infeasible_dev_bucket(tmp_p
     assert not gate["ood_buckets"]["density_extreme"]
     assert gate["waived_buckets"] == ["degenerate"]
     dev[0].status = "feasible"
+    # A failed ordinary development case (infeasible, missing solution, crash) also blocks promotion.
+    blocked = _gates(tmp_path, **kwargs, cfg=cfg, dev=dev)["ood_zero_tolerance"]
+    assert not blocked["passed"] and blocked["dev_failures"] == ["regular_dev"]
+    dev[1].status = "feasible"
     assert _gates(tmp_path, **kwargs, cfg=cfg, dev=dev)["ood_zero_tolerance"]["passed"]
     held.remove(next(r for r in held if "density_extreme" in r.instance))
     gate = _gates(tmp_path, **kwargs, cfg=cfg, dev=dev)["ood_zero_tolerance"]

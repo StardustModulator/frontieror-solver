@@ -23,21 +23,25 @@ Limits (see docs/refs/docs_main_submission-format.md, "Sandbox limits"):
 
 from __future__ import annotations
 
+import ctypes
 import json
 import math
 import os
 import resource
+import select
 import shutil
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import time as _clock
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 try:
@@ -131,6 +135,89 @@ def memory_lease(capacity=None):
             _lease_owner.reset(token)
 
 
+class SolutionWatcher:
+    """Record each completed write of out/solution.json with its time since launch.
+
+    Uses inotify (close-after-write, rename-into-place, create). Snapshots are kept in memory
+    so the evaluator can check which write was the first legal solution. Observation only:
+    it never touches the solver or its files beyond reading them.
+    """
+
+    _CLOSE_WRITE, _MOVED_TO, _CREATE = 0x8, 0x80, 0x100
+    MAX_SNAPSHOTS = 4000
+    MAX_BYTES = 512 << 20
+
+    def __init__(self, outdir: Path):
+        self.outdir = Path(outdir)
+        self.events: list[tuple[float, bytes]] = []
+        self.truncated = False
+        self.ok = False
+        self._bytes = 0
+        self._stop = threading.Event()
+        self._thread = None
+        try:
+            self._libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            self._fd = self._libc.inotify_init1(os.O_NONBLOCK)
+            if self._fd < 0:
+                return
+            rc = self._libc.inotify_add_watch(self._fd, str(self.outdir).encode(),
+                                              self._CLOSE_WRITE | self._MOVED_TO | self._CREATE)
+            self.ok = rc >= 0
+        except (OSError, AttributeError):
+            self.ok = False
+
+    def start(self):
+        if self.ok:
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+        return self
+
+    def _drain(self):
+        while True:
+            try:
+                buf = os.read(self._fd, 65536)
+            except (BlockingIOError, OSError):
+                return
+            if not buf:
+                return
+            i = 0
+            while i < len(buf):
+                _wd, _mask, _cookie, ln = struct.unpack_from("iIII", buf, i)
+                name = buf[i + 16:i + 16 + ln].split(b"\0", 1)[0].decode(errors="replace")
+                i += 16 + ln
+                if name != "solution.json":
+                    continue
+                t = _clock.monotonic()
+                try:
+                    data = (self.outdir / "solution.json").read_bytes()
+                except OSError:
+                    continue
+                if len(self.events) >= self.MAX_SNAPSHOTS or self._bytes + len(data) > self.MAX_BYTES:
+                    self.truncated = True
+                    continue
+                self._bytes += len(data)
+                self.events.append((t, data))
+
+    def _run(self):
+        poll = select.poll()
+        poll.register(self._fd, select.POLLIN)
+        while not self._stop.is_set():
+            poll.poll(5)
+            self._drain()
+        self._drain()
+
+    def stop(self):
+        if self._thread is not None:
+            self._stop.wait(0.01)
+            self._stop.set()
+            self._thread.join(2)
+        if self.ok:
+            try:
+                os.close(self._fd)
+            except OSError:
+                pass
+
+
 @dataclass
 class RunResult:
     status: str  # ok | timeout | memory | tmp_limit | crash | no_solution | too_large | start_error
@@ -141,9 +228,16 @@ class RunResult:
     log_tail: str
     solution_path: str | None
     tmp_bytes: int = 0  # peak sampled size of HOME/TMPDIR
+    writes: list = field(default_factory=list)  # [(monotonic time, solution bytes)] of observed writes
+    writes_started: float | None = None  # monotonic time just before the solver was launched
+    writes_observed: bool = False  # False when inotify was unavailable
+    writes_truncated: bool = False
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        for key in ("writes", "writes_started", "writes_observed", "writes_truncated"):
+            data.pop(key, None)
+        return data
 
 
 def _make_readonly(path: Path) -> None:
@@ -323,6 +417,7 @@ def run_algorithm(
     peak = 0.0
     tmp_bytes = 0
     status, message = "ok", ""
+    watcher = SolutionWatcher(work / "out").start()
     start = time.monotonic()
     check_rss = mem_mode in ("both", "rss")
     with open(log_path, "wb") as logf:
@@ -364,6 +459,7 @@ def run_algorithm(
         # Leftover children (the sandbox tears the whole container down).
         _kill_group(pgid)
     wall = time.monotonic() - start
+    watcher.stop()
     rc = proc.returncode
     log_tail = _tail(log_path)
 
@@ -392,7 +488,9 @@ def run_algorithm(
             status, message = "no_solution", "The algorithm wrote no /work/out/solution.json"
         elif out.stat().st_size > SOLUTION_MAX_BYTES:
             status, message = "too_large", "The solution file is too large"
-    result = RunResult(status, message, wall, peak, rc, log_tail, str(out) if out.exists() else None, tmp_bytes)
+    result = RunResult(status, message, wall, peak, rc, log_tail, str(out) if out.exists() else None, tmp_bytes,
+                       writes=list(watcher.events), writes_started=start, writes_observed=watcher.ok,
+                       writes_truncated=watcher.truncated)
     if not keep:
         rmtree(work)
         result.solution_path = None
