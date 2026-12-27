@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from forlab import generators, paths
-from forlab.agent import prompts, reference, synthesis
+from forlab.agent import confirmation, prompts, reference, regimes, synthesis
 from forlab.agent.backends import (
     CLAUDE_EFFORT,
     CLAUDE_MODEL,
@@ -34,7 +34,13 @@ from forlab.agent.evolution import PARADIGMS, CandidateRecord, EvolutionaryArchi
 from forlab.agent.quicktest import MAX_QUICK_SECONDS, quick_limit
 from forlab.agent.synthesis import assert_no_leakage, split_dev_held_out, synthesize_generator, synthesize_self_checker
 from forlab.audit import audit_dir, audit_watchdog
-from forlab.evaluate import InstanceEval, deadline_profile, evaluate_problem
+from forlab.evaluate import (
+    InstanceEval,
+    deadline_profile,
+    evaluate_problem,
+    private_evaluation,
+    restore_private_details,
+)
 from forlab.pack import SKIP_NAMES, SKIP_SUFFIXES, SLUG_RE, collect
 from forlab.problems import Instance, Problem, load_problem
 from forlab.public_packet import stage_checker
@@ -84,6 +90,7 @@ class AgentConfig:
     require_watchdog: bool = True
     # Recoverable rounds compare against the live incumbent while writing to a private proposal directory.
     incumbent_root: Path | None = None
+    confirm_all: bool = False
 
     def build_backend(self, slug: str) -> Backend:
         return make_backend(
@@ -324,7 +331,8 @@ def _paired_rows(pair: dict, candidate: list[InstanceEval]) -> list[InstanceEval
             return []
         ordered = [by_name[c.instance] for c in candidate]
         for r, c in zip(ordered, candidate, strict=True):
-            if (r.public or c.public or r.reference != c.reference or r.reference_status != c.reference_status
+            if (r.problem != c.problem or r.public or c.public or r.reference != c.reference
+                    or r.reference_status != c.reference_status
                     or r.status in {"start_error", "checker_error", "skipped"}
                     or not 0 <= r.time_share <= 1 or (r.reference is not None and not math.isfinite(r.score))):
                 return []
@@ -389,7 +397,8 @@ def _raw_delta(candidate: InstanceEval, incumbent: InstanceEval, direction: str)
 
 
 def _incumbent_improvement(solver: Path, held_rows: list[InstanceEval], held_score: float | None,
-                           pair: dict | None, suite_hash: str | None, cfg: AgentConfig) -> dict:
+                           pair: dict | None, suite_hash: str | None, cfg: AgentConfig,
+                           confirmed_time_cut: float | None = None) -> dict:
     candidate = [r for r in held_rows if not r.public]
     cand_ts = mean(r.time_share for r in candidate) if candidate else None
     detail = {
@@ -425,7 +434,8 @@ def _incumbent_improvement(solver: Path, held_rows: list[InstanceEval], held_sco
         decision = mean(c.score - r.score for c, r in scored)
     else:
         decision = mean((c.status == "feasible") - (r.status == "feasible") for c, r in comparable)
-    decision_cut = mean(r.time_share - c.time_share for c, r in both_feasible)
+    decision_cut = (confirmed_time_cut if confirmed_time_cut is not None
+                    else mean(r.time_share - c.time_share for c, r in both_feasible))
     # Where official scores tie, recover the signal hidden by clipping or absent references.
     use_raw = abs(decision) < 1e-12 and raw_delta is not None
     if use_raw:
@@ -475,8 +485,9 @@ def evaluate_promotion_gates(
     allow_unavailable_ood: bool | None = None,
     paired_incumbent: dict | None = None,
     held_suite_sha256: str | None = None,
+    confirmation_review: dict | None = None,
 ) -> dict:
-    """Enforce all 5 hard gates before installation.
+    """Enforce the five promotion gates plus any predeclared confirmation veto.
 
     paired_incumbent supplies incumbent_sha256, held_suite_sha256 and serialized InstanceEval rows
     from the same holdout. A historical score alone can never authorize replacement.
@@ -514,8 +525,9 @@ def evaluate_promotion_gates(
 
     # Gate 4: compare only paired held-out measurements.
     incumbent_solver = out_root / slug / "solve.py"
-    improvement = _incumbent_improvement(incumbent_solver, held_rows, held_score, paired_incumbent,
-                                         held_suite_sha256, cfg)
+    improvement = _incumbent_improvement(
+        incumbent_solver, held_rows, held_score, paired_incumbent, held_suite_sha256, cfg,
+        confirmed_time_cut=(confirmation_review or {}).get("paired_time_share_cut"))
 
     # Gate 5: compatible, bounded solver with a daemon watchdog unless explicitly waived.
     audit_report = audit_dir(snapshot)
@@ -573,6 +585,8 @@ def evaluate_promotion_gates(
             improvement.update(passed=True, watchdog_upgrade=True,
                                incumbent_watchdog_passed=False,
                                watchdog_upgrade_tolerance=WATCHDOG_UPGRADE_TOLERANCE)
+    if confirmation_review is not None:
+        gates["confirmation"] = confirmation_review
     failed = [name for name, g in gates.items() if not g["passed"]]
     return {"passed": not failed, "failed_gates": failed, "gates": gates}
 
@@ -908,6 +922,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     runs_root = cfg.runs_root or paths.RUNS / "agent"
     run_dir = runs_root / slug / stamp
+    evidence = runs_root / ".evaluation-private" / slug / stamp
+    policy = confirmation.Policy(always=cfg.confirm_all)
     problem = load_problem(slug, tasks_dir=cfg.tasks_dir)
     requested_time_limit = cfg.time_limit
     effective_time_limit = cfg.time_limit if cfg.time_limit is not None else problem.time_limit_s
@@ -967,6 +983,14 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 synthesis_status["error"] = str(exc)
                 synthesis_status["warnings"].append(msg)
                 extra_dev, extra_held = [], []
+            coverage = regimes.augment(problem, practice, workdir, extra_dev, generated_digests,
+                                       gen_source, witness_source)
+            (artifacts / "development_coverage.json").write_text(json.dumps(coverage, indent=2))
+            if coverage.get("missing_large") or coverage.get("missing_sizes") or coverage.get("declared") is False:
+                synthesis_status["warnings"].append("Incomplete development coverage. See development_coverage.json")
+            expanded_names = [i.name for i in selected + extra_dev + frozen]
+            if len(set(expanded_names)) != len(expanded_names):
+                raise ValueError("Development variant name collision")
             # Always supplement with the 5-bucket adversarial OOD suite, including when
             # the ordinary generator succeeded and for all built-in problems.
             if cfg.ood_fallback:
@@ -1025,12 +1049,12 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             history, candidates, stopped = [], {}, "usage_limit"
             frozen_refs = {}
         else:
-            def evaluate(snapshot: Path, instances: list[Instance]) -> list[InstanceEval]:
+            def evaluate(snapshot: Path, instances: list[Instance], *, serial=False) -> list[InstanceEval]:
                 bound = reference.matching_overrides(frozen_refs, instances, checker)
                 if len(bound) != sum(i.name in frozen_refs for i in instances):
                     raise ValueError("Frozen reference inputs changed during search")
                 rows = evaluate_problem(snapshot, problem, instances, time_limit=requested_time_limit,
-                                        public=[i.name for i in public], jobs=cfg.jobs,
+                                        public=[i.name for i in public], jobs=1 if serial else cfg.jobs,
                                         skip_after_public_failure=False, checker=checker)
                 if bound:
                     rows = reference.score_against_references(rows, bound, problem.direction)
@@ -1057,11 +1081,31 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
 
         # Freeze selection before either solver sees the held-out suite.
         winner = best.entry
+        # Predeclare the confirmation policy before either solver sees the held-out suite.
+        policy.freeze(evidence)
         suite_hash = held_suite_sha256(held, cfg.split_seed)
-        held_rows = evaluate(best.snapshot, held) if held else []
+        calls = 0
+
+        def measure(snapshot, instances):
+            nonlocal calls
+            calls += 1
+            side = "candidate" if snapshot == best.snapshot else "incumbent"
+            with private_evaluation(evidence / f"{calls:04d}-{side}"):
+                return evaluate(snapshot, instances, serial=True)
+
+        held_rows = measure(best.snapshot, held) if held else []
         limits = {i.name: requested_time_limit or i.time_limit_s or problem.time_limit_s for i in held}
         paired = _paired_incumbent(incumbent, runs_root, held, held_rows, suite_hash, limits, checker,
-                                   problem.direction, evaluate)
+                                   problem.direction, measure)
+        initial = _paired_rows(paired, held_rows) if paired else None
+        held_rows, confirmed, review = confirmation.confirm(
+            held, held_rows, initial, problem.direction, policy,
+            lambda side, case: measure(best.snapshot if side == "candidate" else incumbent, [case]),
+            evidence, variable=confirmation.unstable(history, winner, near_limit=policy.near_limit))
+        if paired and confirmed:
+            paired = {**paired, "rows": [r.to_dict() for r in confirmed]}
+            if paired.get("package_sha256") != _package_sha256(incumbent):
+                review.update(passed=False, changed_package=True)
         held_scores = _scores(held_rows)
         held_score = held_scores.get("official", held_scores.get("unreferenced_feasible_rate"))
         if held_rows and not best.public_ok:
@@ -1091,10 +1135,11 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             unavailable_buckets=list(synthesis_status.get("unavailable_buckets") or []),
             held_suite_sha256=suite_hash,
             paired_incumbent=paired,
+            confirmation_review=review,
         )
         (run_dir / "promotion_gates.json").write_text(json.dumps(gate_verdicts, indent=2) + "\n")
         out["promotion_gates"] = gate_verdicts
-        if cfg.enforce_promotion_gates and not gate_verdicts["passed"]:
+        if not review["passed"] or (cfg.enforce_promotion_gates and not gate_verdicts["passed"]):
             out["blocked_candidate"] = {
                 "iteration": winner["iteration"],
                 "summary": summary,
@@ -1111,7 +1156,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             "timestamp": dt.datetime.now(dt.UTC).isoformat(), "config": _cfg_dict(cfg, winner), "run_dir": str(run_dir),
             "warm_started": history[0]["warm_started"], "seed_from": history[0]["seed_from"],
             "eval_summary": summary, **split, "held_out_instances": [i.name for i in held],
-            "eval": winner["eval"] + [r.to_dict() for r in held_rows],
+            "eval": winner["eval"] + [restore_private_details(r) for r in held_rows],
             "held_out_scores": held_scores, "held_out_score": held_score,
             "held_suite_sha256": suite_hash, "paired_incumbent_rows": paired["rows"] if paired else [],
             "reference_diagnostics": diagnostics,

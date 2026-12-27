@@ -9,7 +9,7 @@ import os
 import shutil
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -99,6 +99,29 @@ def packet_digest(folder: Path) -> str:
 
 
 @contextmanager
+def install_evidence(staged: Path, dest: Path, include_ood: bool):
+    """Restore previous replay files on any failure before the ledger commits."""
+    with ExitStack() as rollback:
+        names = ["results.json"]
+        if include_ood:
+            names.append("ood_results.json")
+        for name in names:
+            fresh, current = staged / name, dest / name
+            if not fresh.is_file() or fresh.is_symlink() or current.is_symlink():
+                raise ValueError("Expected regular replay evidence")
+            if current.exists():
+                if not current.is_file():
+                    raise ValueError("Invalid prior evidence")
+                prior = staged / f"previous-{uuid4().hex}"
+                current.rename(prior)
+                rollback.callback(prior.rename, current)
+            fresh.rename(current)
+            rollback.callback(current.rename, fresh)
+        yield
+        rollback.pop_all()
+
+
+@contextmanager
 def install_checked(proposal: Path, winner: Path):
     """Swap a workflow-produced directory and undo the swap on a checkpoint exception.
 
@@ -146,13 +169,14 @@ def snapshot_packet(folder: Path, target: Path, original: tuple[str, dict]) -> t
     return staged
 
 
-def atomic_json(path: Path, data: dict | list) -> None:
-    """Commit a complete JSON document on one filesystem, even when workers finish out of order."""
-    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as f:
+def atomic_json(path: Path, data: dict | list) -> str:
+    """Publish the exact serialized bytes and return their digest for later installation checks."""
+    payload = (json.dumps(data, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    checksum = hashlib.sha256(payload).hexdigest()
+    with tempfile.NamedTemporaryFile("wb", dir=path.parent, delete=False) as f:
         tmp = Path(f.name)
         try:
-            json.dump(data, f, indent=2, allow_nan=False)
-            f.write("\n")
+            f.write(payload)
             f.flush()
             os.fsync(f.fileno())
         except BaseException:
@@ -162,6 +186,7 @@ def atomic_json(path: Path, data: dict | list) -> None:
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+    return checksum
 
 
 def _attempt_index(directory: Path) -> dict:

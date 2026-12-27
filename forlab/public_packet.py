@@ -72,7 +72,8 @@ def declared_files(folder: Path) -> list[Path]:
     for name in names:
         rel = Path(name) if isinstance(name, str) else Path()
         if (not rel.parts or rel.is_absolute() or rel.as_posix() != name or "\\" in name
-                or rel.parts[0] in {"instance", "instances", "solution", "checker"}
+                or rel.parts[0] in {"solution", "checker"}
+                or any(p in {"instance", "instances"} for p in rel.parts) or rel.match("*_instance*.json")
                 or any(_excluded(p) for p in rel.parts)):
             raise ValueError("Invalid public dependency")
         path = folder
@@ -101,6 +102,8 @@ def checker_files(checker: Path, *, archive: bool = False, filter_links: bool = 
                 if filter_links:
                     continue
                 raise ValueError("Unexpected checker link")
+            if recursive and (path.name in {"instance", "instances"} or path.match("*_instance*.json")):
+                raise ValueError("Ambiguous public checker archive contains an instance layout")
             if recursive and path.is_dir():
                 visit(path, True)
             elif path.is_file():

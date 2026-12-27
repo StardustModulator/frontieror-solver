@@ -135,3 +135,16 @@ def test_bad_events_never_create_a_session(controller, monkeypatch, mode):
         ctl.main(["harness", "--launch", "--override-wave-guard"])
     assert not ctl.session_path("B").exists()
     assert ctl.next_turn((ctl.HERE / "DIALOGUE.md").read_text()) == (2, "B")
+
+
+def test_both_peers_may_implement(controller, monkeypatch):
+    ctl = controller
+    monkeypatch.setattr(ctl, "ROOT", ROOT)
+    monkeypatch.setattr(ctl, "HERE", ROOT / "strategist")
+    for role in ctl.ROLES:
+        for peer in ("A", "B"):
+            text = ctl.prompt(peer, role, 13)
+            assert "Review only. Do not edit files." not in text
+            assert "implement justified improvements yourself" in text
+        brief = (ROOT / "strategist" / "handoffs" / f"{role}.md").read_text()
+        assert "Review only." not in brief

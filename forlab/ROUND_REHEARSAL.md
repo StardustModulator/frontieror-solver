@@ -10,11 +10,49 @@ The local calendar in `docs/RULES.md` gives four independent Monday–Friday EST
 |---|---|---:|---:|---:|---|
 | Monday | 10/10 validated baselines | 10 × 60 min | 2 × 60 min | 12 / 6 h | Attempt all ten first. Retry distinct transient failures once. |
 | Tuesday | Repair gaps first, then probe each covered problem | 10 × 60 min | 2 × 60 min | 12 / 6 h | Keep a valid incumbent after an unsuccessful probe. Diagnose repeated parser or checker failures. |
-| Wednesday | Keep 10/10. Compare equal allocation with adaptive allocation | 10 × 60 min | 2 × 60 min | 12 / 6 h | Disable adaptive scheduling if coverage falls. Repair first. |
-| Thursday | Keep 10/10 and repeat with updated measurements | 10 × 60 min | 2 × 60 min | 12 / 6 h | Preserve verified incumbents. Retry only transient failures. |
+| Wednesday | Keep 10/10 with equal allocation | 10 × 60 min | 2 × 60 min | 12 / 6 h | Repair first. Preserve verified incumbents. |
+| Thursday | Keep 10/10 and repeat equal allocation | 10 × 60 min | 2 × 60 min | 12 / 6 h | Preserve verified incumbents. Retry only transient failures. |
 | Friday | Replay all ten and freeze by 18:00 EST | 10 × 30 min | 2 × 30 min | 6 / 3 h | Retain the last fully validated set if replay fails. Leave unresolved cases explicit. |
 
 The weekly projection is 54 worker-hours, including nine retry hours. Balanced parallel execution takes 27 elapsed hours across the week. These are planning totals. The planner reserves retry windows and does not start work, enforce preemption or automatically retry failed operations.
+
+## Development and confirmation costs
+
+Before assessing an unseen family, freeze the workflow, split and policy. Inspect `development_coverage.json`
+for missing large-scale levels or an unsupported generator. Coverage is marginal across declared controls.
+It cannot establish that all interactions occurred. Charge extra development cases on every candidate.
+The planner gives each missing level on the widest axis one slot. Its second seed can change the other
+controls when a combination is infeasible. Unused large-case retries can change one control in a
+successful combination. At capacity a replacement must preserve every previously covered level.
+Duplicate inputs and invalid classifications earn no credit.
+Synthesized variants must reach at least the smallest measured growth of the existing large development
+examples, when available. Generic routing and graph generators measure load, edges per node and weight
+balance from instance fields. These controls apply only to the additional development cases.
+
+After selection, a timeout, at least 90% time share, at least 1% raw regression relative to the larger absolute
+objective, or inconsistent development observations of the winning code trigger two fresh passes per affected
+case. Setting `AgentConfig.confirm_all` before search requests this for every case. Run both sides in alternating
+order under exclusive round capacity. Compare observed objective medians. An initial timeout needs two fresh
+successes and uses the worse candidate or better incumbent observation. A fresh failure vetoes promotion.
+Repeated observations of identical code on the same development role that cross the 90% threshold also
+trigger review. Invalid measurements veto promotion even on an otherwise fast path.
+
+For speed, subtract each candidate time share from the incumbent share on the same pass. Take the median
+of the three differences, or the smaller fresh difference after an initial timeout. Average once per jointly
+feasible role, including unchanged roles. Use `decision_time_share_reduction` for this decision. The selected
+objective observation retains its original timing for inspection. A single unusually fast pass can coincide
+with the median objective.
+
+Keep the maximum observed memory. Keep private measurements, original work trees and logs separate from
+solver feedback. Each private checker record includes elapsed seconds, status and violation count. Checker
+failure text stays out of returned private measurements. Restrict access to the archive and budget storage
+for all attempts.
+
+At a limit of L seconds, reserve up to 4L solver seconds per flagged pair, or 2L for a first candidate,
+plus checking and startup inside the main slot. At 60 seconds this adds up to four serial minutes per pair.
+Other round evaluations wait during confirmation. Recompute admission from measured pipeline costs and
+exclusive time before relying on the balanced estimate. Cut discretionary exploration first. Never skip
+confirmation to fit a slot. Retain the verified incumbent if a replacement cannot finish.
 
 ## Admission and recovery
 
@@ -31,7 +69,11 @@ For each comparable public development suite, freeze a baseline and retain its i
 
 Equal allocation remains the default. The experimental Wednesday and Thursday policy reserves one exploration slot and divides the sum of the last two nonnegative utility gains by their combined charged hours. Failed probes have zero gain and consume their elapsed time. Discount repeats by dividing by one plus the number already assigned that day. Allow at most two main slots per problem per day and one in a batch. Use `observe_batch` with synthetic traces to refresh measurements only after each batch. Replay equal allocation with the same observation protocol and record any overrun as a deadline failure.
 
-The reported 40-trace comparison failed the diminishing-return criterion. Keep equal allocation. For the next offline experiment, freeze 80 fresh paired traces per worker count (one and two), twenty each for steady, diminishing, delayed and noisy gains. Vary the charged duration and introduce independent shifts in demand. Rotate transient and persistent failures across roles. Freeze initial incumbents, outcomes by role and attempt, seeds and charged budgets. Record deadlines and retries, including unused reserves. Compare equal and pooled allocation with a marginal-gain predictor that discounts repeated successes and falls back to equal allocation with insufficient observations. Include an ablation with the same repeat cap and feedback timing. Require at least 5% higher median aggregate lift than equal allocation at both concurrency levels, no family median regression, no lost coverage, no additional missed deadlines and no repeated validated completions on recovery. If control lift is zero, report absolute delta and withhold a relative-gain claim.
+The turn 12 peer report covers 160 synthetic traces per worker count. Pooled allocation lost ground on
+diminishing returns at both worker counts and sometimes skipped roles. Keep equal allocation. To change
+the default, require at least 5% higher median aggregate lift at both concurrency levels, no family median
+regression, no lost coverage, no additional missed deadlines and no repeated validated completions on recovery.
+If control lift is zero, report absolute delta and withhold a relative-gain claim.
 
 ## Autonomous replay checklist
 

@@ -15,7 +15,9 @@ checklist are in [ROUND_REHEARSAL.md](ROUND_REHEARSAL.md).
    writes its proposal into a separate directory on the winner filesystem.
    Recheck the proposal, previous winner and public input identities before
    installation. Keep all output, backup and input locations separate.
-3. A checkpoint exception rolls back the directory swap. A hard machine stop
+3. The harness checks installed replay files against the exact bytes serialized
+   from the verdicts. It rechecks the artifact hashes before crediting a cache hit.
+   A checkpoint exception rolls back both the directory swap and replay files. A hard machine stop
    between renames can still leave a missing winner or an unrecorded proposal.
    Inspect the completion, package and sibling backup directory before resuming
    after such a stop. Backups live in `.<winner-root-name>-round-backups` beside
@@ -29,11 +31,10 @@ checklist are in [ROUND_REHEARSAL.md](ROUND_REHEARSAL.md).
 
 Read `dev_margin_fraction` and `dev_deadlines` in development history. Round
 summaries expose aggregate `replay_deadlines` for primary and requested OOD
-replays. A 10% or smaller remaining fraction triggers review. It is a scheduling
-heuristic. A timeout consumes its budget, while a skipped row provides no timing
-measurement. Preserve the existing failure gates.
+replays. A 10% or smaller remaining fraction flags deadline risk. A timeout
+consumes its budget, while a skipped row provides no timing measurement.
 
-For a separately authorized confirmation, reserve two additional sequential
+For an authorized agent run, reserve two additional sequential
 candidate and incumbent pairs per disputed role. Four runs at a 60-second limit
 require up to four minutes of solver time plus checker and harness overhead.
 Alternate evaluation order and hold CPU assignment and input, checker and
@@ -42,14 +43,7 @@ promote on a successful retry. Use fresh development seeds to extend missing
 regimes, such as low versus high resource utilization, before a new search.
 Keep all private inputs, identifiers and diagnostics outside solver feedback.
 
-## Next allocation test
+## Allocation policy
 
-Keep equal allocation as the control. Predeclare 160 fresh matched traces per
-worker count, crossing four return families, identical or heterogeneous initial
-rates, and zero or one initial measurement, with ten seeds per cell. Rotate
-role labels, vary occupied time, introduce independent demand shifts and inject
-interrupted recovery. Give all policies the same feedback timing, retry reserve,
-repeat cap and charged budget. Report distinct roles revisited and wasted budget
-alongside median gains. Require at least 5% lift at each worker count, no family
-median loss, full recoverable coverage, zero repeated verified completions and
-no additional missed deadlines. Report absolute changes for zero controls.
+Use equal allocation after coverage repairs. The [round rehearsal](ROUND_REHEARSAL.md)
+records the latest comparison, the decision criteria and the confirmation budget.

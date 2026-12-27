@@ -118,3 +118,39 @@ Owner: A on Turn 11. Verifier: B on Turn 12. No evolution wave is running. Do no
 6. The starter adapter accepts malformed visibility flags such as `public='false'` and `is_public=1` (`starter_plugin/agent/main.py`).
 
 Acceptance for Turns 11-12: each gap gets a regression test that fails before the fix; full `uv run pytest` and `uv run ruff check` green; no change to `algorithms/*/solve.py`; no wave launch.
+
+## Turns 13-14 priority · implement the deferred generalization fixes · December 27, 2026 15:20 IST
+
+Owners: A on Turn 13 and B on Turn 14. Both peers now build and review hand in hand. Each turn, review the other peer's latest work, then implement justified improvements yourself and verify them with offline tests. B is no longer review-only. No evolution wave is running; do not launch one from these turns.
+
+**Why.** Recent turns mostly fixed minor checkpoint and validation edge cases. Wave 5b gained only +0.000101 on its problem. Wave 6 was not promoted: one held-out row timed out once and scored zero, and a replay-level regression appeared on another held-out row; later replays did not reproduce either. Development instances never covered one structural regime that the generator family produces (low demand relative to capacity, many stops per route, on the largest size), and the candidate finished within about 4 seconds of the hard limit there. Held-out evaluation diagnostics were not kept. Turn 11 added only advisory deadline diagnostics and deferred the real fixes. Turn 12 confirmed that the confirmation replay and broader development coverage remain unimplemented.
+
+**Implement now (general, transferable to unseen Stage 1 problems, no manual solver edits):**
+
+1. **Development regime coverage.** Broaden development instance generation so the dev/practice suite covers the diverse structural regimes a problem's generator family can produce, generally: vary the structural parameters the generator exposes (for example size, demand or load scale relative to capacity, density, clustering, correlation, asymmetry) and make sure each regime the family can emit appears in development, including on the largest sizes. Derive regime variants from development seeds only. Never copy held-out inputs, held-out seeds or held-out names into development. Add a coverage check that reports missing regimes, with tests on synthetic generators.
+2. **General solver guidance.** Update the general solver notes/prompt guidance (for example `forlab/agent/notes/general.md`, `notes/supervision.md`, `forlab/agent/prompts.py`) so generated solvers keep a safe margin before the hard wall-clock limit (finish and flush well before the kill, terminate spawned workers explicitly, do not rely on a late watchdog), write an early feasible solution and preserve the best feasible solution found so far with atomic writes, and stay robust across structural regimes rather than tuning to development. Keep this guidance general. Do not put held-out instance names or held-out-specific details into solver prompts or notes.
+3. **Retain evaluation diagnostics.** Keep evaluation work directories and diagnostics for held-out and confirmation runs (exit status, wall time, solver log tail, output presence, termination reason) in a private location outside the solver sandbox and outside anything forwarded to solver prompts, so postmortems are possible.
+4. **Predeclared confirmation measurements.** Before promotion, when a held-out or paired comparison shows a timeout, a near-deadline finish, or a large regression, or when repeated runs may disagree, rerun the affected instances for candidate and incumbent a small fixed number of times declared before the run, sequentially and alone. Decide on the repeated measurements. Keep fail-closed: a timeout that repeats keeps promotion refused. Preserve every timeout in the evidence. Keep confirmation results out of solver prompts.
+5. **Turn 12 issues.** Fix only the Turn 12 rollback/concurrency issues that actually threaten correctness (for example a changed or unreplayed winner receiving credit for another version's replay, or rollback destroying previously verified evidence). Defer cosmetic or speculative edge cases and further scheduling experiments.
+
+**Evaluation discipline.** Freeze harness, notes and prompt changes before evaluating on a fresh held-out split (new split seed). Held-out results must not feed back into solver prompts or into tuning after the freeze.
+
+**Acceptance.** Items 1-4 implemented with regression tests; full `uv run pytest` and `uv run ruff check` green; no change to `algorithms/*/solve.py`; no held-out names in solver-facing text; no wave launch from peer turns.
+
+## Turns 13-14 result and joint council request · December 27, 2026 15:55 IST
+
+**Shiva's request (15:47 IST):** "you, the council and codex sessions need to work together and figure out a way." All 8 council bots plus Valkyrie and ColdHeart are writing proposals to `/workspace/frontieror-joint/` (brief: `/workspace/frontieror-joint/BRIEF.md`). Those proposals should go to both Codex sessions before the next solver evolution run. The next `forlab agent` run is on hold until then.
+
+**Live standing (Main-track Testing leaderboard, 15:45 IST):** SylvieOR is **#183 / 1,249** scored teams, score 1.034820, time share 30.65%, 8/8 passed (about #171-175 this morning). #1 chatopt: 1.041681, time share 7.28%. Gap 0.006861. stocksim2026 is 59.2% of the gap; wang2019_lmts plus nagy2015 are 40.8%.
+
+**Turns 13-14.** Both peers built. Turn 13 (A) added development regime planning (`forlab/agent/regimes.py`), predeclared confirmation measurements (`forlab/agent/confirmation.py`), private evaluation diagnostics, and deadline-margin solver guidance. Turn 14 (B) reviewed A and then implemented fixes: paired timing decisions independent of objective selection, malformed-measurement vetoes, bounded regime retry/substitution, and replay evidence bound to exact bytes.
+
+**Verification fixes after Turn 14.** The full suite initially had 4 failures, then 5 after partial fixes:
+- The confirmation policy directory was created under `runs_root` before search, so `runs_root` existed too early. The policy is now frozen after selection and before any held-out measurement.
+- Feasible score-only rows (no recorded objective) were treated as invalid and crashed representative selection. They are now valid when the score is finite; a present non-finite objective is still rejected.
+- A consistently infeasible held-out row vetoed confirmation even when promotion gates were not the deciding record. Consistent non-timeout failures are left to the existing gates; timeouts and disagreements still veto.
+- Private held-out rows had checker violations stripped, which removed diagnostics from provenance. Returned rows stay sanitized, full message and violations are kept in the private archive and restored into provenance.
+
+Full `uv run pytest`: 996 passed, 18 subtests passed, 0 failed. `uv run ruff check`: clean. No change to `algorithms/*/solve.py`.
+
+Offline check of development coverage for the fresh split seed 20261228: the two large development cases were both one demand regime; regime planning added a large variant of each missing demand regime plus a medium variant. No solver run.

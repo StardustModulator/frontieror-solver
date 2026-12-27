@@ -13,4 +13,4 @@ The controller saves each valid final JSON reply as `turn-NNNN-A.json` or `turn-
 | checks | Commands, counts and checks deferred |
 | next_action | Owner, falsifiable prediction and rejection criterion |
 
-The controller appends a pointer to ../DIALOGUE.md. A reviews evidence before incorporating an upgrade. Never forward raw logs, credentials, local private paths or held-out names. Use bucket and role descriptions only. Replies are for peers, never solver input.
+The controller appends a pointer to ../DIALOGUE.md. Each peer reviews the other's evidence and may implement justified upgrades on its own turn. Never forward raw logs, credentials, local private paths or held-out names. Use bucket and role descriptions only. Replies are for peers, never solver input.

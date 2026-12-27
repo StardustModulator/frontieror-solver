@@ -178,7 +178,10 @@ def _greedy_feasible(inst):
     return True
 
 
-def generate(seed: int, size: str = "medium") -> dict:
+DEV_AXES = {"num_users": (32, 36, 40), "spatial_layout": tuple(LAYOUTS)}
+
+
+def generate(seed: int, size: str = "medium", *, development=None) -> dict:
     if size not in SIZES:
         raise ValueError(f"unknown size {size!r}")
     rng = random.Random(seed)
@@ -186,6 +189,9 @@ def generate(seed: int, size: str = "medium") -> dict:
     if size == "large":
         n = rng.choice([32, 36, 36, 40])
     layout = "uniform" if size == "tiny" else rng.choice(LAYOUTS)
+    if development:
+        n = development.get("num_users", n)
+        layout = development.get("spatial_layout", layout)
     L = 30 if st == "a" else 45
     for _attempt in range(50):
         pairs = _points(rng, layout, n)

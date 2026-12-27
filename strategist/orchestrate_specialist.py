@@ -97,9 +97,11 @@ def prompt(peer: str, role: str, turn: int) -> str:
     for path in (HERE / "BOARD.md", ROOT / brief):
         if not path.read_text().startswith(NORTH_STAR + "\n"):
             raise ValueError("Missing North Star on board or brief")
-    duty = ("Challenge the evidence and propose a falsifiable change. Review only. Do not edit files."
-            if peer == "B" else
-            "Review B's proposals. Apply only justified harness, test or new note changes within this brief.")
+    other = "B" if peer == "A" else "A"
+    duty = (f"You and peer {other} build hand in hand. First review peer {other}'s latest work and the current diff, "
+            "then implement justified improvements yourself in the harness, generators, tests, solver notes, prompts "
+            "or coordination files, and verify them with offline tests. Do not limit yourself to proposals: "
+            "leave working code and tests for the other peer to review on its next turn.")
     goal = goal_text()
     return f"""{NORTH_STAR}
 

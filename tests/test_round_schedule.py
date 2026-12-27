@@ -3,6 +3,7 @@
 import json
 import threading
 from collections import Counter
+from contextlib import contextmanager
 from itertools import permutations
 from pathlib import Path
 from types import SimpleNamespace
@@ -425,10 +426,17 @@ def test_checker_named_packet_never_stages_unrelated_files(tmp_path):
     assert {p.name for p in stage.iterdir()} == {"feasibility_check.py", "costs.py"}
 
 
-def test_ambiguous_checker_tree_fails_before_staging(tmp_path):
+@pytest.mark.parametrize("layout", ["instances", "assets/instance", "assets/nested/instances",
+                                    "assets/nested/example_instance.json"])
+def test_ambiguous_checker_tree_fails_before_staging(tmp_path, layout):
     folder = packet(tmp_path, "demo")
     archive = folder / "checker"
-    (archive / "instances").mkdir()
+    nested = archive / layout
+    nested.parent.mkdir(exist_ok=True, parents=True)
+    if nested.suffix:
+        nested.touch()
+    else:
+        nested.mkdir()
     for check in (lambda: round_state.packet_digest(folder),
                   lambda: stage_checker(archive, tmp_path / "dest"),
                   lambda: reference.checker_helpers_sha256(archive / "feasibility_check.py")):
@@ -474,7 +482,7 @@ def test_failed_attempt_is_charged_but_cannot_certify_completion(rehearsal, stat
 
 
 @pytest.mark.parametrize("fault", ["source", "snapshot", "replay", "gate", "checkpoint", "success",
-                                   "proposal_changed", "proposal_missing", "concurrent_winner"])
+                                   "proposal_changed", "proposal_missing", "concurrent_winner", "installed_changed"])
 def test_winner_is_provisional_until_recovery_checks_pass(rehearsal, affinity, monkeypatch, fault):
     root, out = rehearsal
     source = packet(root, "demo")
@@ -517,6 +525,16 @@ def test_winner_is_provisional_until_recovery_checks_pass(rehearsal, affinity, m
     monkeypatch.setattr(rounds, "evaluate_problem", replay)
     if fault == "checkpoint":
         monkeypatch.setattr(round_state, "checkpoint", Mock(side_effect=OSError()))
+    if fault == "installed_changed":
+        install = round_state.install_checked
+
+        @contextmanager
+        def drift(proposal, winner):
+            with install(proposal, winner):
+                old.write_text("changed after replay")
+                yield
+
+        monkeypatch.setattr(round_state, "install_checked", drift)
 
     def run():
         return rounds.run_round(root, out, solve=True, backend="mock", out_root=winners, resume_key="safe")
@@ -529,6 +547,72 @@ def test_winner_is_provisional_until_recovery_checks_pass(rehearsal, affinity, m
     assert (out / "demo" / "completion.json").exists() == success
     if success:
         assert run()["resumed_problems"] == 1 and seen == ["prior"]
+
+
+@pytest.mark.parametrize("fault", ["changed", "failed", "checkpoint", "changed_results"])
+def test_retained_replay_preserves_previous_completion(rehearsal, affinity, monkeypatch, fault):
+    root, out = rehearsal
+    packet(root, "demo")
+    winners = out / "mock"
+    tag = winners / "demo" / "tag.txt"
+    tag.parent.mkdir(parents=True)
+    tag.write_text("first")
+    real = Path.is_file
+    monkeypatch.setattr(Path, "is_file", lambda p: p == tag.with_name("solve.py") or real(p))
+    monkeypatch.setattr(loop, "_package_sha256", lambda folder: (folder / "tag.txt").read_text())
+    monkeypatch.setattr(loop, "_load_incumbent_metrics", lambda *_: (None, None))
+    monkeypatch.setattr(loop, "run_agent", Mock(return_value={
+        "blocked_candidate": {"failed_gates": ["incumbent_improvement"]}}))
+    calls = []
+
+    def replay(folder, problem, **kwargs):
+        calls.append(folder)
+        rows = [row(i.name, len(calls), 1, "max") for i in problem.instances]
+        if len(calls) == 2:
+            if fault == "changed":
+                tag.write_text("second")
+            if fault == "failed":
+                rows[0].status = "timeout"
+            if fault == "checkpoint":
+                monkeypatch.setattr(round_state, "checkpoint", Mock(side_effect=OSError()))
+            if fault == "changed_results":
+                install = round_state.install_evidence
+
+                @contextmanager
+                def drift(staged, dest, include_ood):
+                    with install(staged, dest, include_ood):
+                        (dest / "results.json").write_text("[]")
+                        yield
+
+                monkeypatch.setattr(round_state, "install_evidence", drift)
+        return rows
+
+    monkeypatch.setattr(rounds, "evaluate_problem", replay)
+
+    def run(key):
+        return rounds.run_round(root, out, solve=True, backend="mock", out_root=winners, resume_key=key)
+
+    assert run("prior")["passed_problems"] == 1
+    files = [out / "demo" / name for name in ("completion.json", "results.json")]
+    original = [p.read_bytes() for p in files]
+    assert run("replacement")["failed_problems"] == 1
+    assert original == [p.read_bytes() for p in files]
+    tag.write_text("first")
+    assert run("prior")["resumed_problems"] == 1 and len(calls) == 2
+
+
+def test_both_replay_files_roll_back_together(tmp_path):
+    staged = tmp_path / "new"
+    staged.mkdir()
+    files = ("results.json", "ood_results.json")
+    for name in files:
+        (staged / name).write_text("new")
+        (tmp_path / name).write_text("prior")
+    with pytest.raises(OSError):
+        with round_state.install_evidence(staged, tmp_path, True):
+            assert all((tmp_path / name).read_text() == "new" for name in files)
+            raise OSError("checkpoint")
+    assert all((tmp_path / name).read_text() == "prior" for name in files)
 
 
 @pytest.mark.parametrize("flags", [{"public": "false"}, {"is_public": 1}, {"public": None},
@@ -652,7 +736,7 @@ def test_undeclared_sidecar_rejected_before_hashing(tmp_path, monkeypatch, subdi
 
 
 @pytest.mark.parametrize("fault", ["empty", "partial", "overlap", "missing", "duplicate", "failure",
-                                   "agent_gate", "public_gap", "exception", "complete"])
+                                   "agent_gate", "public_gap", "exception", "installed_drift", "complete"])
 def test_requested_ood_needs_current_complete_evidence(rehearsal, affinity, monkeypatch, fault):
     root, out = rehearsal
     packet(root, "demo")
@@ -675,15 +759,28 @@ def test_requested_ood_needs_current_complete_evidence(rehearsal, affinity, monk
         suite.unavailable_buckets.append(synthesis.OOD_BUCKETS[-1])
     if fault == "overlap":
         suite.held_out[0] = suite.dev[0]
+    if fault == "installed_drift":
+        install = round_state.install_evidence
+
+        @contextmanager
+        def drift(staged, destination, include_ood):
+            with install(staged, destination, include_ood):
+                artifact.write_text("[{}]")
+                yield
+
+        monkeypatch.setattr(round_state, "install_evidence", drift)
     monkeypatch.setattr(synthesis, "synthesize_ood_suite", Mock(return_value=suite))
     monkeypatch.setattr(loop, "run_agent", Mock(return_value={
         "best": {"path": str(algorithms / "demo")},
         "promotion_gates": {"gates": {"ood_zero_tolerance": {"passed": fault != "agent_gate"}}}}))
 
-    def evaluate(algo, problem, instances=None, **kwargs):
+    def simulate_replay(algo, problem, instances=None, **kwargs):
         if instances is None:
+            assert evaluate._private_root.get() is None
             public = [row(i.name, 1, 1, "max") for i in problem.instances]
             return public[:-1] if fault == "public_gap" else public
+        archive = evaluate._private_root.get()
+        assert archive.parent == out / ".evaluation-private" / "demo"
         if fault == "exception":
             raise TimeoutError()
         results = [row(i.name, 1, 1, "max") for i in instances]
@@ -695,7 +792,7 @@ def test_requested_ood_needs_current_complete_evidence(rehearsal, affinity, monk
             results[-1].status = "timeout"
         return results
 
-    monkeypatch.setattr(rounds, "evaluate_problem", evaluate)
+    monkeypatch.setattr(rounds, "evaluate_problem", simulate_replay)
 
     def run():
         return rounds.run_round(root, out, workers=1, solve=True, out_root=algorithms,
@@ -706,8 +803,11 @@ def test_requested_ood_needs_current_complete_evidence(rehearsal, affinity, monk
     assert (dest / "completion.json").exists() == (fault == "complete")
     if fault in ("empty", "partial", "overlap"):
         assert first["problems"]["demo"]["ood_replay"] == "unavailable"
+    if fault == "installed_drift":
+        assert artifact.read_text() == "[]" and not (dest / "results.json").exists()
     assert run()["resumed_problems"] == int(fault == "complete")
     if fault == "complete":
+        assert len(list((out / ".evaluation-private/demo").iterdir())) == 1
         artifact.write_text("[]")
         assert run()["resumed_problems"] == 0
 
@@ -982,6 +1082,34 @@ def test_public_replay_resume_requires_bound_results_and_published_checker(rehea
     state["manifest"] = "two"
     assert run()["resumed_problems"] == 0
     assert not (out / "local" / "completion.json").exists()
+
+
+def test_mutation_while_reading_completion_cannot_authorize_reuse(rehearsal, monkeypatch, affinity):
+    root, out = rehearsal
+    packet(root, "demo")
+    state = {"manifest": "verified"}
+    replay = Mock(return_value={"status": "ok", "verification": "published"})
+    monkeypatch.setattr(rounds, "_evaluate", replay)
+    monkeypatch.setattr(rounds, "_artifacts", lambda *args: state["manifest"])
+
+    def run():
+        return rounds.run_round(root, out, workers=1, resume_key="stable")
+
+    assert run()["published_passes"] == 1
+    read = round_state.read_completed
+
+    def changed(*args):
+        saved = read(*args)
+        state["manifest"] = "changed"
+        return saved
+
+    with monkeypatch.context() as patch:
+        patch.setattr(round_state, "read_completed", changed)
+        failed = run()
+        assert failed["published_passes"] == failed["resumed_problems"] == 0
+        assert failed["failed_problems"] == 1
+    state["manifest"] = "verified"
+    assert run()["resumed_problems"] == replay.call_count == 1
 
 
 def test_failure_status_beats_optimistic_score(rehearsal):

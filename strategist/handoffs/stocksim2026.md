@@ -6,7 +6,7 @@
 
 # Stochastic inventory and shared activation
 
-**Role** `stocksim2026` · Round 2 · A assigns, B reviews
+**Role** `stocksim2026` · Round 2 · A and B both review and implement in alternating turns
 
 ## Hypothesis
 
@@ -18,7 +18,7 @@ Design correlated demand, branching and scarcity regimes with certified feasible
 
 ## Constraints
 
-Review only. No solver execution, manual solver or provenance edits, live data access, submissions, secrets, held-out inputs, private identifiers, destructive operations, branch changes or process signals. Respect the Wave 5b freeze. Use only gpt-6.3-astra with xhigh reasoning. Only the forlab agent workflow may generate solver revisions.
+Both peers A and B review and implement. No solver execution, manual solver or provenance edits, live data access, submissions, secrets, held-out inputs, private identifiers, destructive operations, branch changes or process signals. Respect the Wave 5b freeze. Use only gpt-6.3-astra with xhigh reasoning. Only the forlab agent workflow may generate solver revisions.
 
 ## Acceptance criteria
 

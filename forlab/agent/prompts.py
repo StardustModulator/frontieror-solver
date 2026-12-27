@@ -16,6 +16,9 @@ These requirements override any looser timing advice in notes or parent solvers.
 - Record t0 = time.monotonic() immediately after importing time, BEFORE heavy imports and JSON parsing.
   Use the actual --time-limit in seconds. Set deadline = t0 + time_limit - max(3.5, 0.08 * time_limit).
   Exit with code 0 by this deadline. A process alive at the external limit scores 0 even with a solution on disk.
+  Treat deadline as an outer ceiling. Stop search by t0 + min(0.80 * time_limit, 0.90 * (deadline - t0)).
+  Flush the best validated solution and reap workers by min(deadline, t0 + 0.88 * time_limit).
+  Increase reserves for expensive replay or serialization. Skip search if only fallback time remains.
 - Read notes/supervision.md. Keep a lightweight parent in charge of the output and deadline. Isolate
   native optimization in a killable spawned child. A daemon watchdog thread cannot preempt a GIL-holding
   native call. Once the parent has saved a legal fallback, arm a daemon watchdog in the parent to call
@@ -31,6 +34,8 @@ These requirements override any looser timing advice in notes or parent solvers.
   publish the incumbent and exit 0 immediately to win the time_share tiebreak.
 - Runtime regime router: inspect instance structure (n, m, density, tightness, T) at runtime and dispatch
   Exact MIP/CP-SAT (small/structured), Matheuristic (medium), or Incremental Metaheuristic (large/dense).
+  Stress large cases at both extremes of load, density, skew, correlation and asymmetry when applicable.
+  Use measured work and remaining time to switch methods. Never specialize to practice seeds or filenames.
 - Check time.monotonic() inside every expensive loop. Cap native solver time, use short batches and keep
   the last valid incumbent if improvement fails.
 - NEVER import highspy and ortools in the same Python process (duplicate HiGHS C++ symbols crash or corrupt
@@ -161,11 +166,7 @@ def load_formulation_notes(formulation: str | None = None) -> str:
     notes = Path(__file__).with_name("notes")
     if name in FORMULATIONS:
         return (notes / f"{name}.md").read_text(encoding="utf-8")
-    # Use the current guard in place of the older deadline in the shared general note.
-    general = (notes / "general.md").read_text(encoding="utf-8")
-    return general.replace("T0 = time.time()", "T0 = time.monotonic()").replace(
-        "limit - max(3, 0.07*limit)", "time_limit - max(3.5, 0.08 * time_limit)"
-    )
+    return (notes / "general.md").read_text(encoding="utf-8")
 
 
 def build_paradigm_prompt(paradigm: str, formulation: str | None = None, *, base_prompt: str = "") -> str:
@@ -237,6 +238,9 @@ Cover all 5 adversarial OOD regimes:
 - "tight_cliff": tight feasibility cliff (1.01x-1.05x witness capacity / budget slack).
 - "numeric_scale": numerical-scale shifts (1e-3x and 1e4x respecting integer/float schema types).
 
+Declare DEVELOPMENT_REGIMES as a literal tuple of 2 to 8 short lowercase identifiers for contrasting
+structural modes supported by generate(regime=...) even at large scale. Implement classify_development(data)
+using measured features such as load, density or clustering. Never add labels to instance data.
 Support scales tiny, small, medium and large. Match schema types, index bases, dimensions, units,
 correlations and numeric ranges. Return only instance fields from generate() (never expose the witness
 to the solver). Test JSON round trips, schema consistency, witness checker feasibility, repeatability and

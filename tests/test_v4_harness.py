@@ -598,7 +598,7 @@ def test_timeout_cannot_authorize_score_speed_or_watchdog_promotion(tmp_path, ot
 
 
 def test_timeout_not_reused_from_cache(case):
-    cfg, incumbent, _, evaluations = case
+    cfg, incumbent, held, evaluations = case
     original = evaluations.side_effect
 
     def timed_out(folder, problem, instances, **kwargs):
@@ -608,8 +608,12 @@ def test_timeout_not_reused_from_cache(case):
 
     evaluations.side_effect = timed_out
     for _ in range(2):
-        assert not run_agent(SLUG, cfg, Editor())["promoted"]
-    assert evaluations.call_count == 6
+        result = run_agent(SLUG, cfg, Editor())
+        assert not result["promoted"]
+        review = result["promotion_gates"]["gates"]["confirmation"]
+        assert not review["passed"] and review["timeouts"] == 3 * len(held)
+    # Each run incurs dev + two initial passes and four uncached measurements per flagged row.
+    assert evaluations.call_count == 2 * (3 + 4 * len(held))
 
 
 def test_failed_row_cannot_grant_a_speed_win(tmp_path):

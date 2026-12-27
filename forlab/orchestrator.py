@@ -12,22 +12,30 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, replace
 from pathlib import Path
-from threading import BoundedSemaphore
+from uuid import uuid4
 
 from forlab import paths, round_state
 from forlab.agent import loop, synthesis
 from forlab.api import redact
-from forlab.evaluate import CpuSlots, InstanceEval, deadline_profile, evaluate_problem, round_memory, summarize
+from forlab.evaluate import (
+    CpuSlots,
+    InstanceEval,
+    deadline_profile,
+    evaluate_problem,
+    private_evaluation,
+    round_memory,
+    summarize,
+)
 from forlab.problems import Instance, Problem, load_problem
 from forlab.public_packet import public_index
-from forlab.sandbox import MEMORY_LIMIT_MB
+from forlab.sandbox import MEMORY_LIMIT_MB, RoundCapacity
 from forlab.scoring import normalize_direction
 
 Solver = Callable[[Path, Path], dict | float | None]
 
 
 @contextmanager
-def _pipeline_slot(pool: CpuSlots, capacity: BoundedSemaphore | None = None):
+def _pipeline_slot(pool: CpuSlots, capacity: RoundCapacity | None = None):
     """Lease one CPU pair across synthesis, nested evaluation and replay on Linux.
 
     Setting affinity for the calling worker thread also scopes future child threads
@@ -152,17 +160,18 @@ def _matches(slug: str, expected: list[Instance], results: list[InstanceEval]) -
             and {(r.problem, r.instance) for r in results} == {(slug, n) for n in names})
 
 
-def _write_results(path: Path, results: list[InstanceEval]) -> None:
+def _write_results(path: Path, results: list[InstanceEval]) -> str:
     rows = [r.to_dict() for r in results]
     for row in rows:
         row["message"] = redact(row["message"])
         row["violations"] = [redact(v) for v in row["violations"]]
-    round_state.atomic_json(path, rows)
+    return round_state.atomic_json(path, rows)
 
 
 def _evaluate(
     folder: Path, output: Path, algo_root: Path | None, time_limit: int | None, slots: CpuSlots,
     agent_config: loop.AgentConfig | None, include_ood: bool = False,
+    *, private_root: Path | None = None,
 ) -> dict:
     slug = folder.name
     algo = (algo_root or paths.ALGORITHMS) / slug
@@ -230,13 +239,16 @@ def _evaluate(
         raise FileNotFoundError(f"Missing {algo / 'solve.py'}")
     if not checker.is_file():
         checker = synthesis.synthesize_self_checker(problem, output)
+    replay_binding = None
+    if agent_config and agent_config.incumbent_root is not None:
+        replay_binding = (algo, proposal_digest or loop._package_sha256(algo))
     results = evaluate_problem(algo, problem, time_limit=time_limit, jobs=1, slots=slots, checker=checker)
     if not _matches(slug, problem.instances, results):
         raise ValueError("Missing, duplicate or unexpected replay results")
-    _write_results(output / "results.json", results)
+    results_digest = _write_results(output / "results.json", results)
     stats = summarize(results)["problems"][slug]
     ood_feasible = False if include_ood else agent_ood_ok
-    evidence = {"replay_deadlines": {"primary": deadline_profile(results)}}
+    evidence = {"results_sha256": results_digest, "replay_deadlines": {"primary": deadline_profile(results)}}
     if include_ood:
         evidence["ood_replay"] = "skipped"
     if include_ood and stats["all_feasible"]:
@@ -245,19 +257,20 @@ def _evaluate(
             if not _complete_suite(suite):
                 evidence["ood_replay"] = "unavailable"
             else:
-                ood_res = evaluate_problem(
-                    algo, problem, suite.held_out, time_limit=time_limit, jobs=1, slots=slots,
-                    skip_after_public_failure=False, checker=checker,
-                )
+                archive = (private_root or output / ".evaluation-private") / slug / uuid4().hex
+                with private_evaluation(archive):
+                    ood_res = evaluate_problem(
+                        algo, problem, suite.held_out, time_limit=time_limit, jobs=1, slots=slots,
+                        skip_after_public_failure=False, checker=checker,
+                    )
                 if not _matches(slug, suite.held_out, ood_res):
                     evidence["ood_replay"] = "incomplete"
                 else:
                     path = output / "ood_results.json"
                     evidence["replay_deadlines"]["ood"] = deadline_profile(ood_res)
-                    _write_results(path, ood_res)
+                    evidence["ood_results_sha256"] = _write_results(path, ood_res)
                     passed = all(r.status == "feasible" for r in ood_res)
                     evidence["ood_replay"] = "passed" if passed else "failed"
-                    evidence["ood_results_sha256"] = round_state.file_digest(path)
                     ood_feasible = passed and agent_ood_ok is not False
         except Exception:
             evidence["ood_replay"] = "error"
@@ -270,6 +283,8 @@ def _evaluate(
            "verification": "published" if problem.checker.is_file() else "local"}
     if proposal_digest is not None:
         out["proposal_digest"] = proposal_digest
+    if replay_binding:
+        out["replay_binding"] = replay_binding
     if ood_feasible is not None:
         out["ood_feasible"] = ood_feasible
     if agent_held_out_score is not None:
@@ -372,10 +387,9 @@ def run_round(
         # Mock dispatch has no model session. Keep full sandbox reservations for evaluation,
         # including reference generation and nested agent evaluations, even in a mock round.
         solver_slots = _admit(workers, available, MEMORY_LIMIT_MB)
-        capacity = None
+        capacity = RoundCapacity(solver_slots)
         if cfg and cfg.backend == "mock":
             admitted = _admit(workers, available, max(1, math.ceil(cfg.max_rss_mb)))
-            capacity = BoundedSemaphore(solver_slots)
         elif cfg:
             admitted = _admit(workers, available, max(MEMORY_LIMIT_MB, cfg.min_mem_mb))
         else:
@@ -408,6 +422,8 @@ def run_round(
             dest = output / folder.name
             dest.mkdir(exist_ok=True)
             ledger = dest / "completion.json"
+            replay_dir = dest
+            binding = None
             identity = None
             proposal = None
             roots = []
@@ -429,6 +445,8 @@ def run_round(
                             and not round_state.contradicts_completion(charges(folder), saved.get("attempt_id"))):
                         if round_state.packet_state(folder) != original:
                             raise ValueError("Public packet changed during recovery")
+                        if roots and _artifacts(dest, roots, include_ood) != artifacts:
+                            raise ValueError("Winner or replay results changed during recovery")
                         return {**saved, "resumed": True, "runtime_s": 0.0}
                 attempt = round_state.begin_attempt(charges(folder))
             with tempfile.TemporaryDirectory(dir=dest) if campaign else nullcontext() as tmp:
@@ -448,8 +466,18 @@ def run_round(
                         settings = replace(cfg, tasks_dir=packet.parent, out_root=Path(staging),
                                            incumbent_root=cfg.out_root)
                 if solver_fn is None:
+                    if campaign:
+                        replay_dir = Path(resources.enter_context(tempfile.TemporaryDirectory(dir=dest)))
+                        if not cfg and (roots[0] / "solve.py").is_file():
+                            binding = (roots[0], loop._package_sha256(roots[0]))
                     with _pipeline_slot(pool, capacity) as slots:
-                        result = _evaluate(packet, dest, algorithms, time_limit, slots, settings, include_ood)
+                        options = {"private_root": output / ".evaluation-private"} if include_ood else {}
+                        result = _evaluate(packet, replay_dir, algorithms, time_limit, slots, settings, include_ood,
+                                           **options)
+                    if campaign and cfg:
+                        binding = result.get("replay_binding")
+                    if binding and loop._package_sha256(binding[0]) != binding[1]:
+                        raise ValueError("Replayed package changed during evaluation")
                 else:
                     result = solver_fn(packet, dest)
                 if campaign and round_state.packet_state(packet) != staged:
@@ -461,7 +489,7 @@ def run_round(
                 raise ValueError("Invalid problem score")
             status = result.get("status", "error" if result.get("error") else "ok")
             if status in round_state.COMPLETE and (result.get("error") or result.get("ood_feasible") is False
-                                                   or (include_ood and not _verified_ood(result, dest))):
+                                                   or (include_ood and not _verified_ood(result, replay_dir))):
                 status = "failed"
             row = {"status": redact(str(status)), "score": score}
             if solver_fn is None:
@@ -481,6 +509,7 @@ def run_round(
                 row["attempt_id"] = attempt.stem
                 if round_state.packet_state(folder) != original:
                     raise ValueError("Public packet changed during evaluation")
+            installation = nullcontext()
             if (proposal is not None and row["status"] == "ok"
                     and (proposal.exists() or "proposal_digest" in result)):
                 expected = result.get("proposal_digest")
@@ -492,16 +521,22 @@ def run_round(
                     raise ValueError("Incumbent changed during evaluation")
                 if round_state.packet_state(folder) != original:
                     raise ValueError("Public packet changed before installation")
-                with round_state.install_checked(proposal, winner):
-                    artifacts = _artifacts(dest, roots, include_ood)
-                    if not artifacts or round_state.packet_state(folder) != original:
-                        raise ValueError("Incomplete or changed recovery evidence")
-                    round_state.checkpoint(ledger, identity, artifacts, row)
-            elif identity and row["status"] in round_state.COMPLETE and row.get("verification") != "local":
-                artifacts = _artifacts(dest, roots, include_ood)
-                if not roots or artifacts:
+                installation = round_state.install_checked(proposal, winner)
+                binding = (winner, expected)
+            if identity and row["status"] in round_state.COMPLETE and row.get("verification") != "local":
+                evidence = (round_state.install_evidence(replay_dir, dest, include_ood)
+                            if binding else nullcontext())
+                with installation, evidence:
+                    artifacts = _artifacts(dest if binding else replay_dir, roots, include_ood)
+                    if roots and not artifacts:
+                        raise ValueError("Incomplete recovery evidence")
                     if round_state.packet_state(folder) != original:
                         raise ValueError("Public packet changed before checkpoint")
+                    if binding and (binding[0] not in roots or loop._package_sha256(binding[0]) != binding[1]):
+                        raise ValueError("Winner differs from replayed package")
+                    if binding and (round_state.file_digest(dest / "results.json") != result.get("results_sha256")
+                                    or (include_ood and not _verified_ood(row, dest))):
+                        raise ValueError("Installed results differ from replay verdicts")
                     round_state.checkpoint(ledger, identity, artifacts, row)
             state = "complete" if row["status"] in round_state.COMPLETE else "failed"
         except (Exception, SystemExit) as exc:

@@ -12,11 +12,17 @@ import numpy as np
 SIZES = {"tiny": (8, 12, 10), "small": (25, 50, 100), "medium": (50, 50, 500), "large": (50, 50, 1500)}
 
 
-def generate(seed: int, size: str = "medium") -> dict:
+DEV_AXES = {"capacity_factor": (1.2, 1.5, 2.0), "variance_level": ("normal", "high")}
+
+
+def generate(seed: int, size: str = "medium", *, development=None) -> dict:
     rng = np.random.default_rng(seed)
     nf, nc, ns = SIZES[size]
-    cap_factor = float(rng.choice([1.2, 1.5, 2.0]))
-    variance = str(rng.choice(["normal", "high"]))
+    cap_factor = float(rng.choice(DEV_AXES["capacity_factor"]))
+    variance = str(rng.choice(DEV_AXES["variance_level"]))
+    if development:
+        cap_factor = development.get("capacity_factor", cap_factor)
+        variance = development.get("variance_level", variance)
     std_lo, std_hi = (0.1, 0.3) if variance == "normal" else (0.2, 0.4)
     fx, fy = rng.uniform(0, 100, nf), rng.uniform(0, 100, nf)
     cx, cy = rng.uniform(0, 100, nc), rng.uniform(0, 100, nc)

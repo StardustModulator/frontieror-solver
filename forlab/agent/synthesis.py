@@ -838,7 +838,11 @@ def synthesize_generator(problem: Problem, out_dir: Path, backend: Backend | Non
                 "feasible solution for any generated instance. Support all 5 adversarial OOD regimes: "
                 "degenerate, scale_up, density_extreme, tight_cliff, numeric_scale. Preserve schema, ID "
                 "relationships, feasibility and matrix dimensions. Generate distinct deterministic medium (5x) "
-                f"and large ({limit}x) instances relative to tiny_instance.json. Embed any data needed.")
+                f"and large ({limit}x) instances relative to tiny_instance.json. Embed any data needed. "
+                "Declare DEVELOPMENT_REGIMES as a literal tuple of 2 to 8 short lowercase identifiers for "
+                "contrasting structural modes supported by generate(regime=...) at large scale. Implement "
+                "classify_development(data) returning the mode measured from actual instance fields. Vary "
+                "load, density, clustering, correlations or asymmetry as applicable. Never add label fields.")
             source = _backend_source(backend, problem, tiny, filename, instructions)
             source, examples = test(source, from_backend=True)
         except _SYNTHESIS_ERRORS as exc:
