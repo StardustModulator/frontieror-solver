@@ -87,16 +87,17 @@ def _sample(row):
 
 def _representative(rows, direction, challenger):
     """Keep an observed objective and its timing. Compare speed separately across paired passes."""
-    feasible = [r for r in rows if r.status == "feasible"]
-    if (len(feasible) < 2 or rows[0].status not in ("feasible", "timeout")
-            or any(r.status != "feasible" for r in rows[1:])):
+    # Only an incumbent can establish a baseline after an initial timeout.
+    recovered = not challenger and rows[0].status == "timeout"
+    feasible = rows[1:] if recovered else rows[:]
+    if len(feasible) < 2 or any(r.status != "feasible" for r in feasible):
         return None
     if not all(map(_valid_measurement, rows)):
         return None
     sign = 1 if normalize_direction(direction) == "min" else -1
     # Score-only feasible rows (no recorded objective) rank by score, where higher is always better.
     feasible.sort(key=lambda r: (sign * r.objective if _finite(r.objective) else -r.score, r.time_share))
-    selected = feasible[1 if len(feasible) == 3 or challenger else 0]
+    selected = feasible[0 if recovered else 1]
     # Max RSS is a hard constraint even if it occurred on a different repetition.
     return replace(selected, peak_rss_mb=max(r.peak_rss_mb for r in rows))
 

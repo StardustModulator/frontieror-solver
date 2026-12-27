@@ -2,8 +2,9 @@
 
 ## Contract and robustness (never score 0)
 - Record T0 = time.monotonic() before heavy imports. The ceiling is T0 + time_limit - max(3.5, 0.08 * time_limit).
-  Aim to stop search by 80% and finish validation, atomic publication and worker shutdown by 88%, earlier
-  when the ceiling or measured work requires it. A run still alive at the limit scores 0 even with output.
+  Stop search early enough for measured replay and atomic write time, worker shutdown and scheduling slack.
+  Keep conservative full-size estimates until measured and increase reserves when plans grow.
+  A run still alive at the limit scores 0 even with output.
 - Check the largest scale under both light and heavy load, sparse and dense structure, skew and clustering.
   Bound work by measured cost per pass, including reconstruction. Avoid practice-specific thresholds.
 - Write a feasible solution to --output as early as possible, then overwrite it atomically (tmp file in the same

@@ -2,16 +2,18 @@
 
 import json
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from forlab import evaluate
-from forlab.agent import difficulty, loop, prompts, reference
-from forlab.agent.backends import BackendResult
+from forlab.agent import difficulty, loop, prompts, reference, synthesis
+from forlab.agent.backends import MOCK_WATCHDOG, STUB, BackendResult
+from forlab.cli import main
 from forlab.generators import perishable
-from forlab.problems import Instance
+from forlab.problems import Instance, Problem
 
 
 def case(folder, name):
@@ -359,6 +361,8 @@ def test_profile_only_forwards_known_bounded_numbers(tmp_path):
     profile.write_text(json.dumps(dict(branch="repair", first_s=0.2, model_s=-1, last_gain_s=30,
                                        search_s=True, replay_s="ignore", arbitrary="ignore", gap_pct=3)))
     assert evaluate.practice_profile(tmp_path, 10) == "self-report repair first_s=0.2 gap_pct=3"
+    profile.write_text(json.dumps(dict(replay_s=0.8, write_s=0.12, shutdown_s=0.3)))
+    assert evaluate.practice_profile(tmp_path, 10) == "self-report replay_s=0.8 write_s=0.12 shutdown_s=0.3"
     for malformed in ("{", "[]" * 1024, '{"branch":"untrusted", "model_s":NaN}'):
         profile.write_text(malformed)
         assert evaluate.practice_profile(tmp_path, 10) == ""
@@ -442,3 +446,479 @@ def test_prompt_contract_limits_portfolio_and_requires_a_global_proof():
     assert "global certificate" in prompts.PARADIGM_GUIDANCE["exact_mip"]
     assert "generate_difficult" in prompts.build_generator_synthesis_prompt("sample", "public", "{}")
     assert prompts.CAPACITY_CONTROL in prompts.build_generator_synthesis_prompt("sample", "public", "{}")
+
+
+@pytest.mark.parametrize("direction,sign", [("min", 1), ("max", -1)])
+def test_family_balance_protects_single_original_against_many_capped_wins(tmp_path, direction, sign):
+    cases = [case(tmp_path, name) for name in ("original", "a", "b", "c", "d")]
+    p = panel(tmp_path, [], lambda batch: [result(i.name, sign * 100) for i in batch], direction)
+    p.bind(cases)
+    p.families.update(dict.fromkeys("abcd", "challenge"))
+
+    def selection(costs, failed=False):
+        rows = [result(i.name, sign * value) for i, value in zip(cases, costs, strict=True)]
+        if failed:
+            rows[0] = replace(rows[0], status="timeout", objective=None)
+        assert all(row.score == 2 for row in rows)
+        return p.selection(rows, loop._rescore({"id": rows}, direction, dict.fromkeys(p.identities, 100))["id"])
+
+    ordinary = selection([80, 100, 100, 100, 100])
+    many = selection([100, 80, 80, 80, 80])
+    assert ordinary["utility"] == pytest.approx(many["utility"])
+    loss = selection([101, 1, 1, 1, 1])
+    assert loss["worst_loss"] == pytest.approx(1 / 101)
+    assert ordinary["utility"] > loss["utility"] > selection([100, 1, 1, 1, 1], failed=True)["utility"]
+    assert loss["utility"] > selection([120, 1, 1, 1, 1])["utility"]
+
+
+def test_cooperation_uses_frozen_seed_and_best_complement_in_isolation(tmp_path):
+    work, output = tmp_path / "workspace", tmp_path / "snapshots"
+    (work / "candidate").mkdir(parents=True)
+    (work / "seed").mkdir()
+    output.mkdir()
+    seed = work / "seed/solve.py"
+    seed.write_text("# frozen")
+    cases = [case(tmp_path, name) for name in ("original", "a", "b", "c")]
+    p = panel(tmp_path, [], lambda batch: [result(i.name, 100) for i in batch])
+    p.bind(cases)
+    p.families.update(dict.fromkeys("abc", "challenge"))
+    p.incumbent_digest = loop.sha256_file(seed)
+    calls = []
+
+    class Synthetic:
+        name = "mock"
+
+        def run(self, prompt, workdir, **kwargs):
+            calls.append(prompt)
+            child = workdir / "candidate/solve.py"
+            if len(calls) == 3:
+                # Mutable workspace history cannot replace either frozen input.
+                seed.write_text("# changed")
+                (work / "iter-2/solve.py").write_text("# changed")
+            if len(calls) == 4:
+                assert work != workdir
+                assert child.read_text() == (workdir / "seed/solve.py").read_text() == "# frozen"
+                assert (workdir / "iter-2/solve.py").read_text() == "# 2"
+                assert not (workdir / "iter-1").exists() and not (workdir / "iter-3").exists()
+                assert not list(workdir.glob("prompt-*"))
+                for term in ("seed/solve.py", "iter-2/solve.py", "two isolated spawned", "one thread each",
+                             "adopts a better shared plan", "fully replay", "one worker on tiny", "Reap both"):
+                    assert term in prompt
+            child.write_text(f"# {len(calls)}")
+            return BackendResult("ok", True)
+
+    def measure(snapshot, batch):
+        costs = {"iter-1": [100] * 4, "iter-2": [60, 130, 130, 130], "iter-3": [100, 77, 77, 77],
+                 "iter-4": [60, 77, 77, 77]}.get(snapshot.name, [101] * 4)
+        return [result(c.name, v) for c, v in zip(batch, costs, strict=True)]
+
+    cfg = loop.AgentConfig(iterations=2, population_size=3, evolutionary=True, time_limit=10)
+    history, candidates, stopped = loop._search(cfg, loop._CheckedBackend(Synthetic(), []), work, output,
+                                                loop.SEED_NOTE, "min", measure, cases, panel=p)
+    assert stopped is None and len(calls) == 6
+    assert sum(prompts.COOPERATION in text for text in calls) == 1
+    coop = history[3]
+    assert coop["parent_ids"] == ["seed", "iter-2"]
+    assert coop["cooperative_opportunity"] == pytest.approx(0.2)
+    assert coop["input_sha256"] == {"seed": p.incumbent_digest, "iter-2": history[1]["solve_py_sha256"]}
+    assert history[1]["key"] < history[2]["key"] < coop["key"]
+    assert max(candidates, key=lambda k: candidates[k].entry["key"]) == "iter-4"
+    assert loop._write_archive(candidates, cfg, work).best_candidate().id == "iter-4"
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_external_partner_cooperates_first_but_never_enters_confirmation(tmp_path, monkeypatch, failed):
+    cases = [case(tmp_path, name) for name in ("tiny_instance", "private_one", "private_two")]
+    problem = Problem("maxcut", tmp_path, "min", instances=cases)
+    problem.checker.write_text("# simulated checker")
+    monkeypatch.setattr(loop, "load_problem", lambda *a, **kw: problem)
+    partner = tmp_path / "external"
+    cfg = loop.AgentConfig(partner_from=str(partner), out_root=tmp_path / "out", runs_root=tmp_path / "runs",
+                           evolutionary=True, iterations=2, population_size=1, min_mem_mb=0, confirm_all=True,
+                           held_out=0, ood_fallback=False, use_frozen_references=False)
+    (dev,), (held,) = synthesis.split_dev_held_out(cases, seed=cfg.split_seed)
+    incumbent = cfg.out_root / problem.slug
+    incumbent.mkdir(parents=True)
+    (incumbent / "solve.py").write_text("# incumbent")
+    partner.mkdir()
+    (partner / "solve.py").write_text("# donor")
+    (partner / "helper.py").write_text("# frozen helper")
+    (partner / "provenance.json").write_text(json.dumps({"private": held.name}))
+    evaluations = []
+
+    def measure(snapshot, problem, batch, **kwargs):
+        evaluations.append((snapshot.name, [i.name for i in batch]))
+        if snapshot.name == "partner":
+            assert snapshot != partner and not (snapshot / "provenance.json").exists()
+            (partner / "helper.py").write_text("# changed after staging")
+        # The donor outranks both children, which both improve the incumbent.
+        cost = {"partner": 40, "iter-1": 90, "iter-2": 80}.get(snapshot.name, 100)
+        return [replace(result(i.name, cost), public=i.public, reference=None, score=None) for i in batch]
+
+    monkeypatch.setattr(loop, "evaluate_problem", measure)
+    calls = []
+
+    class Editor:
+        name = "offline"
+
+        def run(self, prompt, workdir, **kwargs):
+            calls.append(prompt)
+            assert held.name not in prompt and prompts.COOPERATION in prompt
+            assert "Do not rewrite from scratch" not in prompt
+            assert (workdir / "candidate/solve.py").read_text() == (workdir / "seed/solve.py").read_text()
+            if len(calls) == 1:
+                assert evaluations[-1] == ("partner", ["tiny_instance", dev.name])
+                assert "partner/solve.py" in prompt and "lift=+60.0000%" in prompt
+                assert (workdir / "partner/helper.py").read_text() == "# frozen helper"
+                assert not (workdir / "partner/provenance.json").exists()
+            else:
+                assert "iter-1/solve.py" in prompt and not (workdir / "partner").exists()
+            if failed:
+                return BackendResult("failed", False)
+            (workdir / "candidate/solve.py").write_text(MOCK_WATCHDOG + STUB + f"# child {len(calls)}")
+            return BackendResult("ok", True)
+
+    out = loop.run_agent(problem.slug, cfg, Editor())
+    run = Path(out["workdir"])
+    assert (run / "partner/helper.py").read_text() == "# frozen helper"
+    assert [batch for key, batch in evaluations if key == "partner"] == [["tiny_instance", dev.name]]
+    confirmed = [key for key, batch in evaluations if held.name in batch]
+    if failed:
+        assert not confirmed and not out["promoted"] and out["best"] is None
+        return
+    assert confirmed.count("iter-2") == 3 and set(confirmed) == {"iter-2", problem.slug}
+    assert out["promoted"] and out["best"]["iteration"] == 2
+    assert (incumbent / "solve.py").read_text().endswith("# child 2")
+    first, second = json.loads((run / "history.json").read_text())
+    assert not first["warm_started"] and not first["fresh_start"]
+    assert first["parent_ids"] == ["seed", "partner"] and second["parent_ids"] == ["seed", "iter-1"]
+    assert first["input_sha256"]["partner"] == loop.sha256_file(run / "partner/solve.py")
+
+
+def test_partner_without_initial_gain_keeps_warm_start_and_replays_challenges(tmp_path, make_algo):
+    work, artifacts = tmp_path / "work", tmp_path / "snapshots"
+    (work / "candidate").mkdir(parents=True)
+    (work / "seed").mkdir()
+    artifacts.mkdir()
+    seed = work / "seed/solve.py"
+    seed.write_text("# seed")
+    cases = [case(tmp_path, "base")]
+    p = panel(tmp_path, [case(tmp_path, "challenge")], lambda batch: [result(i.name, 100) for i in batch])
+    p.bind(cases)
+    p.incumbent_digest = loop.sha256_file(seed)
+    cfg = loop.AgentConfig(partner_from=str(make_algo("# donor")), evolutionary=True,
+                           iterations=1, population_size=1, time_limit=10)
+
+    def measure(snapshot, batch):
+        cost = 70 if snapshot.name == "partner" else 90
+        return [replace(result(i.name, 100 if i.name == "base" else cost), reference=None, score=None)
+                for i in batch]
+
+    provider = SimpleNamespace(name="offline", run=Mock(return_value=BackendResult("ok", True)))
+    history, candidates, _ = loop._search(cfg, loop._CheckedBackend(provider, []), work, artifacts,
+                                          loop.SEED_NOTE, "min", measure, cases, panel=p)
+    assert history[0]["warm_started"] and prompts.COOPERATION not in provider.run.call_args.args[0]
+    donor = candidates["partner"]
+    assert donor.pairwise == {"base": 1, "challenge": 1}
+    assert donor.entry["paired_dev"]["wins"] == 1 and donor.entry["paired_dev"]["matched"] == 2
+    assert donor.entry["dev_utility"] > history[0]["dev_utility"]
+    assert [row["instance"] for row in donor.entry["eval"]] == ["base", "challenge"]
+
+
+def test_external_partner_requires_solver_and_checks_helper_files(tmp_path, make_algo):
+    with pytest.raises(ValueError, match="solve.py"):
+        loop._stage_partner(tmp_path / "missing", tmp_path, [])
+    partner = make_algo("# donor")
+    (partner / "helper.py").write_text("# private_case")
+    with pytest.raises(ValueError, match="Private identifier"):
+        loop._stage_partner(partner, tmp_path, ["private_case"])
+
+
+def test_guidance_is_run_local_utf8_and_subject_to_prompt_guard(tmp_path):
+    problem = Problem("synthetic", tmp_path, "min")
+    cfg = loop.AgentConfig(time_limit=10)
+    original = loop._task(problem, cfg, tmp_path, [])
+    guidance = tmp_path / "guidance.md"
+    text = "Preserve α and {capacity} in the local repair."
+    guidance.write_text(text, encoding="utf-8")
+    task = loop._task(problem, replace(cfg, guidance_file=guidance), tmp_path, [])
+    assert task == original + "\n\n## Additional development guidance\n" + text
+    assert loop._task(problem, cfg, tmp_path, []) == original
+    backend = loop._CheckedBackend(Mock(), ["private_case"])
+    guidance.write_text("inspect private_case", encoding="utf-8")
+    with pytest.raises(ValueError, match="held-out"):
+        backend.run(loop._task(problem, replace(cfg, guidance_file=guidance), tmp_path, []), tmp_path)
+    backend.provider.run.assert_not_called()
+
+
+def test_agent_and_round_forward_partner_and_guidance(monkeypatch, tmp_path):
+    agent = Mock(return_value={"best": {"iteration": 1}})
+    run = Mock(return_value={"failed_problems": 0})
+    monkeypatch.setattr(loop, "run_agent", agent)
+    monkeypatch.setattr("forlab.orchestrator.run_round", run)
+    options = ["--partner-from", "external", "--guidance-file", "notes.md"]
+    assert main(["agent", "maxcut", *options]) == 0
+    assert main(["round-run", "--round-dir", str(tmp_path), "--solve", *options]) == 0
+    for cfg in (agent.call_args.args[1], run.call_args.kwargs["agent_config"]):
+        assert cfg.partner_from == "external" and cfg.guidance_file == Path("notes.md")
+
+
+def test_private_indexes_prevent_reusing_practice_and_held_draws_in_both_generators(tmp_path, monkeypatch):
+    cfg = loop.AgentConfig(backend="mock", iterations=1, held_out=1, held_out_size="small",
+                           out_root=tmp_path / "out", runs_root=tmp_path / "runs", min_mem_mb=0)
+    tiny = case(tmp_path, "tiny_instance")
+    tiny.path.write_text('{"cost": 1}')
+    problem = Problem("maxcut", tmp_path, "min", instances=[tiny])
+    problem.checker.write_text("# simulated checker")
+    monkeypatch.setattr(loop, "load_problem", lambda *a, **kw: problem)
+    private = cfg.runs_root / ".evaluation-private" / problem.slug
+    for key, cost in (("practice", 11), ("held", 22)):
+        record = private / f"prior-{key}"
+        record.mkdir(parents=True)
+        data = {"practice": [], "held": []}
+        data[key].append(synthesis._digest({"cost": cost}).hex())
+        (record / "case-digests.json").write_text(json.dumps(data))
+
+    # Both generators draw the old practice and held cases before a fresh holdout.
+    monkeypatch.setattr(loop.generators, "make", Mock(side_effect=[{"cost": v} for v in (11, 22, 33, 44, 55)]))
+    monkeypatch.setattr(synthesis, "_certify_ood_instance", lambda *a, **kw: True)
+    monkeypatch.setattr(synthesis, "_deterministic_ood_variant",
+                        Mock(side_effect=[{"cost": v} for v in (11, 22, *range(66, 86))]))
+    monkeypatch.setattr(loop, "evaluate_problem", lambda folder, problem, batch, **kw: [
+        replace(result(i.name, 100), public=i.public) for i in batch])
+    out = loop.run_agent(problem.slug, cfg)
+    record = private / Path(out["workdir"]).name / "case-digests.json"
+    held = set(json.loads(record.read_text())["held"])
+    assert len(held) == 1 + len(synthesis.OOD_BUCKETS)
+    assert held.isdisjoint(synthesis._digest({"cost": v}).hex() for v in (11, 22))
+    assert held.issuperset(synthesis._digest({"cost": v}).hex() for v in (33, 66))
+
+
+def test_density_splits_remain_distinct_when_dense_weights_are_reserved(tmp_path):
+    tiny = case(tmp_path, "tiny_instance")
+    data = {"n": 3, "weights": [2, 3, 7], "budget": 6}
+    tiny.path.write_text(json.dumps(data))
+    problem = Problem("fresh", tmp_path, "max", instances=[tiny])
+    reserved = {synthesis._digest({**data, "weights": [1, 1, 1]})}
+    suite = synthesis.synthesize_ood_suite(problem, tmp_path / "suite", reserved_digests=reserved)
+    density = [i for i in suite.dev + suite.held_out if i.name.startswith("ood_density_extreme_")]
+    assert len({loop._case_digest(i.path) for i in density}) == 2
+    assert all(min(json.loads(i.path.read_text())["weights"]) > data["budget"] for i in density)
+
+
+@pytest.mark.parametrize("name", ["notes", "quicktest.py"])
+def test_fresh_island_rejects_redirected_workspace_inputs(tmp_path, name):
+    work = tmp_path / "workspace"
+    (work / "seed").mkdir(parents=True)
+    (work / "seed/solve.py").write_text("# unrelated parent")
+    target = work / ("seed" if name == "notes" else "seed/solve.py")
+    (work / name).symlink_to(target)
+    backend = Mock()
+    backend.run.return_value = BackendResult("ok", True)
+    with pytest.raises(ValueError, match="symbolic link"):
+        loop._fresh_island(backend, "synthetic", work, None)
+    backend.run.assert_not_called()
+
+
+@pytest.mark.parametrize("complement", [False, True])
+def test_tied_islands_can_still_complement_the_incumbent(tmp_path, complement):
+    work, output = tmp_path / "workspace", tmp_path / "snapshots"
+    (work / "candidate").mkdir(parents=True)
+    (work / "seed").mkdir()
+    output.mkdir()
+    seed = work / "seed/solve.py"
+    seed.write_text("# frozen")
+    cases = [case(tmp_path, name) for name in ("ordinary", "stress")]
+    p = panel(tmp_path, [], lambda batch: [result(i.name, 100) for i in batch])
+    p.bind(cases)
+    p.incumbent_digest = loop.sha256_file(seed)
+    calls = []
+
+    class Synthetic:
+        name = "mock"
+
+        def run(self, prompt, workdir, **kwargs):
+            calls.append(prompts.COOPERATION in prompt)
+            (workdir / "candidate/solve.py").write_text(f"# island {len(calls)}")
+            return BackendResult("ok", True)
+
+    def measure(snapshot, batch):
+        costs = [90 if complement else 100, 120]
+        if snapshot.name == "iter-3":
+            costs = [90, 100]
+        return [result(c.name, v) for c, v in zip(batch, costs, strict=True)]
+
+    cfg = loop.AgentConfig(iterations=2, population_size=2, evolutionary=True, time_limit=10)
+    history, _, stopped = loop._search(cfg, loop._CheckedBackend(Synthetic(), []), work, output,
+                                      loop.SEED_NOTE, "min", measure, cases, panel=p)
+    assert history[1]["development_spread"]["saturated"]
+    if complement:
+        assert calls == [False, False, True, False]
+        assert history[2]["parent_ids"] == ["seed", "iter-1"]
+        assert history[2]["development_selection"]["tier"] == 2
+        assert stopped is None
+    else:
+        assert calls == [False, False]
+        assert stopped == "development_saturated"
+
+
+@pytest.mark.parametrize("distinct", [False, True])
+def test_first_feasible_donors_compare_helpers_even_with_shared_launcher(tmp_path, distinct):
+    work, output = tmp_path / "workspace", tmp_path / "snapshots"
+    (work / "candidate").mkdir(parents=True)
+    output.mkdir()
+    cases = [case(tmp_path, "practice")]
+    p = panel(tmp_path, [])
+    p.bind(cases)
+    calls = []
+
+    class Synthetic:
+        name = "mock"
+
+        def run(self, prompt, workdir, **kwargs):
+            calls.append(prompts.COOPERATION in prompt)
+            if calls[-1]:
+                assert not (workdir / "seed").exists()
+                assert (workdir / "iter-1/search.py").read_text() == "# first"
+                assert (workdir / "iter-2/search.py").read_text() == "# second"
+            (workdir / "candidate/solve.py").write_text("# shared launcher")
+            label = "# second" if len(calls) == 2 and distinct else "# first"
+            (workdir / "candidate/search.py").write_text(label)
+            return BackendResult("ok", True)
+
+    def measure(snapshot, batch):
+        return [result(c.name, 100 if snapshot.name == "iter-1" else 80) for c in batch]
+
+    cfg = loop.AgentConfig(iterations=2, population_size=2, evolutionary=True, time_limit=10)
+    history, _, _ = loop._search(cfg, loop._CheckedBackend(Synthetic(), []), work, output, "", "min",
+                                 measure, cases, panel=p)
+    assert history[0]["solve_py_sha256"] == history[1]["solve_py_sha256"]
+    assert calls == [False, False, distinct, False]
+    if distinct:
+        assert history[2]["parent_ids"] == ["iter-1", "iter-2"]
+
+
+def test_no_cooperation_on_contaminated_or_unmatched_comparisons(tmp_path):
+    p = panel(tmp_path, [], lambda batch: [result(i.name, 10) for i in batch])
+    p.bind([case(tmp_path, "practice")])
+    p.incumbent_digest = "frozen"
+    good = result("practice", 8)
+    bad = replace(result("public", 1), public=True, status="timeout")
+
+    def donor(rows, digest="new"):
+        return {"trial": SimpleNamespace(dev=rows, entry=dict(solve_py_sha256=digest, key=(1,)))}
+
+    for invalid in (donor([good, bad]), donor([]), donor([good], "frozen"),
+                    donor([replace(good, status="timeout")]), donor([result("practice", 12)])):
+        assert p.complement(invalid, "frozen") is None
+    assert not p.complement(donor([good]), "mismatch")
+    assert p.complement(donor([good]), "frozen")[:2] == ("seed", "trial")
+    p.anchors.clear()
+    assert not p.complement(donor([good]), "frozen")
+
+
+def test_unseen_large_draws_and_stresses_keep_originals_and_require_witnesses(tmp_path, monkeypatch):
+    public = replace(case(tmp_path, "public"), is_public=True)
+    original = case(tmp_path, "original")
+    task = SimpleNamespace(slug="synthetic", instances=[public], text=lambda _: "{}")
+
+    def payload(seed, count=12):
+        return dict(n=count, costs=[seed + 1] * count, demand=[3] * count, capacity=1000)
+
+    public.path.write_text(json.dumps(payload(0, 1)))
+    original.path.write_text(json.dumps(payload(7)))
+    before = original.path.read_bytes()
+    seen = []
+
+    def draw(source, seed, size, timeout):
+        assert size == "large" and source == "generator" and seed not in seen
+        seen.append(seed)
+        if len(seen) == 1:
+            return payload(7)
+        if len(seen) == 3:
+            return payload(seed, 6)
+        return payload(seed)
+
+    monkeypatch.setattr(difficulty.synthesis, "_call_generate", draw)
+    monkeypatch.setattr(difficulty.synthesis, "_trial", lambda *args: {"objective_value": 1})
+    checked = []
+
+    def checker(path, instance, solution, timeout):
+        checked.append(json.loads(instance.read_text()))
+        assert json.loads(solution.read_text())["objective_value"] == 1
+        return SimpleNamespace(feasible=len(checked) != 3, objective=1)
+
+    monkeypatch.setattr(difficulty, "run_checker", checker)
+    events, reserved = [], {difficulty.synthesis._digest(payload(7))}
+    additions = list(difficulty.expand_large(task, tmp_path / "checker.py", tmp_path, reserved,
+                                             "generator", "witness", events, [original]))
+    assert original.path.read_bytes() == before
+    assert len(additions) == 8 and len(reserved) == 9
+    assert len(seen) == 11 and len(checked) == 9
+    assert all("rejected_large" in event for event in events)
+    assert [role for _, role in additions] == ["native"] * 3 + [
+        "stress/" + b for b in difficulty.synthesis.OOD_BUCKETS]
+    values = {family: json.loads(c.path.read_text()) for c, family in additions}
+    scaled = values.pop("stress/scale_up")
+    assert scaled["n"] == len(scaled["costs"]) == len(scaled["demand"]) == 24
+    assert all(type(v) is int for v in scaled["costs"] + scaled["demand"])
+    assert all(data["n"] == 12 for data in values.values())
+    assert values["stress/tight_cliff"]["capacity"] < 1000
+    assert values["stress/density_extreme"]["demand"] != [3] * 12
+
+
+def test_large_matrix_expansion_preserves_the_default_public_recipe():
+    data = {"n": 2, "costs": [[10, 12], [14, 16]], "scale": "large"}
+    schema = {"properties": {"scale": {"enum": ["medium", "large"]}}}
+    variant = difficulty.synthesis._deterministic_ood_variant
+    default = variant(data, schema, "scale_up", 23)
+    scaled = variant(data, schema, "scale_up", 23, scale_factor=2)
+    assert default["n"] == 10 and default["scale"] == "medium"
+    assert scaled["n"] == 4 and scaled["scale"] == "large"
+    assert len(scaled["costs"]) == 4 and all(len(row) == 4 for row in scaled["costs"])
+    assert all(type(cost) is int for row in scaled["costs"] for cost in row)
+    assert any(row[:2] != row[2:] for row in scaled["costs"])
+    assert data["n"] == 2 and default == variant(data, schema, "scale_up", 23)
+
+
+def test_cost_only_change_cannot_claim_structural_growth(tmp_path, monkeypatch):
+    public = replace(case(tmp_path, "public"), is_public=True)
+    public.path.write_text(json.dumps(dict(n=1, costs=[1])))
+    task = SimpleNamespace(slug="synthetic", instances=[public], text=lambda _: "{}")
+    monkeypatch.setattr(difficulty.synthesis, "_call_generate",
+                        lambda source, seed, size, timeout: dict(n=12, costs=[seed] * 12))
+    monkeypatch.setattr(difficulty.synthesis, "OOD_BUCKETS", ("scale_up",))
+    monkeypatch.setattr(difficulty.synthesis, "_scale",
+                        lambda data, *args: dict(data, costs=[1] * data["n"]))
+    certify = Mock()
+    monkeypatch.setattr(difficulty, "_certify", certify)
+    events = []
+    additions = list(difficulty.expand_large(task, None, tmp_path, set(), "generator", "witness", events, []))
+    assert [family for _, family in additions] == ["native"] * 3
+    assert certify.call_count == 3
+    assert len(events) == 3 and events[-1] == {"unavailable_large": "stress/scale_up"}
+
+
+def test_bounded_tree_expansion_preserves_depth_and_witness(tmp_path, monkeypatch):
+    public = replace(case(tmp_path, "public"), is_public=True)
+    public.path.write_text(json.dumps(perishable.generate(0, 0)))
+    large = case(tmp_path, "native")
+    original = perishable.generate(1, 2)
+    large.path.write_text(json.dumps(original))
+    problem = SimpleNamespace(slug="synthetic", instances=[public], text=lambda _: "{}")
+
+    def verify(checker, instance, answer, timeout):
+        data = json.loads(instance.read_text())
+        witness = json.loads(answer.read_text())
+        assert witness == perishable.witness(data)
+        return SimpleNamespace(feasible=True, objective=witness["objective_value"])
+
+    monkeypatch.setattr(difficulty, "run_checker", verify)
+    monkeypatch.setattr(difficulty.synthesis, "OOD_BUCKETS", ("scale_up",))
+    events = []
+    rows = list(difficulty.expand_large(problem, None, tmp_path, set(), None, None, events, [large]))
+    assert not events and [family for _, family in rows] == ["native"] * 3 + ["stress/scale_up"]
+    scaled = json.loads(rows[-1][0].path.read_text())
+    assert scaled["days"] == original["days"] and len(scaled["demand"]) == len(original["demand"])
+    assert len(scaled["items"]) == 2 * len(original["items"])
+    assert all(len(row) == len(scaled["items"]) for row in scaled["demand"])

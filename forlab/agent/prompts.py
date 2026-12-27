@@ -17,15 +17,31 @@ CAPACITY_CONTROL = (
     "identical and certify both witnesses. Omit this declaration if no such control is meaningful."
 )
 
+COOPERATION = """\
+Build a cooperative solver from the two supplied development parents. Preserve the fast exact
+path and exit immediately on a validated global certificate. Keep a legal fallback within 2 s.
+Use one worker on tiny inputs or when memory is tight. Otherwise start two isolated spawned
+workers, one thread each including native pools. Choose methods by measured work, density and
+structure. Each worker atomically publishes a complete plan to its own bounded checkpoint.
+Only the supervisor writes the output. It independently replays each plan, recomputes the true
+objective, and atomically shares its best verified plan. At the next search boundary each worker
+adopts a better shared plan. Never wait on a worker lock. Try exchanging compatible subtrees or
+blocks, repair boundary state and fully replay every combination. Budget aggregate memory and
+reserve measured replay, writing and worker shutdown time. Reap both workers before the deadline.
+Check each development family for regressions, including the original cases. The best of two
+full-budget runs is an opportunity estimate, never a guarantee under a shared budget."""
+
 SOLVER_GUARD = """\
 ## Hard wall-clock guard, watchdog, early-exit & anytime solver anatomy
 These requirements override any looser timing advice in notes or parent solvers.
 - Record t0 = time.monotonic() immediately after importing time, BEFORE heavy imports and JSON parsing.
   Use the actual --time-limit in seconds. Set deadline = t0 + time_limit - max(3.5, 0.08 * time_limit).
   Exit with code 0 by this deadline. A process alive at the external limit scores 0 even with a solution on disk.
-  Treat deadline as an outer ceiling. Stop search by t0 + min(0.80 * time_limit, 0.90 * (deadline - t0)).
-  Flush the best validated solution and reap workers by min(deadline, t0 + 0.88 * time_limit).
-  Increase reserves for expensive replay or serialization. Skip search if only fallback time remains.
+  Measure replay and atomic write time on the fallback and every accepted plan. Track separate maxima.
+  Stop search at deadline - reserve. Start with conservative estimates for full-size replay, serialization,
+  write and shutdown. Raise reserve to at least twice the sum of measured replay and write maxima plus
+  bounded worker shutdown and scheduling slack. Propagate earlier cutoffs immediately. Reap workers by
+  the deadline. Skip any batch that cannot fit and exit immediately after verifying global optimality.
 - Read notes/supervision.md. Keep a lightweight parent in charge of the output and deadline. Isolate
   native optimization in a killable spawned child. A daemon watchdog thread cannot preempt a GIL-holding
   native call. Once the parent has saved a legal fallback, arm a daemon watchdog in the parent to call
@@ -101,7 +117,8 @@ for shared resources. Short quicktests can reverse the ranking of methods. Use t
 and phase timing. Leave quality comparisons at matched full budgets to the harness. Preserve a
 promising slower phase behind a verified fallback until comparable measurements justify pruning it.
 Optional diagnostic file $TMPDIR/practice_profile.json (under 1024 bytes): branch (exact, relaxation,
-decomposition, repair or fallback), first_s, model_s, search_s, last_gain_s, replay_s and gap_pct.
+decomposition, repair or fallback), first_s, model_s, search_s, last_gain_s, replay_s, write_s,
+shutdown_s and gap_pct. Report worst observed replay, atomic write and worker shutdown durations.
 Use numeric seconds from startup or phase durations as applicable. Omit unknown fields. A reported gap
 is diagnostic only. Never include identifiers, free text, or diagnostic fields in the solution.
 
@@ -210,22 +227,30 @@ def build_paradigm_prompt(paradigm: str, formulation: str | None = None, *, base
 
 
 def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection: str, paradigm: str,
-                           formulation: str | None = None, *, base_prompt: str = "", warm_start: bool = False) -> str:
+                           formulation: str | None = None, *, base_prompt: str = "", warm_start: bool = False,
+                           cooperative: bool = False) -> str:
     """Expose parent snapshots and development feedback without revealing held-out scores or metadata."""
     sections = [build_paradigm_prompt(paradigm, formulation, base_prompt=base_prompt)]
     if parents:
         sections.append("## Read-only parent snapshots")
+        if cooperative and len(parents) == 1:
+            sections.append("- Frozen incumbent at `seed/solve.py`. Its measured practice objectives appear below.")
         for p in parents:
             solver = Path(p.solver_path)
             relative = Path(solver.parent.name) / solver.name
             utility = p.metadata.get("dev_utility")
             quality = f"  Fixed-scale dev utility {utility:.6f}\n" if utility is not None else ""
+            origin = "external development partner" if p.id == "partner" else f"generation {p.generation}, {p.paradigm}"
             sections.append(
-                f"- {p.id} (generation {p.generation}, {p.paradigm}) at `{relative}` "
+                f"- {p.id} ({origin}) at `{relative}` "
                 f"dev score {p.dev_score:.4f}, feasible {p.feasible_rate:.1%}, worst wall ratio {p.max_wall_ratio:.1%}\n"
                 f"{quality}  {p.bottleneck_summary}"
             )
-    if warm_start:
+    if cooperative:
+        if len(parents) not in (1, 2) or warm_start:
+            raise ValueError("Cooperation requires two development parents")
+        action = COOPERATION
+    elif warm_start:
         action = "Adapt the incumbent to this island's paradigm while preserving its feasible construction."
     elif len(parents) >= 2:
         action = ("Perform crossover. Keep the strongest feasible construction from one parent and integrate "

@@ -11,7 +11,9 @@ Limits (see docs/refs/docs_main_submission-format.md, "Sandbox limits"):
   over-counts reserved-but-untouched memory (thread stacks, allocator arenas), so this is a conservative
   approximation of the sandbox's 4 GB RSS cgroup limit; disable it with mem_mode="rss" if a solver trips it while
   its RSS is small. (2) The RSS of the whole process tree is polled every 50 ms; above the limit the group is killed
-  -> status "memory".
+  -> status "memory". On Linux also check the child's exit high-water mark when it exceeds the
+  launcher's RSS at fork. Smaller peaks may be inherited. Neither measure can reconstruct the
+  whole tree's simultaneous peak between samples.
 - CPU: pinned to 2 cores with taskset/sched_setaffinity when possible; OMP_NUM_THREADS=2 etc.
 - Files: RLIMIT_NOFILE 1024, no core dumps. The process/thread limit (256) is not enforced: RLIMIT_NPROC is per
   user and would break other work on a shared box.
@@ -158,6 +160,8 @@ def _make_writable(path: Path) -> None:
         return
     for p in [path, *path.rglob("*")]:
         try:
+            if p.is_symlink():
+                continue
             p.chmod(p.stat().st_mode | stat.S_IWUSR | stat.S_IRUSR | (stat.S_IXUSR if p.is_dir() else 0))
         except OSError:
             pass
@@ -173,9 +177,13 @@ def _tree_rss_mb(pid: int) -> float:
         return 0.0
     try:
         proc = psutil.Process(pid)
-        procs = [proc, *proc.children(recursive=True)]
     except psutil.Error:
         return 0.0
+    procs = [proc]
+    try:
+        procs.extend(proc.children(recursive=True))
+    except psutil.Error:
+        pass  # A vanished descendant must not erase the parent's observation.
     total = 0
     for p in procs:
         try:
@@ -183,6 +191,31 @@ def _tree_rss_mb(pid: int) -> float:
         except psutil.Error:
             pass
     return total / (1024 * 1024)
+
+
+def _launcher_rss_mb() -> float:
+    """Estimate the pre-exec RSS that Linux can include in a child's wait4 result."""
+    if psutil is not None:
+        try:
+            return psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024)
+        except psutil.Error:
+            pass
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+
+
+def _poll_memory(proc: subprocess.Popen, monitor: bool, launcher_mb: float) -> tuple[int | None, float]:
+    """Reap only this Popen child. Linux wait4 reports KiB even after the last live poll."""
+    if not monitor or not sys.platform.startswith("linux") or not hasattr(os, "wait4"):
+        return proc.poll(), 0.0
+    # This loop exclusively owns the child. Polling first would discard its rusage.
+    pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
+    if not pid:
+        return None, 0.0
+    proc.returncode = os.waitstatus_to_exitcode(status)
+    peak = usage.ru_maxrss / 1024
+    # This is a maximum across exec, not a sum. Never subtract the parent
+    # footprint or discount a live post-exec observation.
+    return proc.returncode, peak if peak > launcher_mb else 0.0
 
 
 def _kill_group(pgid: int) -> None:
@@ -291,7 +324,9 @@ def run_algorithm(
     tmp_bytes = 0
     status, message = "ok", ""
     start = time.monotonic()
+    check_rss = mem_mode in ("both", "rss")
     with open(log_path, "wb") as logf:
+        launcher_mb = _launcher_rss_mb() if check_rss and sys.platform.startswith("linux") else 0.0
         try:
             proc = subprocess.Popen(cmd, cwd=alg, env=env, stdin=subprocess.DEVNULL, stdout=logf,
                                     stderr=subprocess.STDOUT, preexec_fn=preexec)
@@ -299,10 +334,12 @@ def run_algorithm(
             return RunResult("start_error", f"Could not start the command: {e}", 0.0, 0.0, None, "", None)
         pgid = proc.pid
         deadline = start + time_limit
-        check_rss = mem_mode in ("both", "rss") and psutil is not None
         while True:
-            rc = proc.poll()
+            rc, exit_peak = _poll_memory(proc, check_rss, launcher_mb)
             if rc is not None:
+                peak = max(peak, exit_peak)
+                if exit_peak > memory_mb:
+                    status, message = "memory", f"Exit peak exceeded the memory limit ({memory_mb} MB)"
                 break
             tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
             if tmp_bytes > TMP_MAX_BYTES:
@@ -319,7 +356,7 @@ def run_algorithm(
                     proc.wait()
                     break
             if now >= deadline:
-                status, message = "timeout", f"Time limit exceeded ({int(time_limit)} s)"
+                status = "timeout"
                 _kill_group(pgid)
                 proc.wait()
                 break
@@ -332,7 +369,11 @@ def run_algorithm(
 
     # A fast solver can finish between polls, even with a valid solution already written.
     tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
-    if tmp_bytes > TMP_MAX_BYTES:
+    # The first poll after the deadline may already have reaped a successful child.
+    # Judge the same wall time we report, against the official (unreserved) limit.
+    if status == "timeout" or wall > time_limit:
+        status, message = "timeout", f"Time limit exceeded ({int(time_limit)} s)"
+    elif tmp_bytes > TMP_MAX_BYTES:
         status, message = "tmp_limit", f"/tmp usage of {tmp_bytes} bytes exceeded the 64 MiB limit"
     if status == "ok":
         if rc != 0:

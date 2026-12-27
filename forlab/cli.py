@@ -136,7 +136,8 @@ def cmd_netdesign_duel(a):
 
 
 def _agent_settings(a):
-    return dict(seed_from=a.seed_from, warm_start=a.warm_start, allow_unavailable_ood=a.allow_unavailable_ood,
+    return dict(seed_from=a.seed_from, partner_from=a.partner_from, guidance_file=a.guidance_file,
+                warm_start=a.warm_start, allow_unavailable_ood=a.allow_unavailable_ood,
                 reference_override=a.reference_override, require_watchdog=a.require_watchdog)
 
 
@@ -315,6 +316,10 @@ def main(argv=None):
         sp.add_argument("--held-out", type=int, default=2, help="extra generated holdouts per problem")
         sp.add_argument("--agent-timeout", type=int, default=2400, help="seconds per agent call")
         sp.add_argument("--seed-from", help="folder whose solve.py takes priority over the incumbent")
+        sp.add_argument("--partner-from", metavar="PATH",
+                        help="solver folder to evaluate on development cases for evolutionary cooperation")
+        sp.add_argument("--guidance-file", type=Path, metavar="PATH",
+                        help="UTF-8 development guidance to append to the solver task")
         sp.add_argument("--no-warm-start", dest="warm_start", action="store_false",
                         help="skip automatic seeding from the incumbent")
         sp.add_argument("--allow-unavailable-ood", action="store_true",

@@ -1300,7 +1300,8 @@ def _certify_ood_instance(
     return None
 
 
-def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed: int) -> dict:
+def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed: int, *,
+                               scale_factor: int | None = None) -> dict:
     """Schema-aware deterministic OOD adversarial variant across all 5 Valkyrie buckets."""
     rng = random.Random(seed)
     data = copy.deepcopy(tiny_data)
@@ -1348,7 +1349,11 @@ def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed:
         sparse = (seed % 2 == 0)
         def dens_fn(val, spec, key):
             if key == "weights" and "budget" in data:
-                return _clamp_schema(data["budget"] + 1 if sparse else 1, spec)
+                # The all-ones dense case can already be reserved by the degenerate bucket.
+                # Vary the excess on retries while keeping every sparse item over budget.
+                budget = data["budget"]
+                weight = budget + rng.randint(1, max(1, int(budget))) if sparse else 1
+                return _clamp_schema(weight, spec)
             if _is_demand_key(key):
                 if sparse:
                     return _clamp_schema(val if rng.random() < 0.05 else 0, spec)
@@ -1390,18 +1395,24 @@ def _deterministic_ood_variant(tiny_data: dict, schema: dict, bucket: str, seed:
         return _walk_transform(variant, schema, "", nudge_fn)
 
     # bucket == "scale_up": true structural scale-up (never raw identical tiling)
+    # A development draw may already be large. Preserve the original multipliers
+    # and scale labels for callers starting from public examples.
+    expansion = scale_factor if scale_factor is not None else 3 + (seed % 3)
     if {"days", "items", "demand", "cold_capacity"}.issubset(data.keys()):
-        return _scale_stocksim_tree(data, rng, scale_items=3 + (seed % 3))
+        return _scale_stocksim_tree(data, rng, scale_items=expansion)
     if {"fleet_size", "capacity", "arrivals", "routes"}.issubset(data.keys()):
-        return _scale_lmts_routes(data, rng, factor=3 + (seed % 3))
-    factor = min(max(5, limit), 8)
+        return _scale_lmts_routes(data, rng, factor=expansion)
+    factor = scale_factor if scale_factor is not None else min(max(5, limit), 8)
     if scale_fn is not None:
         return scale_fn(data, seed, factor)
-    scaled = _scale(data, schema, seed, "medium", factor)
+    scaled = _scale(data, schema, seed, "large" if scale_factor is not None else "medium", factor)
     # Perturb cost/demand entries slightly so scaled copies are structurally distinct, not raw tiles.
     def jitter_fn(val, spec, key):
         if (_is_cost_key(key) or _is_demand_key(key)) and val > 0:
-            return _clamp_schema(val * rng.uniform(0.85, 1.25), spec)
+            jittered = val * rng.uniform(0.85, 1.25)
+            if scale_factor is not None and type(val) is int:
+                jittered = round(jittered)
+            return _clamp_schema(jittered, spec)
         return val
     return _walk_transform(scaled, schema, "", jitter_fn)
 
@@ -1432,6 +1443,7 @@ def synthesize_ood_suite(
     gen_source: str | None = None,
     witness_source: str | None = None,
     reserved_digests: set[bytes] | None = None,
+    previous_digests: set[bytes] | None = None,
 ) -> OodSuite:
     """Build a 5-bucket adversarial OOD stress suite split into disjoint dev + frozen held-out sets.
 
@@ -1451,6 +1463,10 @@ def synthesize_ood_suite(
     schema = _schema(raw_schema, tiny_data)
     suite = OodSuite(buckets={b: [] for b in OOD_BUCKETS})
     reserved = {_digest(tiny_data)} | (reserved_digests or set())
+    previous = previous_digests or set()
+
+    def duplicate(digest, split):
+        return digest in reserved or (split == "heldout" and digest in previous)
 
     # Attempt LLM witness-certified generator synthesis when a backend is supplied.
     if gen_source is None:
@@ -1489,6 +1505,8 @@ def synthesize_ood_suite(
                 _validate(item, schema)
                 _validate_relations(tiny_data, item)
                 digest = _digest(item)
+                if split == "heldout" and digest in previous:
+                    return None  # Retry with a fresh seed.
                 reused = any(digest in llm_digests_by_bucket[other] for other in OOD_BUCKETS if other != bucket)
                 if reused or digest in reserved:
                     suite.warnings.append(
@@ -1509,15 +1527,19 @@ def synthesize_ood_suite(
             suite.warnings.append(f"Deterministic OOD variant failed for {bucket}/{split}: {exc}")
             return None
 
-    # Generate held-out first so dev can never duplicate a frozen held-out instance.
+    # Use separate ranges even when two split seeds differ by exactly the old dev/held offset.
+    rng = random.Random(f"ood/{problem.slug}/{seed}")
+    held_seed = rng.randrange(90_000_000, 99_000_000)
+    dev_seed = rng.randrange(1_000_000, 9_000_000)
     for b_idx, bucket in enumerate(OOD_BUCKETS):
         for split, root, group, base_seed in (
-            ("heldout", held_root, suite.held_out, seed + 5000 + b_idx * 100),
-            ("dev", dev_root, suite.dev, seed + 1000 + b_idx * 100),
+            ("heldout", held_root, suite.held_out, held_seed + b_idx * 100),
+            ("dev", dev_root, suite.dev, dev_seed + b_idx * 100),
         ):
             chosen = None
             for attempt in range(4):
-                cand = _produce(bucket, split, base_seed + attempt * 17)
+                draw_seed = base_seed + attempt * 17
+                cand = _produce(bucket, split, draw_seed)
                 if cand is None:
                     continue
                 certified = _certify_ood_instance(
@@ -1529,37 +1551,35 @@ def synthesize_ood_suite(
                     )
                     continue
                 if certified is None and bucket == "tight_cliff":
-                    cand = _safe_tight_cliff(tiny_data, schema, base_seed + attempt * 17)
+                    cand = _safe_tight_cliff(tiny_data, schema, draw_seed)
                     try:
                         _validate(cand, schema)
                         _validate_relations(tiny_data, cand)
                     except _SYNTHESIS_ERRORS as exc:
                         suite.warnings.append(f"Safe tight_cliff failed for {split}: {exc}")
                         continue
-                # A variant identical to the public tiny instance is not a real bucket instance.
-                if _digest(cand) == _digest(tiny_data):
-                    continue
                 digest = _digest(cand)
-                if digest not in reserved:
+                if not duplicate(digest, split):
                     reserved.add(digest)
                     chosen = cand
                     break
             # Only tight_cliff may use the feasibility-preserving tight-cliff fallback.
             if chosen is None and bucket == "tight_cliff":
-                safe = _safe_tight_cliff(tiny_data, schema, base_seed + 91 + b_idx)
+                draw_seed = base_seed + 91 + b_idx
+                safe = _safe_tight_cliff(tiny_data, schema, draw_seed)
                 try:
                     _validate(safe, schema)
                     _validate_relations(tiny_data, safe)
                 except _SYNTHESIS_ERRORS as exc:
                     suite.warnings.append(f"Safe tight_cliff failed for {split}: {exc}")
                     continue
-                if _digest(safe) not in reserved:
+                if not duplicate(_digest(safe), split):
                     chosen = safe
                     reserved.add(_digest(safe))
                     suite.warnings.append(f"Used feasibility-preserving tight_cliff fallback for {split}.")
             if chosen is None:
                 continue
-            name = f"ood_{bucket}_{split}_s{base_seed}"
+            name = f"ood_{bucket}_{split}_s{draw_seed}"
             dest = root / f"{name}.json"
             dest.write_text(json.dumps(chosen, sort_keys=True, allow_nan=False), encoding="utf-8")
             group.append(Instance(name=name, path=dest, is_public=False))
