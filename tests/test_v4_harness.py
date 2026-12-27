@@ -75,7 +75,7 @@ def case(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("evolutionary", [False, True])
-def test_every_generation_one_member_starts_from_incumbent(case, evolutionary):
+def test_only_one_generation_one_member_starts_from_incumbent(case, evolutionary):
     cfg, incumbent, held, _ = case
     source = (incumbent / "solve.py").read_text()
     backend = Editor()
@@ -86,10 +86,14 @@ def test_every_generation_one_member_starts_from_incumbent(case, evolutionary):
     for entry, (prompt, candidate, seed) in zip(history, backend.calls, strict=True):
         synthesis.assert_no_leakage(prompt, [i.name for i in held])
         assert "secret" not in prompt
-        if entry["generation"] == 1:
+        if entry["iteration"] == 1:
             assert seed == candidate == source and source in prompt
             assert "Do not rewrite from scratch" in prompt and "reduce time share" in prompt
             assert entry["warm_started"] and entry["seed_from"] == str(incumbent)
+        elif entry["generation"] == 1:
+            assert seed is candidate is None and source not in prompt
+            assert "Do not rewrite from scratch" not in prompt and "seed/solve.py" not in prompt
+            assert entry["fresh_start"] and not entry["parent_ids"] and not entry["input_sha256"]
         else:
             assert source not in prompt and "# edit" in candidate
             assert not entry["warm_started"]

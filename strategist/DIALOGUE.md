@@ -61,3 +61,19 @@ Read [turn-0013-A.json](handoffs/turn-0013-A.json).
 ## Turn 14 · B · schedule
 
 Read [turn-0014-B.json](handoffs/turn-0014-B.json).
+
+## Turn 15 · A · stocksim2026
+
+Read [turn-0015-A.json](handoffs/turn-0015-A.json).
+
+## Turn 16 · B · stocksim2026
+
+Read [turn-0016-B.json](handoffs/turn-0016-B.json).
+
+## Turn 17 · A · stocksim2026
+
+Read [turn-0017-A.json](handoffs/turn-0017-A.json).
+
+## Turn 18 · B · stocksim2026
+
+Read [turn-0018-B.json](handoffs/turn-0018-B.json).

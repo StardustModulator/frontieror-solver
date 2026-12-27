@@ -10,6 +10,13 @@ from forlab.agent.evolution import CandidateRecord, internal_budget_s
 
 PACKAGES = "numpy, scipy, pandas, networkx, ortools (9.15), pulp, highspy (1.15.1), pyomo, and the standard library"
 
+CAPACITY_CONTROL = (
+    "If one top-level numeric capacity is a pure upper bound, declare DEVELOPMENT_CAPACITY_FIELD "
+    "as a literal string naming that field. Levels 0 and 1 then receive the same seed. Generate "
+    "a loose case at level 0 and tighten only that capacity at level 1. Keep every other value "
+    "identical and certify both witnesses. Omit this declaration if no such control is meaningful."
+)
+
 SOLVER_GUARD = """\
 ## Hard wall-clock guard, watchdog, early-exit & anytime solver anatomy
 These requirements override any looser timing advice in notes or parent solvers.
@@ -30,18 +37,21 @@ These requirements override any looser timing advice in notes or parent solvers.
       with open(tmp, "w") as f:
           json.dump(incumbent, f, allow_nan=False)
       os.replace(tmp, output)
-- Immediate early-exit on proven optimality: if an exact MIP/CP-SAT solver proves optimality (mip_gap <= 1e-9),
-  publish the incumbent and exit 0 immediately to win the time_share tiebreak.
+- Exit early only on a global certificate covering all decisions. Even mip_gap <= 1e-9 may leave a
+  one-unit improvement at large objective scales. For integer costs, check that a valid full-model
+  bound rules out the next better integer after accounting for numerical error. A restricted master
+  or neighborhood can report zero gap while the full problem has room to improve. After fast fallback,
+  spend usable time on complementary replay-checked improvements. Keep the shutdown reserve intact.
 - Runtime regime router: inspect instance structure (n, m, density, tightness, T) at runtime and dispatch
   Exact MIP/CP-SAT (small/structured), Matheuristic (medium), or Incremental Metaheuristic (large/dense).
   Stress large cases at both extremes of load, density, skew, correlation and asymmetry when applicable.
   Use measured work and remaining time to switch methods. Never specialize to practice seeds or filenames.
 - Check time.monotonic() inside every expensive loop. Cap native solver time, use short batches and keep
   the last valid incumbent if improvement fails.
-- NEVER import highspy and ortools in the same Python process (duplicate HiGHS C++ symbols crash or corrupt
-  runs). For a 2-core portfolio using both, isolate each solver in its own spawned worker via
-  multiprocessing.get_context("spawn") (do not import subprocess, which fails the submission audit) and
-  import each solver only inside its worker function.
+- NEVER combine highspy and ortools anywhere in one candidate package. The submission audit rejects
+  both imports even across files. For complementary search use one native backend and a different
+  heuristic via multiprocessing.get_context("spawn"), one thread each. Use a single worker if aggregate
+  RSS including the parent, duplicated data and native allocations could exceed 3200 MB. Avoid subprocess.
 """
 
 TASK = """\
@@ -85,6 +95,15 @@ Each private instance scores (for {direction}imization) the ratio of your object
 The public instances run first: a failure there scores the whole problem 0. Ties are broken by lower run time.
 The workflow ranks feasible dev candidates by paired raw objectives, even when official scores hit the cap.
 Write a feasible solution early, overwrite it atomically when you improve it and always finish in time.
+Use measured incumbent objectives as targets when available. Prioritize the worst relative loss and
+diagnose whether formulation, construction, or repair is limiting quality. Read notes/policy_search.md
+for shared resources. Short quicktests can reverse the ranking of methods. Use them for feasibility
+and phase timing. Leave quality comparisons at matched full budgets to the harness. Preserve a
+promising slower phase behind a verified fallback until comparable measurements justify pruning it.
+Optional diagnostic file $TMPDIR/practice_profile.json (under 1024 bytes): branch (exact, relaxation,
+decomposition, repair or fallback), first_s, model_s, search_s, last_gain_s, replay_s and gap_pct.
+Use numeric seconds from startup or phase durations as applicable. Omit unknown fields. A reported gap
+is diagnostic only. Never include identifiers, free text, or diagnostic fields in the solution.
 
 ## Requirements for solve.py
 1. Standalone: one file (or more files inside `candidate/`), no data embedded from the public instances; it must
@@ -128,11 +147,13 @@ PARADIGM_GUIDANCE = {
     "exact_mip": (
         "Build a sparse exact model using installed highspy (1.15.1), ortools CP-SAT (9.15), scipy.optimize.milp, "
         "or pulp/pyomo. NEVER import highspy and ortools together in the same module or process. "
-        "Tighten bounds, warm-start from the feasible seed, exit 0 immediately when mip_gap <= 1e-9, "
+        "Derive variable domains, a tight relaxation, symmetry reductions and a valid global bound first. "
+        "Warm-start from a feasible construction, exit early only with a global certificate, "
         "and validate incumbents even on early termination."
     ),
     "matheuristic": (
-        "Use a heuristic incumbent and bounded mathematical subproblems. Try LP reduced-cost cores, "
+        "First identify separable blocks and the scarce resources coupling them. Use a heuristic incumbent "
+        "and bounded mathematical subproblems. Try LP reduced-cost cores, "
         "fix-and-optimize neighborhoods or column generation with a restricted integer master. "
         "Retain incumbent support and relax heuristic fixings when progress stalls."
     ),
@@ -212,7 +233,9 @@ def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection
     elif parents:
         action = "Perform a targeted mutation of the parent. Change the algorithmic step behind the largest failure or gap."
     else:
-        action = "Seed this island with a new feasible construction and an anytime improvement phase."
+        action = ("Seed this island from scratch. Derive a formulation from the contract, build a new "
+                  "feasible construction and add an anytime improvement phase. Keep independent replay "
+                  "separate from optimization. Do not look for previous solver implementations.")
     sections.extend([
         f"## Development bottlenecks\n{bottleneck_reflection}",
         f"{action} Write only the child in candidate/. Test feasibility and timing with quicktest.py on public "
@@ -238,6 +261,10 @@ Cover all 5 adversarial OOD regimes:
 - "tight_cliff": tight feasibility cliff (1.01x-1.05x witness capacity / budget slack).
 - "numeric_scale": numerical-scale shifts (1e-3x and 1e4x respecting integer/float schema types).
 
+Add generate_difficult(seed, level) for levels 0 through 4, beginning at large scale. Raise structural
+work by varying horizon, item count, scenario branching, correlation and scarcity as applicable.
+Control exponential growth. Certify each with witness(data) and keep the schema unchanged.
+{CAPACITY_CONTROL}
 Declare DEVELOPMENT_REGIMES as a literal tuple of 2 to 8 short lowercase identifiers for contrasting
 structural modes supported by generate(regime=...) even at large scale. Implement classify_development(data)
 using measured features such as load, density or clustering. Never add labels to instance data.

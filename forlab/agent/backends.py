@@ -332,15 +332,20 @@ class FailoverBackend(Backend):
 
 
 class MockBackend(Backend):
-    """Deterministic stand-in for CI: iteration 1 writes the problem's fallback (or a stub), later ones change
-    nothing. It also simulates a usage limit when the prompt contains MOCK_USAGE_LIMIT."""
+    """Supply a deterministic fallback in CI.
+
+    Single-session runs start with the fallback even when a seed was staged.
+    Independent islands preserve seeds and parents and initialize empty workspaces.
+    MOCK_USAGE_LIMIT simulates a usage limit.
+    """
 
     name = "mock"
     model = "mock"
     effort = "none"
 
-    def __init__(self, slug: str):
+    def __init__(self, slug: str, *, initialize_session: bool = False):
         self.slug = slug
+        self.initialize_session = initialize_session
         self.calls = 0
 
     def run(self, prompt, workdir, session_id=None, log_path=None) -> BackendResult:
@@ -349,7 +354,7 @@ class MockBackend(Backend):
             return BackendResult("You've hit your usage limit", False, usage_limited=True, error="usage limit")
         target = Path(workdir) / "candidate" / "solve.py"
         target.parent.mkdir(parents=True, exist_ok=True)
-        if self.calls == 1:
+        if not target.exists() or (self.initialize_session and session_id is None):
             src = paths.ROOT / "fallbacks" / self.slug / "solve.py"
             target.write_text(MOCK_WATCHDOG + (src.read_text() if src.exists() else STUB))
         if log_path:

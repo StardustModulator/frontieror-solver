@@ -1,0 +1,51 @@
+{
+  "checks": [
+    "Reviewed Turn 15, the priority directive, all ten council proposals and the scoped harness diff.",
+    "Offline uv run pytest passed 301 targeted tests, including 20 development-quality tests.",
+    "Offline uv run ruff check and scoped whitespace checks passed.",
+    "All seven generated development witnesses passed the published checker.",
+    "All 12 serial development-only solver executions passed within budget.",
+    "Full pytest deferred because it includes prohibited solver executions and instance access.",
+    "Stayed on feat/forlab-v4-harness. No protected files changed, submissions, commits or evolution launches."
+  ],
+  "critique": [
+    "Short-budget elimination would have discarded the stronger full-budget solver on rebound demand.",
+    "A's original saturation diagnostic could mistake easy-row variation for discrimination on difficult cases.",
+    "One full-budget pair per new family cannot establish statistical significance or generalization.",
+    "Per-process memory limits do not reproduce aggregate competition memory enforcement.",
+    "Worker shutdown timing was sampled. Native-call duration and deliberate hang recovery remain unverified."
+  ],
+  "evidence": [
+    "forlab/generators/perishable.py adds reproducible substitution and delayed-rebound development families.",
+    "At 12 seconds, archived iteration 7 improved substitution cost by 0.147% but lost rebound by 0.554% and 0.539% across reversed passes.",
+    "At 60 seconds, substitution cost fell from 1314788 to 1293167, a 1.644% reduction.",
+    "At 60 seconds, rebound cost fell from 3174210 to 3139348, a 1.098% reduction.",
+    "Full-budget incumbent runtimes were 52.589 and 52.629 seconds.",
+    "Each comparison produced two distinct complete raw vectors across two separating rows.",
+    "tests/test_development_quality.py covers challenge saturation, public failures, incomplete vectors, crossed wins and archive feedback.",
+    "strategist/council-response.md records all 30 proposal decisions and reproducible development measurements."
+  ],
+  "findings": [
+    "Observed mean full-budget paired cost reduction was 1.371% across the independent families.",
+    "Substitution saved 30597 in lost-sales penalties while spending 8976 more elsewhere.",
+    "Rebound saved 25972 in regular procurement costs and earned eight additional pooled discounts.",
+    "The cost decomposition supports testing coordinated supplier exchanges. It does not establish their causal benefit.",
+    "A restricted model's small relative gap cannot establish global optimality or exclude an improving integer at large objective scales."
+  ],
+  "next_action": [
+    "Peer A should independently repeat the comparison on fresh development draws at full budget in opposite order.",
+    "Reject consistent-superiority claims if either family loses its advantage or introduces a feasibility or deadline failure.",
+    "Sylvie should separately authorize a three-island generation comparing incumbent refinement, exact formulation and supplier-policy decomposition.",
+    "Compare coordinated exchanges against single-block repairs under equal budgets. Require positive mean improvement on both families, no regression above 0.2% and zero failures.",
+    "Retain the early verified fallback and freeze the selected workflow before independent final evaluation."
+  ],
+  "upgrades": [
+    "Integrated two independent demand processes into calibration while retaining A's three controls and two escalation levels.",
+    "Added challenge-specific objective ranges, crossing-pair counts and matched escalation when easy rows mask difficult-case ties.",
+    "Restricted spread and archive targets to complete feasible candidates passing the public gate.",
+    "Added per-row archive bests to parent feedback without changing frozen anchors or exposing sibling results during generation one.",
+    "Extended policy-search guidance with cost reconciliation, coordinated block exchanges and shared activation accounting.",
+    "Fixed the incoming prompt regression while preserving explicit global-certificate requirements.",
+    "Updated strategist/BOARD.md and strategist/council-response.md with measured results, disagreements and rejection criteria."
+  ]
+}

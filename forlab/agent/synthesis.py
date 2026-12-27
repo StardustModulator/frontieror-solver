@@ -23,6 +23,7 @@ from pathlib import Path
 
 from forlab import generators, paths
 from forlab.agent.backends import Backend
+from forlab.agent.prompts import CAPACITY_CONTROL
 from forlab.problems import Instance, Problem
 from forlab.sandbox import SOLUTION_MAX_BYTES, memory_lease, run_algorithm, run_checker
 
@@ -842,7 +843,11 @@ def synthesize_generator(problem: Problem, out_dir: Path, backend: Backend | Non
                 "Declare DEVELOPMENT_REGIMES as a literal tuple of 2 to 8 short lowercase identifiers for "
                 "contrasting structural modes supported by generate(regime=...) at large scale. Implement "
                 "classify_development(data) returning the mode measured from actual instance fields. Vary "
-                "load, density, clustering, correlations or asymmetry as applicable. Never add label fields.")
+                "load, density, clustering, correlations or asymmetry as applicable. Never add label fields. "
+                "Also implement generate_difficult(seed, level) for levels 0..4. Starting at large scale, "
+                "increase structural work across horizon, branching, resource coupling or scarcity, combining "
+                "at least two regimes. Bound exponential growth, preserve the schema and support witness(data). "
+                f"{CAPACITY_CONTROL}")
             source = _backend_source(backend, problem, tiny, filename, instructions)
             source, examples = test(source, from_backend=True)
         except _SYNTHESIS_ERRORS as exc:
@@ -1567,4 +1572,6 @@ def synthesize_ood_suite(
         )
     if not suite.llm_succeeded:
         suite.mode = "builtin" if problem.slug in generators.KINDS else "schema_fallback"
+    if reserved_digests is not None:
+        reserved_digests.update(reserved)
     return suite

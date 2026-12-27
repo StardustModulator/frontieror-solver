@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from forlab import generators, paths
-from forlab.agent import confirmation, prompts, reference, regimes, synthesis
+from forlab.agent import confirmation, difficulty, prompts, reference, regimes, synthesis
 from forlab.agent.backends import (
     CLAUDE_EFFORT,
     CLAUDE_MODEL,
@@ -93,6 +93,8 @@ class AgentConfig:
     confirm_all: bool = False
 
     def build_backend(self, slug: str) -> Backend:
+        if self.backend == "mock":
+            return MockBackend(slug, initialize_session=not self.evolutionary)
         return make_backend(
             self.backend, slug, model=self.model if self.backend == "claude" else self.codex_model,
             reasoning_effort=self.codex_effort, claude_model=self.model, claude_effort=self.effort,
@@ -729,10 +731,12 @@ def _write_archive(candidates: dict[str, _Candidate], cfg: AgentConfig, workdir:
     return archive
 
 
+SEED_NOTE = "- `seed/solve.py`: the original incumbent for this run\n"
+
+
 def _task(problem: Problem, cfg: AgentConfig, workdir: Path, public: list[Instance]) -> str:
     sizes = ", ".join(f"{i.name} {i.path.stat().st_size // 1024} KB" for i in public)
-    seed_note = ("- `seed/solve.py`: the original incumbent for this run\n"
-                 if (workdir / "seed" / "solve.py").exists() else "")
+    seed_note = SEED_NOTE if (workdir / "seed" / "solve.py").exists() else ""
     if problem.slug == "nagy2015":
         seed_note += "- Read notes/route_portfolio.md for this pickup and delivery experiment.\n"
     return prompts.TASK.format(
@@ -774,8 +778,27 @@ def _seed_prompt(source: bytes) -> str:
     return f"Copy `seed/solve.py` into `candidate/solve.py` before editing. {instruction}"
 
 
+def _fresh_island(backend, prompt, workdir, log_path):
+    """A new session sees just the task and practice data. No seed, siblings or earlier prompts."""
+    with tempfile.TemporaryDirectory(prefix="forlab-island-", dir=workdir.parent) as temporary:
+        clean = Path(temporary)
+        for name in ("problem", "instances", "practice", "notes"):
+            if (workdir / name).is_dir():
+                shutil.copytree(workdir / name, clean / name, ignore=lambda root, entries: [
+                    entry for entry in entries if (Path(root) / entry).is_symlink()])
+        for name in ("quicktest.py", "SLUG", "QUICK_LIMIT"):
+            if (workdir / name).is_file():
+                shutil.copyfile(workdir / name, clean / name)
+        (clean / "candidate").mkdir()
+        result = backend.run(prompt, clean, solver=True, session_id=None, log_path=log_path)
+        if result.ok and (clean / "candidate" / "solve.py").is_file():
+            _copy_solver(clean / "candidate", clean / "export")
+            shutil.copytree(clean / "export", workdir / "candidate", dirs_exist_ok=True)
+        return result
+
+
 def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts: Path, task: str, direction: str,
-            evaluate, dev: list[Instance]) -> tuple[list[dict], dict[str, _Candidate], str | None]:
+            evaluate, dev: list[Instance], *, panel=None, bounds=None) -> tuple[list[dict], dict[str, _Candidate], str | None]:
     history: list[dict] = []
     candidates: dict[str, _Candidate] = {}
     stopped = None
@@ -789,21 +812,36 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
     scales = {}
     for it in range(1, cfg.iterations * population + 1):
         generation = (it - 1) // population + 1
-        seeded = generation == 1 and seed is not None
+        seeded = it == 1 and seed is not None
+        fresh = cfg.evolutionary and generation == 1 and not seeded
         entry = {"iteration": it, "generation": generation, "dev_score": None, "held_out_score": None,
                  "warm_started": seeded, "seed_from": str(cfg.seed_from) if seeded else None,
                  "parent_ids": list(candidates)[-1:]}
         if cfg.evolutionary:
-            # Steady-state evolution: sparse islands can import elites immediately.
-            paradigm = cfg.paradigms[(it - 1) % len(cfg.paradigms)]
-            parents = [] if seeded else archive.select_parents(paradigm, k=2 if it % 2 else 1, cross_island=True)
+            # Reserve the first two independent formulations for exact and decomposed search by default.
+            offset = 1 if seed is not None and population > 1 else 0
+            paradigm = cfg.paradigms[(it - 1 - offset) % len(cfg.paradigms)]
+            if generation == 1:
+                parents = []
+            elif generation == 2 and archive.islands[paradigm].candidates:
+                parents = archive.islands[paradigm].elites(1)
+            else:
+                parents = archive.select_parents(paradigm, k=2 if it % 2 else 1, cross_island=True)
             reflection = "No development results yet."
             if parents:
                 parent = candidates[parents[0].id]
                 reflection = prompts.format_table(parent.dev, parent.pairwise) + "\n" + prompts.advice_for(parent.dev, cfg.time_limit)
+            # An incumbent predates the search. A first-feasible anchor belongs to a
+            # sibling and must stay out of the other independent starting prompts.
+            if panel and (parents or (panel.anchors and panel.first_feasible is None)):
+                completed = (c.dev for c in candidates.values()) if parents else ()
+                measured = panel.feedback(parent.dev if parents else (), bounds, archive=completed)
+                if measured:
+                    reflection = reflection + "\n" + measured if parents else measured
+            base = task.replace(SEED_NOTE, "") if fresh else task
             prompt = prompts.build_evolution_prompt(parents, reflection, paradigm, formulation=cfg.formulation,
-                                                    base_prompt=task, warm_start=seeded)
-            entry.update(paradigm=paradigm, parent_ids=[p.id for p in parents])
+                                                    base_prompt=base, warm_start=seeded)
+            entry.update(paradigm=paradigm, parent_ids=[p.id for p in parents], fresh_start=fresh)
             # Start from the selected elite, never from an unrelated island's last edit or session.
             if parents:
                 shutil.copytree(artifacts / parents[0].id, workdir / "candidate", dirs_exist_ok=True)
@@ -817,7 +855,11 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         prompt = prompt.replace(str(paths.ROOT.resolve()), "[repo]")
         (workdir / f"prompt-{it}.md").write_text(prompt)
         t0 = time.monotonic()
-        res = backend.run(prompt, workdir, solver=True, session_id=session_id, log_path=workdir / f"agent-{it}.log")
+        log_path = workdir / f"agent-{it}.log"
+        if fresh and it > 1:
+            res = _fresh_island(backend, prompt, workdir, log_path)
+        else:
+            res = backend.run(prompt, workdir, solver=True, session_id=session_id, log_path=log_path)
         session_id = res.session_id or session_id
         entry.update(
             prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(), agent_ok=res.ok,
@@ -853,6 +895,19 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         entry["identical_solve_py_inputs"] = [k for k, v in inputs.items() if v == entry["solve_py_sha256"]]
         candidate = _Candidate(snap, entry, evaluate(snap, dev))
         candidates[snap.name] = candidate
+        flat = False
+        if panel:
+            panel.anchor_first(snap.name, candidate.dev)
+            if it % population == 0:
+                before = len(dev)
+                spread = panel.escalate(dev, candidates, evaluate)
+                entry["development_spread"] = spread
+                if len(dev) != before:
+                    gen_summaries.clear()
+                flat = spread["saturated"] and panel.exhausted
+            for name, target in panel.anchors.items():
+                if target.objective:
+                    scales[name] = abs(target.objective)
         if _advance_scales(scales, candidate.dev, gen_summaries):
             entry["dev_scales"] = scales.copy()
         utilities = _rescore({cid: c.dev for cid, c in candidates.items()}, direction, scales)
@@ -869,12 +924,17 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         for cid, c in candidates.items():
             c.update({name: values[cid] for name, values in ratios.items()}, cfg.time_limit,
                      utilities=utilities[cid], score_only=score_only)
+            if panel:
+                c.entry["paired_dev"] = panel.comparison(c.dev)
         (workdir / "history.json").write_text(json.dumps(history, indent=2))
         if cfg.evolutionary:
             archive = _write_archive(candidates, cfg, workdir)
         else:
             best = max(candidates.values(), key=lambda c: c.entry["key"])
             prompt = _feedback(candidate, best, cfg)
+        if flat:
+            stopped = "development_saturated"
+            break
         if it % population == 0 and candidates:
             cur_best = max(candidates.values(), key=lambda c: c.entry["key"])
             cur_ts = mean(r.time_share for r in cur_best.dev) if cur_best.dev else 1.0
@@ -1049,21 +1109,48 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             history, candidates, stopped = [], {}, "usage_limit"
             frozen_refs = {}
         else:
+            panel = None
+
             def evaluate(snapshot: Path, instances: list[Instance], *, serial=False) -> list[InstanceEval]:
+                practice_rows = [i for i in instances if not i.public] if panel and not serial else []
+                if practice_rows:
+                    panel.verify(practice_rows)
                 bound = reference.matching_overrides(frozen_refs, instances, checker)
                 if len(bound) != sum(i.name in frozen_refs for i in instances):
                     raise ValueError("Frozen reference inputs changed during search")
                 rows = evaluate_problem(snapshot, problem, instances, time_limit=requested_time_limit,
                                         public=[i.name for i in public], jobs=1 if serial else cfg.jobs,
-                                        skip_after_public_failure=False, checker=checker)
+                                        skip_after_public_failure=False, checker=checker,
+                                        **({"profile": True} if practice_rows else {}))
+                if practice_rows:
+                    panel.verify(practice_rows)
                 if bound:
                     rows = reference.score_against_references(rows, bound, problem.direction)
                 return rows
 
             _stage_seed(workdir, cfg, checked.held_out_names)
             task = _task(problem, cfg, workdir, examples)
+            if (cfg.evolutionary and cfg.held_out_size == "large" and practice and public
+                    and not isinstance(provider, MockBackend)):
+                events = []
+                large = {c.name for c in practice if c.size == "large"}
+                initial, offers = difficulty.calibration_plan(
+                    problem, checker, workdir, generated_digests, gen_source, events,
+                    large_examples=[i for i in extra_dev if i.name in large])
+                benchmark = None
+                if (incumbent / "solve.py").is_file():
+                    fixed = private / "comparison"
+                    _copy_solver(incumbent, fixed)
+
+                    def benchmark(cases):
+                        return evaluate(fixed, cases, serial=True)
+                panel = difficulty.Panel(checker, problem.direction, artifacts / "development_panel.json",
+                                         offers, benchmark, events)
+                panel.prepare(dev, initial=initial)
+            search_cases = public + dev
             history, candidates, stopped = _search(cfg, checked, workdir, artifacts, task, problem.direction,
-                                                   evaluate, public + dev)
+                                                   evaluate, search_cases, panel=panel, bounds=frozen_refs)
+            dev = search_cases[len(public):]
 
         best = max(candidates.values(), key=lambda c: c.entry["key"], default=None)
         _publish_run(workdir, artifacts, run_dir)

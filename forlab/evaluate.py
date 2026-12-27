@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -136,10 +137,32 @@ class CpuSlots:
             self._lock.notify()
 
 
+def practice_profile(work: Path, limit: int) -> str:
+    """Optional, untrusted diagnostics. Emit only a fixed vocabulary and bounded numbers."""
+    path = work / "tmp" / "practice_profile.json"
+    try:
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_size > 1024:
+            return ""
+        data = json.loads(path.read_bytes())
+        if not isinstance(data, dict):
+            return ""
+        branch = data.get("branch")
+        facts = [branch] if branch in ("exact", "relaxation", "decomposition", "repair", "fallback") else []
+        for name in ("first_s", "model_s", "search_s", "last_gain_s", "replay_s", "gap_pct"):
+            value = data.get(name)
+            ceiling = 100 if name == "gap_pct" else limit
+            if type(value) in (int, float) and 0 <= value <= ceiling and math.isfinite(value):
+                facts.append(f"{name}={value:.3g}")
+        return "self-report " + " ".join(facts) if facts else ""
+    except (OSError, ValueError, RecursionError):
+        return ""
+
+
 def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_limit: int, public: bool,
                       work_root: Path | None = None, cpus=None, keep_work: bool = False,
                       mem_mode: str = "both", python: str | None = None, reserve_seconds: int = 0,
-                      checker: Path | None = None, evidence_dir: Path | None = None) -> InstanceEval:
+                      checker: Path | None = None, evidence_dir: Path | None = None,
+                      profile: bool = False) -> InstanceEval:
     safe = inst.name.replace(":", "_")
     work = (work_root or paths.RUNS / "eval") / problem.slug / f"{safe}-{os.getpid()}-{time.time_ns()}"
     if evidence_dir is not None:
@@ -193,6 +216,8 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
                                 message=chk.message, violations=chk.violations[:20], **base)
         score = instance_score(chk.objective, inst.reference, problem.direction) if inst.reference is not None else None
         note = "Local self-check only, feasibility unconfirmed" if not problem.checker.is_file() else ""
+        if profile and not public and evidence_dir is None:
+            note = (note + " " + practice_profile(work, time_limit)).strip()
         return InstanceEval(status="feasible", score=score, message=note,
                             objective=chk.objective, time_share=min(1.0, run.wall_s / time_limit), **base)
     finally:
@@ -204,7 +229,7 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
                      time_limit: int | None = None, public: list[str] | None = None, jobs: int = 1,
                      skip_after_public_failure: bool = True, keep_work: bool = False, mem_mode: str = "both",
                      progress=None, slots: CpuSlots | None = None, python: str | None = None,
-                     reserve_seconds: int = 0, checker: Path | None = None) -> list[InstanceEval]:
+                     reserve_seconds: int = 0, checker: Path | None = None, profile: bool = False) -> list[InstanceEval]:
     """Evaluate one algorithm folder on a problem. Public instances run first; if one fails, the remaining
     instances are skipped and score 0 (the official rule) unless skip_after_public_failure is False."""
     instances = instances if instances is not None else problem.instances
@@ -228,6 +253,8 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
         try:
             directory = private_root / f"case-{positions[inst.name]:04d}" if private_root else None
             with memory_lease(capacity), _capture(directory) as options:
+                if profile and not is_public and directory is None:
+                    options["profile"] = True
                 r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
                                       mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker,
                                       **options)
