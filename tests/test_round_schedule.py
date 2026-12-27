@@ -189,6 +189,13 @@ def test_resume_checks_partner_and_guidance_contents(rehearsal, affinity, monkey
     assert (resumed(), resumed()) == (0, 1)
     guidance.write_text("updated")
     assert (resumed(), resumed()) == (0, 1)
+    donor = make_algo("# second", name="second")
+    cfg.evolutionary = True
+    cfg.seed_from = str(make_algo("# incumbent", name="seed"))
+    cfg.donor_from = str(donor)
+    assert (resumed(), resumed()) == (0, 1)
+    (donor / "helper.py").write_text("# new helper")
+    assert (resumed(), resumed()) == (0, 1)
 
 
 def test_checkpoint_survives_interruption_before_round_summary(rehearsal):

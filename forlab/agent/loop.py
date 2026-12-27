@@ -45,6 +45,7 @@ from forlab.evaluate import (
 from forlab.pack import SKIP_NAMES, SKIP_SUFFIXES, SLUG_RE, collect
 from forlab.problems import Instance, Problem, load_problem
 from forlab.public_packet import stage_checker
+from forlab.sandbox import _make_readonly
 from forlab.scoring import mean, normalize_direction, rank_candidates_pairwise
 
 MIN_MEM_AVAILABLE_MB = 5000
@@ -94,6 +95,7 @@ class AgentConfig:
     confirm_all: bool = False
     partner_from: str | None = None
     guidance_file: Path | None = None
+    donor_from: str | None = None
 
     def build_backend(self, slug: str) -> Backend:
         if self.backend == "mock":
@@ -184,6 +186,7 @@ class _StressCase:
 
 # Disjoint from practice, structural variants, and the old shuffled pool.
 _HELD_SEEDS = range(1_000_000_000, 2_000_000_000)
+_PRACTICE_SEEDS = range(10_000_000, 50_000_000)
 _HELD_ATTEMPTS = 16
 
 
@@ -192,7 +195,7 @@ def _stress_plan(slug: str, cfg: AgentConfig) -> tuple[list[_StressCase], list[_
     builtin = slug in generators.KINDS
     if builtin and not cfg.held_out:
         return [], []
-    train = random.Random(f"practice/{slug}/{cfg.split_seed}").sample(range(10_000_000, 50_000_000), 2)
+    train = random.Random(f"practice/{slug}/{cfg.split_seed}").sample(_PRACTICE_SEEDS, 2)
     test = random.Random(f"held/{slug}/{cfg.split_seed}").sample(_HELD_SEEDS, cfg.held_out)
     if builtin:
         practice = [_StressCase(s, cfg.held_out_size) for s in train]
@@ -268,21 +271,28 @@ def _generate(problem: Problem, backend: Backend | None, workdir: Path, private:
     dev, held = [], []
     reserved = generated_digests if generated_digests is not None else set()
     previous = previous_digests or set()
+    if problem.slug == "nagy2015":
+        # Include public examples outside --instance and retire old practice from all later expansions.
+        reserved.update(_case_digest(i.path) for i in problem.instances if i.public)
+        reserved.update(previous)
     used = {c.seed for c in practice + frozen}
     source = module.read_text() if module else None
 
     def write(case, data, folder, group):
+        if problem.slug == "nagy2015":
+            synthesis.certify_nagy(problem, data)
         folder.mkdir(exist_ok=True)
         path = folder / f"{case.name}.json"
         path.write_text(json.dumps(data, sort_keys=True, allow_nan=False))
         group.append(Instance(case.name, path))
 
-    for planned in frozen:
+    def draw_distinct(planned, *, held_out):
+        seeds = _HELD_SEEDS if held_out else _PRACTICE_SEEDS
         retries = random.Random(f"retry/{problem.slug}/{planned.seed}")
         for attempt in range(_HELD_ATTEMPTS):
             case = planned
             if attempt:
-                case = replace(planned, seed=retries.choice(_HELD_SEEDS))
+                case = replace(planned, seed=retries.choice(seeds))
                 if case.seed in used:
                     continue
                 used.add(case.seed)
@@ -292,13 +302,21 @@ def _generate(problem: Problem, backend: Backend | None, workdir: Path, private:
             if digest in previous or digest in reserved:
                 continue
             reserved.add(digest)
-            write(case, data, private / "heldout", held)
-            break
-        else:
-            # Do not let the optional synthesis fallback silently shrink the requested holdout.
-            raise ValueError("Unable to generate distinct held-out content within the retry budget")
+            return case, data
+        # Do not let the optional synthesis fallback silently shrink the requested holdout.
+        group = "held-out" if held_out else "practice"
+        raise ValueError(f"Unable to generate distinct {group} content within the retry budget")
 
-    for case in practice:
+    for planned in frozen:
+        case, data = draw_distinct(planned, held_out=True)
+        write(case, data, private / "heldout", held)
+
+    for index, case in enumerate(practice):
+        if problem.slug == "nagy2015":
+            # Coverage planning needs the realized practice names and seeds after a redraw.
+            practice[index], data = draw_distinct(case, held_out=False)
+            write(practice[index], data, workdir / "practice", dev)
+            continue
         if module is None:
             data = generators.make(problem.slug, case.seed, case.size)
         else:
@@ -822,9 +840,11 @@ SEED_NOTE = "- `seed/solve.py`: the original incumbent for this run\n"
 def _task(problem: Problem, cfg: AgentConfig, workdir: Path, public: list[Instance]) -> str:
     sizes = ", ".join(f"{i.name} {i.path.stat().st_size // 1024} KB" for i in public)
     seed_note = SEED_NOTE if (workdir / "seed" / "solve.py").exists() else ""
+    template = prompts.TASK
     if problem.slug == "nagy2015":
         seed_note += "- Read notes/route_portfolio.md for this pickup and delivery experiment.\n"
-    task = prompts.TASK.format(
+        template = template.replace(prompts.SOLVER_GUARD, prompts.NAGY_GUARD)
+    task = template.format(
         slug=problem.slug, sizes=sizes, quick_limit=cfg.quick_limit, seed_note=seed_note, time_limit=cfg.time_limit,
         packages=prompts.PACKAGES, python=prompts.local_python(), direction=problem.direction, description=problem.text("problem_description.txt"),
         instance_schema=problem.text("instance_schema.json"), solution_schema=problem.text("solution_schema.json"))
@@ -834,7 +854,10 @@ def _task(problem: Problem, cfg: AgentConfig, workdir: Path, public: list[Instan
 
 
 def _feedback(candidate: _Candidate, best: _Candidate, cfg: AgentConfig) -> str:
-    return prompts.FEEDBACK.format(
+    template = prompts.FEEDBACK
+    if candidate.dev and candidate.dev[0].problem == "nagy2015":
+        template = template.replace(prompts.SOLVER_GUARD, prompts.NAGY_GUARD)
+    return template.format(
         time_limit=cfg.time_limit, quick_limit=cfg.quick_limit, table=prompts.format_table(candidate.dev, candidate.pairwise),
         summary=candidate.entry["summary"],
         best_iter=best.entry["iteration"], best_summary=best.entry["summary"],
@@ -856,17 +879,18 @@ def _stage_seed(workdir: Path, cfg: AgentConfig, held_names: list[str]) -> None:
     (workdir / "seed" / "solve.py").write_bytes(source)
 
 
-def _stage_partner(src: Path, artifacts: Path, held_names: list[str]) -> Path:
+def _stage_partner(src: Path, artifacts: Path, held_names: list[str], *, name: str = "partner") -> Path:
     """Freeze the solver package without provenance or private identifiers."""
     if not (src / "solve.py").is_file():
-        raise ValueError("partner_from must be a folder containing solve.py")
-    snapshot = artifacts / "partner"
+        option = "partner_from" if name == "partner" else "donor_from"
+        raise ValueError(f"{option} must be a folder containing solve.py")
+    snapshot = artifacts / name
     _copy_solver(src, snapshot)
     identifiers = [name.encode() for name in held_names if name]
     for path in snapshot.rglob("*"):
         data = path.read_bytes() if path.is_file() else b""
-        if any(name in path.name.encode() or name in data for name in identifiers):
-            raise ValueError("Private identifier in partner solver")
+        if any(identifier in path.name.encode() or identifier in data for identifier in identifiers):
+            raise ValueError(f"Private identifier in {name} solver")
     return snapshot
 
 
@@ -911,6 +935,9 @@ def _fresh_island(backend, prompt, workdir, log_path, *, sources=None, seed=None
                 else:
                     _copy_solver(snapshot, clean / key)
             _copy_solver(clean / next(iter(sources)), clean / "candidate")
+            if "donor2" in sources:
+                for key in sources:
+                    _make_readonly(clean / key)
         else:
             (clean / "candidate").mkdir()
         result = backend.run(prompt, clean, solver=True, session_id=None, log_path=log_path)
@@ -961,24 +988,35 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
                 c.entry["paired_dev"] = panel.comparison(c.dev)
         return score_only
 
-    if cfg.partner_from is not None:
-        partner = _stage_partner(Path(cfg.partner_from), artifacts, backend.held_out_names)
+    if cfg.donor_from is not None and seed is None:
+        raise ValueError("--donor-from requires a clean incumbent seed")
+    for name, folder in (("partner", cfg.partner_from), ("donor2", cfg.donor_from)):
+        if folder is None:
+            continue
+        partner = _stage_partner(Path(folder), artifacts, backend.held_out_names, name=name)
         entry = {"iteration": 0, "generation": 0, "paradigm": PARADIGMS[0], "backend": "external",
                  "parent_ids": [], "solve_py_sha256": sha256_file(partner / "solve.py"),
                  "helper_sha256": _helper_hashes(partner)}
-        candidates["partner"] = _Candidate(partner, entry, evaluate(partner, dev))
-        update_scores(candidates["partner"])
+        candidates[name] = _Candidate(partner, entry, evaluate(partner, dev))
+        update_scores(candidates[name])
 
     # Only generated children can become elites or supply the next generation.
     children: dict[str, _Candidate] = {}
     for it in range(1, cfg.iterations * population + 1):
         generation = (it - 1) // population + 1
-        cooperation = None
-        if cfg.evolutionary and panel:
+        # An explicit three-way experiment should also expose a donor with no standalone win.
+        hybrid = it == 1 and cfg.donor_from is not None
+        match = None
+        cooperation = ()
+        if hybrid:
+            cooperation = ("seed", "partner", "donor2")
+        elif cfg.evolutionary and panel:
             if it == 1 and cfg.partner_from is not None:
-                cooperation = panel.complement(candidates, seed_digest)
+                match = panel.complement(candidates, seed_digest)
             elif it == population + 1:
-                cooperation = panel.complement(children, seed_digest)
+                match = panel.complement(children, seed_digest)
+            if match:
+                cooperation = match[:2]
         seeded = it == 1 and seed is not None and not cooperation
         fresh = cfg.evolutionary and generation == 1 and not seeded and not cooperation
         entry = {"iteration": it, "generation": generation, "dev_score": None, "held_out_score": None,
@@ -989,25 +1027,30 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
             offset = 1 if seed is not None and population > 1 else 0
             paradigm = cfg.paradigms[(it - 1 - offset) % len(cfg.paradigms)]
             if cooperation:
-                base_id, partner_id, opportunity = cooperation
                 parents = [candidates[key].record(cfg.time_limit, workdir)
-                           for key in (base_id, partner_id) if key != "seed"]
-                entry["cooperative_opportunity"] = opportunity
+                           for key in cooperation if key != "seed"]
+                if match:
+                    entry["cooperative_opportunity"] = match[2]
             elif generation == 1:
                 parents = []
             elif generation == 2 and archive.islands[paradigm].candidates:
                 parents = archive.islands[paradigm].elites(1)
             else:
                 parents = archive.select_parents(paradigm, k=2 if it % 2 else 1, cross_island=True)
-            reflection = "No development results yet."
-            if parents:
-                parent = candidates[parents[-1 if cooperation else 0].id]
-                reflection = prompts.format_table(parent.dev, parent.pairwise) + "\n" + prompts.advice_for(parent.dev, cfg.time_limit)
+            feedback = parents[-1:] if cooperation else parents[:1]
+            reflections = []
+            for record in (parents if hybrid else feedback):
+                parent = candidates[record.id]
+                label = f"### {record.id} development feedback\n" if hybrid else ""
+                reflections.append(label + prompts.format_table(parent.dev, parent.pairwise) + "\n"
+                                   + prompts.advice_for(parent.dev, cfg.time_limit))
+            reflection = "\n\n".join(reflections) or "No development results yet."
             # An incumbent predates the search. A first-feasible anchor belongs to a
             # sibling and must stay out of the other independent starting prompts.
             if panel and (parents or (panel.anchors and panel.first_feasible is None)):
                 completed = (c.dev for c in candidates.values()) if parents else ()
-                measured = panel.feedback(parent.dev if parents else (), bounds, archive=completed)
+                rows = candidates[feedback[0].id].dev if feedback and not hybrid else ()
+                measured = panel.feedback(rows, bounds, archive=completed)
                 if measured:
                     reflection = reflection + "\n" + measured if parents else measured
             base = task.replace(SEED_NOTE, "") if fresh else task
@@ -1016,7 +1059,7 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
             entry.update(paradigm=paradigm, parent_ids=[p.id for p in parents], fresh_start=fresh)
             # Start from the selected elite, never from an unrelated island's last edit or session.
             if cooperation:
-                entry["parent_ids"] = [base_id, partner_id]
+                entry["parent_ids"] = list(cooperation)
             elif parents:
                 shutil.copytree(artifacts / parents[0].id, workdir / "candidate", dirs_exist_ok=True)
             session_id = None
@@ -1138,6 +1181,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         return {"slug": slug, "stopped": "low_memory", "mem_available_mb": mem, "best": None}
     if cfg.held_out < 0:
         raise ValueError("held_out must be nonnegative")
+    if cfg.donor_from is not None and (not cfg.evolutionary or not cfg.partner_from):
+        raise ValueError("--donor-from requires evolutionary search and --partner-from")
     if cfg.evolutionary and (cfg.population_size < 1 or not cfg.paradigms or set(cfg.paradigms) - set(PARADIGMS)):
         raise ValueError("evolutionary search needs a positive population_size and valid paradigms")
     if not SLUG_RE.fullmatch(slug):
@@ -1157,6 +1202,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     seed_from = cfg.seed_from
     if seed_from is None and cfg.warm_start and (incumbent / "solve.py").is_file():
         seed_from = str(incumbent)
+    if cfg.donor_from is not None and (not seed_from or not (Path(seed_from) / "solve.py").is_file()):
+        raise ValueError("--donor-from requires an incumbent or --seed-from with solve.py")
     cfg = replace(cfg, time_limit=effective_time_limit, formulation=effective_formulation, seed_from=seed_from,
                   quick_limit=quick_limit(min(cfg.quick_limit, effective_time_limit)))
     overrides = reference.load_references(cfg.reference_override, strict=True) if cfg.reference_override else {}
@@ -1167,6 +1214,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     previous = prior_practice | prior_held
     dev, held, withheld, generated_digests = _benchmark_split(selected, cfg.split_seed, prior_held)
     practice, frozen = _stress_plan(slug, cfg)
+    nagy_stress = slug == "nagy2015" and cfg.ood_fallback
     names = [i.name for i in selected + practice + frozen]
     if len(names) != len(set(names)):
         raise ValueError("generated and benchmark instance names must be distinct")
@@ -1234,7 +1282,12 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                     witness_source=witness_source,
                     reserved_digests=generated_digests,
                     previous_digests=previous,
+                    expand_development=nagy_stress,
                 )
+                if nagy_stress:
+                    suite_names = expanded_names + [i.name for i in suite.dev + suite.held_out]
+                    if len(set(suite_names)) != len(suite_names):
+                        raise ValueError("Nagy stress instance name collision")
                 known = {i.name for i in extra_dev + extra_held}
                 for case in suite.dev:
                     for bucket in synthesis.OOD_BUCKETS:
@@ -1244,10 +1297,13 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 extra_held = extra_held + [i for i in suite.held_out if i.name not in known]
                 if suite.witness_source and witness_source is None:
                     witness_source = suite.witness_source
+                buckets = suite.buckets
+                if slug == "nagy2015":
+                    buckets = {b: [name for name in names if name in families] for b, names in buckets.items()}
                 synthesis_status.update(
                     mode=suite.mode if not synthesis_status.get("llm_succeeded") else synthesis_status["mode"],
                     llm_succeeded=bool(synthesis_status.get("llm_succeeded") or suite.llm_succeeded),
-                    buckets=suite.buckets,
+                    buckets=buckets,
                     unavailable_buckets=list(suite.unavailable_buckets),
                     ood_dev_count=len(suite.dev),
                     ood_held_out_count=len(suite.held_out),
@@ -1308,7 +1364,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                          and not isinstance(provider, MockBackend))
             events = []
             initial, offers = 0, iter(())
-            if calibrate:
+            # The Nagy suite already contains its large practice draws, certified before reference scoring.
+            if calibrate and not nagy_stress:
                 large = {c.name for c in practice if c.size == "large"}
                 large_examples = [i for i in extra_dev if i.name in large]
                 # Expand after the original suites have been frozen. Never perturb their seeds or sizes.
@@ -1322,7 +1379,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 initial, offers = difficulty.calibration_plan(
                     problem, checker, workdir, generated_digests, gen_source, events,
                     large_examples=large_examples)
-            if calibrate or cfg.partner_from is not None:
+            if calibrate or cfg.partner_from is not None or (cfg.evolutionary and nagy_stress):
                 benchmark = None
                 incumbent_digest = None
                 comparison = incumbent
@@ -1362,6 +1419,10 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                "total_cost_usd": round(checked.total_cost, 4), "synthesis_status": synthesis_status,
                "promoted": False, "best": None}
         if best is None:
+            if slug == "nagy2015":
+                # Retire the frozen inputs even if the backend produced no eligible child.
+                evidence.mkdir(mode=0o700, parents=True)
+                _save_case_digests(evidence, dev, held)
             return out
 
         # Freeze selection before either solver sees the held-out suite.
@@ -1400,6 +1461,9 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         if held_rows:
             summary += " | Held-out " + summary_text(held_rows, held_scores)
         diagnostics = reference.reference_diagnostics(best.dev + held_rows)
+        if slug == "nagy2015":
+            for key in ("capped_instances", "witness_instances"):
+                diagnostics[key] = [name for name in diagnostics[key] if name not in checked.held_out_names]
         diagnostics["stale_override_count"] = stale
         if diagnostics["weak_reference"]:
             summary += " | WARNING: weak witness reference: " + ", ".join(diagnostics["reasons"])
@@ -1423,6 +1487,10 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             paired_incumbent=paired,
             confirmation_review=review,
         )
+        if slug == "nagy2015":
+            # Only the private evidence tree may carry the named comparison back to a case.
+            (evidence / "promotion_gates.json").write_text(json.dumps(gate_verdicts, indent=2) + "\n")
+            gate_verdicts["gates"]["incumbent_improvement"].pop("paired_rows", None)
         (run_dir / "promotion_gates.json").write_text(json.dumps(gate_verdicts, indent=2) + "\n")
         out["promotion_gates"] = gate_verdicts
         if (not review["passed"] or gate_verdicts["gates"]["ood_zero_tolerance"]["timeouts"]
