@@ -561,20 +561,33 @@ def _wang_development_stress(problem, workdir: Path, gen_source: str | None, wit
     """Add genuine 5x-25x scale-ups and large stress regimes as development practice cases."""
     if problem.slug != "wang2019_lmts":
         return []
-    if not gen_source or "def _build(" not in gen_source:
-        fallback = Path(__file__).with_name("wang_dev_generator.py")
-        if not fallback.is_file():
-            return []
-        gen_source = fallback.read_text(encoding="utf-8")
-    namespace: dict = {}
-    try:
-        exec(compile(gen_source, "gen_instances.py", "exec"), namespace)
-    except Exception:
-        return []
-    build = namespace.get("_build")
-    witness = namespace.get("witness")
-    if not callable(build):
-        return []
+    fallback_path = Path(__file__).with_name("wang_dev_generator.py")
+
+    def load(source):
+        namespace: dict = {}
+        try:
+            exec(compile(source, "gen_instances.py", "exec"), namespace)
+        except Exception:
+            return None, None
+        build = namespace.get("_build")
+        if not callable(build):
+            return None, None
+        try:
+            probe = build(1, "scale_up", 5)
+        except Exception:
+            return None, None
+        if not isinstance(probe, dict) or "fleet_size" not in probe:
+            return None, None
+        return build, namespace.get("witness")
+
+    build = witness = None
+    if gen_source and "def _build(" in gen_source:
+        build, witness = load(gen_source)
+    if build is None and fallback_path.is_file():
+        # The run's own generator may use a different _build signature.
+        build, witness = load(fallback_path.read_text(encoding="utf-8"))
+    if build is None:
+        raise RuntimeError("Required wang2019_lmts large development cases are missing: no usable generator")
     folder = workdir / "practice"
     folder.mkdir(exist_ok=True)
     added: list[Instance] = []
@@ -609,6 +622,56 @@ def _wang_development_stress(problem, workdir: Path, gen_source: str | None, wit
             families[path.stem] = family
             added.append(Instance(path.stem, path))
             break
+    missing = [stem for stem, _, _, _ in plan if not any(i.name.startswith(stem + "_s") for i in added)]
+    if missing:
+        raise RuntimeError("Required wang2019_lmts large development cases are missing: " + ", ".join(missing))
+    return added
+
+
+WANG_HELD_SCALE_LADDER = ((5, 100), (10, 200), (15, 300), (20, 400), (25, 500))
+
+
+def _wang_heldout_scaleups(problem, private: Path, checker: Path, reserved: set, previous: set,
+                           split_seed: int) -> list[Instance]:
+    """Private fresh held-out scale-ups (5x-25x of ordinary large) for the final evaluation."""
+    if problem.slug != "wang2019_lmts":
+        return []
+    source = Path(__file__).with_name("wang_dev_generator.py")
+    namespace: dict = {}
+    exec(compile(source.read_text(encoding="utf-8"), "wang_dev_generator.py", "exec"), namespace)
+    build, witness = namespace["_build"], namespace.get("witness")
+    folder = private / "heldout"
+    folder.mkdir(exist_ok=True)
+    added: list[Instance] = []
+    for index, (mult, fleet) in enumerate(WANG_HELD_SCALE_LADDER):
+        placed = False
+        for attempt in range(8):
+            seed = 2026124700 + split_seed % 1000 + index * 10 + attempt
+            try:
+                data = build(seed, "scale_up", fleet)
+                digest = synthesis._digest(data)
+                if digest in reserved or digest in previous:
+                    continue
+                text = json.dumps(data, sort_keys=True, allow_nan=False)
+                if callable(witness):
+                    with tempfile.TemporaryDirectory(prefix="wang-held-") as tmp:
+                        ip, sp = Path(tmp) / "i.json", Path(tmp) / "s.json"
+                        ip.write_text(text)
+                        sp.write_text(json.dumps(witness(data), allow_nan=False))
+                        if not run_checker(checker, ip, sp, timeout=60).feasible:
+                            continue
+            except Exception:
+                continue
+            path = folder / f"heldout_scaleup_{mult}x_fleet{fleet}_s{seed}.json"
+            if path.exists():
+                continue
+            path.write_text(text)
+            reserved.add(digest)
+            added.append(Instance(path.stem, path))
+            placed = True
+            break
+        if not placed:
+            raise RuntimeError(f"Required wang2019_lmts held-out scale-up {mult}x could not be generated fresh")
     return added
 
 def evaluate_promotion_gates(
@@ -1329,6 +1392,9 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 shutil.copyfile(checker, workdir / "problem" / "feasibility_check.py")
             dev.extend(_wang_development_stress(problem, workdir, gen_source, witness_source, checker,
                                                 generated_digests, previous, cfg.split_seed, families))
+            big_held = _wang_heldout_scaleups(problem, private, checker, generated_digests, previous, cfg.split_seed)
+            held.extend(big_held)
+            checked.held_out_names.extend(i.name for i in big_held)
             frozen_refs: dict[str, reference.ReferenceEntry] = {}
             pool = public + dev + held
             eligible = sum(i.name in overrides and reference.can_override(i) for i in pool)
