@@ -79,3 +79,42 @@ Owner: A on Turn 9. Verifier: B on Turn 10. Wave 5b (PID 2284870) has exited; it
 4. Reference and incumbent caches still ignore nested checker files (`forlab/agent/reference.py` ~35-40). Share the nested checker dependency manifest across recovery, references, incumbent comparisons and checker staging.
 
 A must run the full `uv run pytest` and `uv run ruff check` and report exact counts. Target: 0 failed.
+
+## Wave 6 nagy2015 postmortem and Turn 11 priority · December 27, 2026 14:55 IST
+
+Owner: A on Turn 11. Verifier: B on Turn 12. No evolution wave is running. Do not launch one from these turns.
+
+**Outcome.** Wave 6 `nagy2015` (4 iterations, warm-started from the incumbent) was NOT promoted. `promotion_gates.json` failed `ood_zero_tolerance`, `generalization_gap` (0.099222 vs limit 0.05) and `incumbent_improvement`. Blocked candidate is iteration 4 (sha256 `a3912792cf37…`): dev 7/7 feasible, official 1.0041, mean dev time share 0.066, max dev wall ratio 0.310; held-out 9/10 feasible, official 0.9049. Candidate held-out 0.904911 vs incumbent 1.006353 (delta -0.101443). The incumbent `algorithms/nagy2015/solve.py` is unchanged: sha256 `a0353a63b1c7f57d9cc879a8c1581fb3b0b9c2c7f2db957352d29d8cd8f920d6`, identical to HEAD `6a88b52` and to the paired `incumbent_sha256`.
+
+**Decisive rows.**
+- `gen_s1001_large`: candidate status timeout, score 0.0, time share 1.0. Incumbent feasible, objective 3157, time share 0.914. This single zero drags the 10-row mean down by about 0.100.
+- `gen_s1000_large`: candidate feasible, objective 11851, score 1.006750, time share 0.723. Incumbent objective 11709, score 1.018960, time share 0.212.
+- The other eight paired rows matched the incumbent objective; the candidate was faster on most of them.
+
+**Regime gap.** Regenerated held-out inputs (generator output for `gen_s1001_large` is byte-identical to an earlier frozen copy, sha256 `9967a3ba1427…`). `gen_s1001_large` is the only large `set1` demand instance in the held-out suite: n=199, capacity 200, demands 1..50, mean about 26.6, mean demand/capacity about 0.133. The dev practice larges are `set2` (mean demand about 109, load about 0.54) and the public large is `set3` (mean demand about 120). Dev OOD instances are n=10 or n=80 `set2`. So development never exercised the loose-capacity, many-stops-per-route regime, and the dev wall margin (0.31) said nothing about it. The incumbent itself spends 85-91% of the limit on this instance.
+
+**Replays (diagnosis only, copies of iter-4 and the incumbent, 60 s limit, sandbox path).**
+- Candidate on `gen_s1001_large`, 7 runs (unpinned, pinned to 2 CPUs, and once with 4 busy loops on the pinned cores): all feasible, wall 55.0-55.2 s, objectives 3136, 3143, 3143, 3144, 3147, 3167, and 3190 under load. The recorded timeout did not reproduce.
+- Incumbent on `gen_s1001_large`: objectives 3200, 3142, 3189 across three runs, wall 50.8-54.8 s. The incumbent is nondeterministic on this instance too.
+- Candidate on `gen_s1000_large`: quiet runs objective 11709 reported optimal in 12.5-13.2 s; under load objective 11709 in 50.5 s. Incumbent 11709 in about 13 s. The recorded 11851 / 0.723 regression did not reproduce.
+
+**Root cause judgment: both, with the harness measurement as the part we can fix generally.**
+1. Solver side: the candidate's result on the slow loose-capacity regime is timing- and schedule-dependent, it runs to about 55 s there, and in the wave's single held-out shot it was still alive at the 60 s wall. The sandbox rule scores a wall-clock kill as timeout 0 even if a solution file exists. Its internal deadline is about 55.2 s plus a 0.5 s watchdog, so the margin to the hard kill is only about 4 s, and spawned workers are joined at interpreter exit unless the watchdog's `os._exit` fires. A stalled worker or a delayed watchdog turns a near-deadline finish into a zero. The exact stall in the wave run is not recoverable because held-out work directories were not kept.
+2. Harness side: selection used dev only, and dev lacked the regime where the candidate is slow. Promotion then trusted one held-out shot per solver. Both the timeout and the `gen_s1000_large` regression are contradicted by replays, so the single-shot paired comparison is not a reliable measurement for near-deadline, nondeterministic solvers. The gates still correctly refused promotion; the problem is that the wave produced no reliable evidence about whether iteration 4 is better or worse, and nothing feeds the timeout back into development coverage.
+
+**What A should build (general, not nagy-specific, no manual solver edits):**
+- Development regime coverage: when generated practice instances miss a structural regime (demand scale relative to capacity, stops per route) that the generator family produces, add a dev-side variant from dev seeds. Never copy held-out inputs or seeds into dev.
+- Near-deadline risk: record per-instance wall margin on dev and flag candidates whose dev or replay runs finish within a small margin of the hard limit, or whose repeated runs disagree. A dev-feasible candidate that times out on any confirmation run must not rank as good.
+- Confirmation replay before a timeout or a large paired regression decides promotion: rerun the affected instance for candidate and incumbent a small fixed number of times, sequentially and alone, and decide on the repeated measurements. Keep fail-closed: if the timeout repeats, promotion stays refused. Keep held-out results out of solver prompts.
+- Keep held-out evaluation work directories (solver log tail, exit status, wall time) for postmortems.
+- Any nagy2015 solver change must come from a later `forlab agent` run whose prompt/notes carry the general lesson (deadline margin, worker shutdown, regime robustness), not from a manual edit.
+
+**Turn 10 (B) open gaps A must fix:**
+1. A checker folder that contains `problem.json` can hide a nested helper from the dependency hash (`forlab/public_packet.py` classified it as mixed; changing the helper left `packet_state` and `checker_helpers_sha256` unchanged).
+2. If the first attempt-inventory write fails, later attempts fail with "Missing attempt inventory" (`forlab/round_state.py`).
+3. A failed attempt can be accepted as a completion ID (`forlab/round_state.py`).
+4. A candidate can reach the winner folder before the final drift check, so a failed attempt can change the incumbent (`forlab/orchestrator.py`, `forlab/agent/loop.py`).
+5. Some sandbox calls, such as synthesis trials and checker probes, skip the shared evaluation limit (`forlab/agent/synthesis.py`).
+6. The starter adapter accepts malformed visibility flags such as `public='false'` and `is_public=1` (`starter_plugin/agent/main.py`).
+
+Acceptance for Turns 11-12: each gap gets a regression test that fails before the fix; full `uv run pytest` and `uv run ruff check` green; no change to `algorithms/*/solve.py`; no wave launch.

@@ -32,6 +32,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -45,6 +47,24 @@ SOLUTION_MAX_BYTES = 16 * 1024 * 1024
 TMP_MAX_BYTES = 64 * 1024 * 1024
 NOFILE = 1024
 POLL_S = 0.05
+
+# Per-round capacity is shared by the agent, probe and evaluation paths. A nested
+# checker in a trial already owns its caller's permit, including with a one-slot pool.
+round_memory = ContextVar("round_memory", default=None)
+
+
+@contextmanager
+def memory_lease(capacity=None):
+    pool = round_memory.get() if capacity is None else capacity
+    if pool is None:
+        yield
+        return
+    with pool:
+        token = round_memory.set(None)
+        try:
+            yield
+        finally:
+            round_memory.reset(token)
 
 
 @dataclass
@@ -151,6 +171,7 @@ def sandbox_env(slug: str, time_limit: int, home: Path, python: str) -> dict[str
     return env
 
 
+@memory_lease()
 def run_algorithm(
     algo_dir: Path,
     slug: str,
@@ -323,6 +344,7 @@ def _read_verdict(raw: str, objective: float) -> CheckResult:
     return CheckResult("feasible", True, [], float(computed), "")
 
 
+@memory_lease()
 def run_checker(checker: Path, instance_path: Path, solution_path: Path, python: str | None = None,
                 timeout: float = 600, result_path: Path | None = None) -> CheckResult:
     """Run feasibility_check.py. An explicit result_path must be new, never an old verdict."""

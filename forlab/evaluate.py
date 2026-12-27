@@ -8,15 +8,14 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, nullcontext
-from contextvars import ContextVar
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from forlab import paths
 from forlab.agent.synthesis import synthesize_self_checker
 from forlab.problems import Instance, Problem, generated_instances, load_problem
-from forlab.sandbox import rmtree, run_algorithm, run_checker, solver_budget
+from forlab.sandbox import memory_lease, rmtree, round_memory, run_algorithm, run_checker, solver_budget
 from forlab.scoring import instance_score, mean
 
 # Which benchmark instances stand in for the site's public instances. The site lists 1-2 "test instances" per
@@ -25,10 +24,6 @@ from forlab.scoring import instance_score, mean
 DEFAULT_PUBLIC = ["tiny_instance"]
 
 MAX_PARALLEL = 3
-
-# A mock round may dispatch more lightweight agents than it can run solver processes.
-# Capture the round-specific lease before entering the inner thread pool.
-round_memory = ContextVar("round_memory", default=None)
 
 
 @dataclass
@@ -50,6 +45,23 @@ class InstanceEval:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    @property
+    def margin_fraction(self) -> float | None:
+        """Use the row's own time limit. A skipped row has no measured margin."""
+        if self.status == "timeout":
+            return 0.0
+        if self.status == "feasible" and 0 <= self.time_share <= 1:
+            return round(1 - self.time_share, 6)
+        return None
+
+
+def deadline_profile(rows: list[InstanceEval]) -> dict:
+    """Anonymous scheduling signal only. A 10% margin is a review threshold, not a pass criterion."""
+    margins = [r.margin_fraction for r in rows if r.status == "feasible" and r.margin_fraction is not None]
+    return {"near_limit": sum(m <= 0.10 for m in margins),
+            "timeouts": sum(r.status == "timeout" for r in rows),
+            "min_feasible_margin": min(margins, default=None)}
 
 
 class CpuSlots:
@@ -129,7 +141,7 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
         inst_limit = time_limit if time_limit is not None else (inst.time_limit_s or default_limit)
         slot = slots.acquire()
         try:
-            with capacity or nullcontext():
+            with memory_lease(capacity):
                 r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
                                       mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker)
         finally:

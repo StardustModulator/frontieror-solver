@@ -34,7 +34,7 @@ from forlab.agent.evolution import PARADIGMS, CandidateRecord, EvolutionaryArchi
 from forlab.agent.quicktest import MAX_QUICK_SECONDS, quick_limit
 from forlab.agent.synthesis import assert_no_leakage, split_dev_held_out, synthesize_generator, synthesize_self_checker
 from forlab.audit import audit_dir, audit_watchdog
-from forlab.evaluate import InstanceEval, evaluate_problem
+from forlab.evaluate import InstanceEval, deadline_profile, evaluate_problem
 from forlab.pack import SKIP_NAMES, SKIP_SUFFIXES, SLUG_RE, collect
 from forlab.problems import Instance, Problem, load_problem
 from forlab.public_packet import stage_checker
@@ -82,6 +82,8 @@ class AgentConfig:
     allow_unavailable_ood: bool = False
     reference_override: Path | None = None
     require_watchdog: bool = True
+    # Recoverable rounds compare against the live incumbent while writing to a private proposal directory.
+    incumbent_root: Path | None = None
 
     def build_backend(self, slug: str) -> Backend:
         return make_backend(
@@ -682,6 +684,8 @@ class _Candidate:
             dev_score=dev_score, dev_scores=scores,
             summary=summary_text(development, scores) + f", fixed-scale utility {utility:.6f}",
             feasible_rate=feasible_rate, max_wall_ratio=max_wall_ratio,
+            dev_deadlines=deadline_profile(self.dev),
+            dev_margin_fraction={r.instance: r.margin_fraction for r in self.dev},
             dev_utility=utility,
             raw_dev_score=mean(pairwise[r.instance] for r in development) if self.public_ok else 0.0,
             key=dev_rank(utility, self.public_ok, feasible_rate, max_wall_ratio, self.entry["iteration"]),
@@ -909,7 +913,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     effective_time_limit = cfg.time_limit if cfg.time_limit is not None else problem.time_limit_s
     effective_formulation = cfg.formulation or problem.formulation_type
     target_root = cfg.out_root or paths.ALGORITHMS
-    incumbent = target_root / slug
+    incumbent_root = cfg.incumbent_root or target_root
+    incumbent = incumbent_root / slug
     seed_from = cfg.seed_from
     if seed_from is None and cfg.warm_start and (incumbent / "solve.py").is_file():
         seed_from = str(incumbent)
@@ -1072,7 +1077,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         gate_verdicts = evaluate_promotion_gates(
             slug=slug,
             snapshot=best.snapshot,
-            out_root=target_root,
+            out_root=incumbent_root,
             public_ok=best.public_ok,
             dev_rows=best.dev,
             held_rows=held_rows,

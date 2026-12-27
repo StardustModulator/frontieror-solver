@@ -15,7 +15,7 @@ from pathlib import Path
 from forlab.agent import loop
 from forlab.agent.synthesis import SynthesisError
 from forlab.pack import SLUG_RE
-from forlab.public_packet import stage_checker, validate_index
+from forlab.public_packet import public_visibility, stage_checker, validate_index
 
 
 def _excluded(path: Path) -> bool:
@@ -26,6 +26,8 @@ def _excluded(path: Path) -> bool:
 
 def _public_packet(problem, root: Path) -> int | None:
     """Stage a fresh public packet without exposing the original task directory."""
+    # Validate the entire visibility declaration before inspecting even the first path.
+    public = [inst for inst in problem.instances if public_visibility(inst)]
     folder = root / "instances"
     folder.mkdir(parents=True)
     meta = {key: getattr(problem, key, "") for key in (
@@ -33,10 +35,7 @@ def _public_packet(problem, root: Path) -> int | None:
     (root / "problem.json").write_text(json.dumps(meta))
     index = []
     sources = []
-    for inst in problem.instances:
-        # Starter instances are public by definition. Also support explicitly marked local packets.
-        if not getattr(inst, "public", getattr(inst, "is_public", True)):
-            continue
+    for inst in public:
         src = Path(inst.path)
         if _excluded(src):
             continue

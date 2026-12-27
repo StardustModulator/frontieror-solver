@@ -10,12 +10,22 @@ from pathlib import Path
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
+def public_visibility(item) -> bool:
+    """A missing flag uses the starter's public default. Explicit flags must agree."""
+    missing = object()
+    get = item.get if isinstance(item, dict) else lambda key, default: getattr(item, key, default)
+    flags = [flag for key in ("public", "is_public") if (flag := get(key, missing)) is not missing]
+    if any(type(flag) is not bool for flag in flags) or len(set(flags)) > 1:
+        raise ValueError("Invalid or contradictory instance visibility")
+    return flags[0] if flags else True
+
+
 def validate_index(rows: list) -> list[dict]:
     if not isinstance(rows, list) or not rows:
         raise ValueError("Expected a nonempty public index")
     names, files = set(), set()
     for row in rows:
-        if not isinstance(row, dict) or row.get("is_public", True) is not True:
+        if not isinstance(row, dict) or not public_visibility(row):
             raise ValueError("Expected public index entries")
         name, filename = row.get("name"), row.get("file")
         if (not all(isinstance(s, str) and _NAME.fullmatch(s) for s in (name, filename))
@@ -96,8 +106,13 @@ def checker_files(checker: Path, *, archive: bool = False, filter_links: bool = 
             elif path.is_file():
                 files.add(path)
 
-    # A problem slug can itself be "checker". Its packet is not a public checker archive.
-    mixed = any((root / name).exists() for name in ("instances", "instance", "problem.json"))
+    # A checker may carry its own problem.json. Instance directories mark a mixed packet
+    # even when the problem slug is "checker". Never recurse into such directories.
+    mixed = (any((root / name).exists() for name in ("instances", "instance"))
+             or any(root.glob("*_instance*.json")))
+    dedicated = archive or (root.name == "checker" and (root.parent / "instances/index.json").is_file())
+    if dedicated and mixed:
+        raise ValueError("Ambiguous public checker archive contains an instance layout")
     if (archive or root.name == "checker") and not mixed:
         visit(root, True)
     else:

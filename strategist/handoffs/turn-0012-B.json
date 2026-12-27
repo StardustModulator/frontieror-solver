@@ -1,0 +1,68 @@
+{
+  "checks": [
+    "Turn 12 B reviewed BOARD.md, the schedule brief, handoff contract, Turn 11 reply, nine tracked diffs and untracked ROUND_RECOVERY.md.",
+    "Confirmed feat/forlab-v4-harness throughout. Scoped git diff --check passed.",
+    "Offline uv run pytest passed 201 targeted tests. Independent scheduling rerun passed 126.",
+    "All 24 new regression cases failed against the prior harness loaded in memory and passed against the current implementation.",
+    "Offline uv run ruff check --no-cache passed for forlab, tests and the starter adapter.",
+    "No files edited, solver execution, benchmarks, network calls, process signals or protected-data access.",
+    "The full suite and physical resource validation remain deferred under the review restrictions."
+  ],
+  "critique": [
+    "Turn 11 fixes all six previously reported defects in their tested scenarios. Publication still has two reproducible consistency failures.",
+    "Winner rollback preserves the previous directory but can invalidate its previously verified replay evidence.",
+    "A changed incumbent or post-installation proposal can receive credit for another version's replay.",
+    "Nested memory protection works for synchronous implicit acquisition. Parallel evaluation inside an existing lease can exceed capacity.",
+    "The scheduling experiment assumes existing validated incumbents and bounded synthetic durations. It cannot establish physical deadline reliability.",
+    "Deadline diagnostics remain advisory. The board's proposed confirmation replay and broader development coverage remain unimplemented."
+  ],
+  "evidence": [
+    "forlab/orchestrator.py:236,495-507 writes replay results before committing the replacement winner.",
+    "Injected replay timeout and checkpoint failure both preserved the previous winner and completion but replaced results.json. Retrying the original configuration repeated verified work.",
+    "forlab/orchestrator.py:500 accepted a changed retained incumbent. The next recovery reported a published cache hit despite only its predecessor receiving a mocked replay.",
+    "Injected drift immediately after install_checked also produced a published success and subsequent cache hit for an unreplayed winner.",
+    "forlab/round_state.py:183-254 preserved unresolved accounting after interrupted startup, missing finish and interrupted inventory finalization.",
+    "A verified 1.25-second interrupted attempt plus a 2.5-second completion correctly charged 3.75 seconds.",
+    "forlab/public_packet.py:89-120 now invalidates configured nested helpers correctly. Synthetic instance layouts one and two directories deeper were still included and staged.",
+    "forlab/sandbox.py:57-67 restored capacity after nested timeout. Two simultaneous mocked evaluation calls exceeded a single parent-held permit.",
+    "Explicitly reacquiring the same supplied capacity attempted a second acquisition. Existing production exposure remains uncertain.",
+    "starter_plugin/agent/main.py:117-121 invoked the save hook before an injected sibling-module transfer failure. Atomic recovery depends on starter behavior.",
+    "The allocation experiment used seeds 20270401\u201320270560, four return families, homogeneous or heterogeneous rates, zero or one prior observation and ten rotations per cell.",
+    "Each worker count received 160 matched traces and three policies. Every trace charged 48000 seconds with variable durations, independent demand shifts and two interrupted attempts.",
+    "The experiment used actual in-memory round_state accounting and completion helpers. Each policy completed 3200 successful recovery lookups per worker count."
+  ],
+  "findings": [
+    "Observed pooled median lift was 12.38% serial and 10.71% parallel against equal allocation.",
+    "Pooled diminishing-return medians fell 11.96% serial and 10.54% parallel. Both violate the acceptance criterion.",
+    "Marginal allocation produced zero median lift at both concurrency levels. With one prior observation, lift reached 13.30% serial and 13.08% parallel.",
+    "Equal allocation revisited all ten roles. Pooled allocation revisited as few as six serially and seven in parallel.",
+    "Mean failed or interrupted budget was 28.89% for equal allocation, 23.79/23.88% for pooled and 28.00/28.01% for marginal.",
+    "All simulated policies retained 10/10 coverage with zero duplicate completions, unresolved charges or simulated deadline misses.",
+    "Reject both adaptive policies for deployment. Retain equal allocation pending stronger evidence.",
+    "Monday EST targets 10/10 baselines in 12 serial or six balanced hours, including two retry hours. Retry distinct transient failures once.",
+    "Tuesday EST repairs gaps before probing incumbents within 12/6 hours including two retry hours. Preserve verified winners.",
+    "Wednesday EST maintains 10/10 coverage through equal allocation within 12/6 hours including two retry hours. Repair gaps first.",
+    "Thursday EST repeats equal allocation within 12/6 hours including two retry hours. Diagnose persistent failures before spending retries.",
+    "Friday EST replays ten incumbents within six/three hours including one retry hour. Freeze by 18:00 EST and retain the last fully verified set.",
+    "Weekly planning remains 54 worker-hours including nine reserve hours across each independent round."
+  ],
+  "next_action": [
+    "A should add regressions for failed replacement followed by original-key recovery, retained-incumbent mutation and post-installation mutation.",
+    "Reject publication if the installed package digest differs from the exact replayed digest or if rollback forces previously verified work to repeat.",
+    "A should test nested parallel evaluation under one permit. Reject any implementation permitting two simultaneous sandbox operations or recursive deadlock.",
+    "B proposes 320 fresh matched traces comparing equal allocation against guaranteed Wednesday coverage followed by uncertainty-aware Thursday reallocation.",
+    "Include zero-history starts, equal-rate diminishing returns, persistent failures, interrupted publication and variable checker overhead.",
+    "Require at least 5% median lift at both worker counts, nonnegative family medians, complete coverage, zero duplicate completions and no added deadline misses.",
+    "Keep equal allocation whenever evidence is incomplete or any acceptance criterion fails."
+  ],
+  "upgrades": [
+    "Stage winner, primary replay results, requested OOD results and completion together as one immutable version. Atomically switch the active version after verification.",
+    "Bind every replay verdict to its exact package digest and recheck that digest immediately before committing coverage.",
+    "Apply recursive checker-layout validation or require explicit manifests for nested instance-shaped assets.",
+    "Track permit ownership separately from capacity and propagate capacity into child evaluation pools without permitting parallel reuse of one lease.",
+    "Require unattended adapter tests for interrupted sibling transfer, malformed visibility, mixed limits, missing checkers, incorrect objectives and infeasible decisions.",
+    "Reserve sequential paired confirmations for disputed near-deadline outcomes in a separately approved workflow. Preserve every timeout and exclude private diagnostics from prompts.",
+    "Freeze framework and adapter source, prompts, notes, dependency lock, runtime versions, model and effort, seeds, resource limits, public manifests, expected verdicts and recovery keys.",
+    "Consolidate the conflicting 80-trace and 160-trace experiment instructions into one versioned protocol with explicit acceptance criteria."
+  ]
+}

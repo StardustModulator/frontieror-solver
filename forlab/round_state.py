@@ -9,6 +9,7 @@ import os
 import shutil
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -97,6 +98,39 @@ def packet_digest(folder: Path) -> str:
     return packet_state(folder)[0]
 
 
+@contextmanager
+def install_checked(proposal: Path, winner: Path):
+    """Swap a workflow-produced directory and undo the swap on a checkpoint exception.
+
+    The single round writer must stage on the winner filesystem. Preserve previous
+    versions outside the winner tree, including if a process dies during a rename.
+    """
+    if proposal.is_symlink() or not proposal.is_dir() or winner.is_symlink():
+        raise ValueError("Expected regular winner directories")
+    winner.parent.mkdir(parents=True, exist_ok=True)
+    previous = None
+    if winner.exists():
+        if not winner.is_dir():
+            raise ValueError("Expected a winner directory")
+        backups = winner.parent.parent / f".{winner.parent.name}-round-backups"
+        if backups.is_symlink():
+            raise ValueError("Unexpected backup link")
+        backups.mkdir(exist_ok=True)
+        previous = backups / f"{winner.name}-{uuid4().hex}"
+        winner.rename(previous)
+    try:
+        proposal.rename(winner)
+        try:
+            yield
+        except BaseException:
+            winner.rename(proposal)
+            raise
+    except BaseException:
+        if previous is not None:
+            previous.rename(winner)
+        raise
+
+
 def snapshot_packet(folder: Path, target: Path, original: tuple[str, dict]) -> tuple[str, dict]:
     """Copy only the validated public allowlist, with no links back to the mutable packet."""
     for name in original[1]:
@@ -151,14 +185,15 @@ def begin_attempt(directory: Path) -> Path:
     try:
         entries = _attempt_index(directory)
     except FileNotFoundError:
-        if directory.exists():
+        if directory.exists() and any(directory.iterdir()):
             raise ValueError("Missing attempt inventory") from None
         entries = {}
-    directory.mkdir(parents=True, exist_ok=True)
+    directory.parent.mkdir(parents=True, exist_ok=True)
     attempt_id = uuid4().hex
     path = directory / f"{attempt_id}.json"
     entries[attempt_id] = None
     _save_index(directory, entries)
+    directory.mkdir(exist_ok=True)
     atomic_json(path, {"state": "started", "attempt_id": attempt_id})
     return path
 
@@ -169,6 +204,30 @@ def finish_attempt(path: Path, state: str, elapsed: float) -> None:
     atomic_json(path, entry)
     entries[path.stem] = digest(entry)
     _save_index(path.parent, entries)
+
+
+def _read_charge(path: Path, entries: dict) -> dict:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Missing attempt record")
+    entry = json.loads(path.read_text())
+    duration = entry["worker_s"]
+    if (entry["attempt_id"] != path.stem or digest(entry) != entries[path.stem]
+            or entry["state"] not in ("complete", "failed", "interrupted")
+            or type(duration) not in (float, int) or not math.isfinite(duration) or duration < 0):
+        raise ValueError("Invalid attempt record")
+    return entry
+
+
+def contradicts_completion(directory: Path, attempt_id: str) -> bool:
+    """A verified failure invalidates a cache hit. Missing charges still block adaptation."""
+    if (not isinstance(attempt_id, str) or len(attempt_id) != 32
+            or any(c not in "0123456789abcdef" for c in attempt_id)):
+        return True
+    try:
+        entry = _read_charge(directory / f"{attempt_id}.json", _attempt_index(directory))
+    except (OSError, KeyError, TypeError, ValueError, OverflowError):
+        return False
+    return entry["state"] != "complete"
 
 
 def attempt_totals(directory: Path, required: str | None = None) -> dict:
@@ -183,17 +242,11 @@ def attempt_totals(directory: Path, required: str | None = None) -> dict:
         ids.add(required)
     for attempt_id in ids:
         try:
-            path = paths[attempt_id]
-            if path.is_symlink() or not path.is_file():
-                raise ValueError
-            entry = json.loads(path.read_text())
-            duration = entry["worker_s"]
-            if (entry["attempt_id"] != attempt_id or digest(entry) != entries[attempt_id]
-                    or entry["state"] not in ("complete", "failed", "interrupted")
-                    or type(duration) not in (float, int) or not math.isfinite(duration) or duration < 0):
-                raise ValueError
-            seconds += duration
+            entry = _read_charge(paths[attempt_id], entries)
+            seconds += entry["worker_s"]
             known += 1
+            if required == attempt_id and entry["state"] != "complete":
+                unknown += 1
         except (OSError, KeyError, TypeError, ValueError, OverflowError):
             unknown += 1
     return {"campaign_worker_s": round(seconds, 6) if known else None, "unresolved_attempts": unknown}

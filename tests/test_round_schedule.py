@@ -367,9 +367,11 @@ def test_public_checker_assets_require_explicit_manifest(tmp_path):
         round_state.packet_digest(folder)
 
 
-@pytest.mark.parametrize("layout", ["archive", "declared"])
+@pytest.mark.parametrize("layout", ["archive", "archive_with_config", "declared"])
 def test_checker_asset_invalidates_all_consumers(tmp_path, monkeypatch, layout):
-    folder = packet(tmp_path, "demo", checker=layout == "archive")
+    folder = packet(tmp_path, "demo", checker=layout != "declared")
+    if layout == "archive_with_config":
+        (folder / "checker" / "problem.json").write_text('{"units": "kg"}')
     if layout == "declared":
         (folder / "feasibility_check.py").write_text("# published fixture")
         (folder / "public_checker_files.json").write_text('["costs/table.csv"]')
@@ -380,6 +382,8 @@ def test_checker_asset_invalidates_all_consumers(tmp_path, monkeypatch, layout):
     asset.write_text("1")
     stage = tmp_path / "stage"
     stage_checker(checker, stage)
+    if layout == "archive_with_config":
+        assert (stage / "problem.json").read_bytes() == (checker.parent / "problem.json").read_bytes()
     assert (stage / "costs/table.csv").read_text() == "1"
     assert not (stage / "instances").exists()
     before = round_state.packet_digest(folder)
@@ -419,6 +423,203 @@ def test_checker_named_packet_never_stages_unrelated_files(tmp_path):
     stage = tmp_path / "stage"
     stage_checker(checker, stage)
     assert {p.name for p in stage.iterdir()} == {"feasibility_check.py", "costs.py"}
+
+
+def test_ambiguous_checker_tree_fails_before_staging(tmp_path):
+    folder = packet(tmp_path, "demo")
+    archive = folder / "checker"
+    (archive / "instances").mkdir()
+    for check in (lambda: round_state.packet_digest(folder),
+                  lambda: stage_checker(archive, tmp_path / "dest"),
+                  lambda: reference.checker_helpers_sha256(archive / "feasibility_check.py")):
+        with pytest.raises(ValueError, match="Ambiguous"):
+            check()
+    assert not (tmp_path / "dest").exists()
+
+
+def test_initial_inventory_write_can_be_retried(rehearsal, monkeypatch):
+    root, out = rehearsal
+    packet(root, "demo")
+    fake = Mock(return_value=1)
+
+    def run():
+        return rounds.run_round(root, out, solver_fn=fake, resume_key="restart")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(round_state, "_save_index", Mock(side_effect=OSError()))
+        assert run()["failed_problems"] == 1
+        fake.assert_not_called()
+    assert run()["passed_problems"] == 1
+    assert run()["resumed_problems"] == 1
+    fake.assert_called_once()
+
+
+@pytest.mark.parametrize("state", ["failed", "interrupted"])
+def test_failed_attempt_is_charged_but_cannot_certify_completion(rehearsal, state):
+    root, out = rehearsal
+    packet(root, "demo")
+    fake = Mock(return_value=1)
+
+    def run():
+        return rounds.run_round(root, out, solver_fn=fake, resume_key="restart")
+
+    result = run()
+    directory = out / "demo" / "attempts" / round_state.digest("restart")
+    required = result["problems"]["demo"]["attempt_id"]
+    round_state.finish_attempt(directory / f"{required}.json", state, 17.0)
+    totals = round_state.attempt_totals(directory, required)
+    assert totals["unresolved_attempts"] == 1 and totals["campaign_worker_s"] == 17.0
+    assert run()["resumed_problems"] == 0 and fake.call_count == 2
+    assert run()["resumed_problems"] == 1
+
+
+@pytest.mark.parametrize("fault", ["source", "snapshot", "replay", "gate", "checkpoint", "success",
+                                   "proposal_changed", "proposal_missing", "concurrent_winner"])
+def test_winner_is_provisional_until_recovery_checks_pass(rehearsal, affinity, monkeypatch, fault):
+    root, out = rehearsal
+    source = packet(root, "demo")
+    winners = out / "winners"
+    old = winners / "demo" / "tag.txt"
+    old.parent.mkdir(parents=True)
+    old.write_text("prior")
+    real_is_file = Path.is_file
+    monkeypatch.setattr(Path, "is_file", lambda p: (p.name == "solve.py" and
+                        real_is_file(p.parent / "tag.txt")) or real_is_file(p))
+    monkeypatch.setattr(loop, "_package_sha256", lambda folder: (folder / "tag.txt").read_text())
+    seen = []
+
+    def produce(slug, cfg):
+        target = cfg.out_root / slug
+        target.mkdir(exist_ok=True, parents=True)
+        (target / "tag.txt").write_text("proposal")
+        seen.append(old.read_text())
+        return {"best": {"path": str(target)}, "promoted": True, "promotion_gates": {"passed": fault != "gate"}}
+
+    def replay(folder, problem, **kwargs):
+        assert (folder / "tag.txt").read_text() == "proposal"
+        if fault in ("source", "snapshot"):
+            path = (source if fault == "source" else problem.root) / "problem.json"
+            path.chmod(0o600)
+            path.write_text("{}")
+        if fault == "proposal_changed":
+            (folder / "tag.txt").write_text("drift")
+        if fault == "proposal_missing":
+            real_exists = Path.exists
+            monkeypatch.setattr(Path, "exists", lambda p: p != folder and real_exists(p))
+        if fault == "concurrent_winner":
+            old.write_text("different winner")
+        verdicts = [row(i.name, 1, 1, "max") for i in problem.instances]
+        if fault == "replay":
+            verdicts[0].status = "timeout"
+        return verdicts
+
+    monkeypatch.setattr(loop, "run_agent", produce)
+    monkeypatch.setattr(rounds, "evaluate_problem", replay)
+    if fault == "checkpoint":
+        monkeypatch.setattr(round_state, "checkpoint", Mock(side_effect=OSError()))
+
+    def run():
+        return rounds.run_round(root, out, solve=True, backend="mock", out_root=winners, resume_key="safe")
+
+    result = run()
+    success = fault == "success"
+    assert old.read_text() == {"success": "proposal", "concurrent_winner": "different winner"}.get(fault, "prior")
+    assert seen == ["prior"]
+    assert result["passed_problems"] == int(success)
+    assert (out / "demo" / "completion.json").exists() == success
+    if success:
+        assert run()["resumed_problems"] == 1 and seen == ["prior"]
+
+
+@pytest.mark.parametrize("flags", [{"public": "false"}, {"is_public": 1}, {"public": None},
+                                   {"public": True, "is_public": False}, {"public": False, "is_public": True}])
+def test_untrusted_visibility_rejected_before_any_source_access(tmp_path, monkeypatch, flags):
+    monkeypatch.syspath_prepend(str(paths.ROOT / "starter_plugin"))
+    from agent import main as adapter
+
+    class Unreadable:
+        @property
+        def path(self):
+            pytest.fail("inspected a source before validating visibility")
+
+    bad = Unreadable()
+    vars(bad).update(flags)
+    problem = SimpleNamespace(slug="demo", instances=[Unreadable(), bad])
+    with pytest.raises(ValueError, match="visibility"):
+        adapter._public_packet(problem, tmp_path / "packet")
+
+
+@pytest.mark.parametrize("route", ["fallback", "witness", "certificate", "trial_error"])
+def test_synthesis_uses_one_shared_permit(tmp_path, monkeypatch, route):
+    problem = rounds._downloaded_problem(packet(tmp_path, "demo"))
+    sample = problem.instances[0]
+    calls = []
+
+    class Permit:
+        active = False
+
+        def __enter__(self):
+            assert not self.active, "recursive permit acquisition"
+            self.active = True
+
+        def __exit__(self, *_):
+            self.active = False
+
+    permit = Permit()
+    solution = tmp_path / "witness.json"
+    solution.write_text('{"objective_value":1}')
+
+    def sandbox_stub(*args, **kwargs):
+        assert permit.active
+        calls.append("sandbox")
+        if route == "trial_error":
+            raise TimeoutError()
+        return SimpleNamespace(status="ok", solution_path=solution)
+
+    def checker_stub(*args, **kwargs):
+        assert permit.active
+        calls.append("check")
+        return SimpleNamespace(status="feasible", feasible=True, objective=1)
+
+    monkeypatch.setattr(synthesis, "run_algorithm", sandbox_stub)
+    monkeypatch.setattr(synthesis, "run_checker", checker_stub)
+    monkeypatch.setattr(reference, "run_checker", checker_stub)
+    token = evaluate.round_memory.set(permit)
+    try:
+        if route == "fallback":
+            monkeypatch.setattr(synthesis, "_profile", lambda _: (None, "demo", None))
+            monkeypatch.setattr(paths, "ROOT", tmp_path)
+            (tmp_path / "fallbacks" / "demo").mkdir(parents=True)
+            synthesis._probe_published_checker(problem, sample, {}, 1)
+        elif route == "witness":
+            assert reference._witness_reference(problem, sample, "# stub", problem.checker, 1)
+        elif route == "certificate":
+            assert synthesis._checker_accepts(problem, {}, {}, 1)
+        else:
+            with pytest.raises(TimeoutError):
+                synthesis._trial("# stub", {}, "None", 1)
+    finally:
+        evaluate.round_memory.reset(token)
+    assert not permit.active
+    assert calls == {"certificate": ["check"], "trial_error": ["sandbox"]}.get(route, ["sandbox", "check"])
+
+
+def test_deadline_diagnostics_use_per_row_limits_and_keep_replay_anonymous(tmp_path):
+    rows = [row(f"role{i}", 1, 1, "max") for i in range(4)]
+    for result, seconds, fraction in zip(rows, (9, 270, 54, 0), (0.9, 0.9, 1, 1), strict=True):
+        result.runtime_s, result.time_share = seconds, fraction
+    rows[2].status = "timeout"
+    rows[3].status = "skipped"
+    report = evaluate.deadline_profile(rows)
+    assert report == {"near_limit": 2, "timeouts": 1, "min_feasible_margin": pytest.approx(0.10)}
+    assert "role" not in json.dumps(report)
+    candidate = loop._Candidate(tmp_path, {"iteration": 1}, rows)
+    raw = {r.instance: 1 for r in rows}
+    candidate.update(raw, 300, utilities=raw)
+    assert candidate.entry["dev_deadlines"] == report
+    margins = candidate.entry["dev_margin_fraction"]
+    assert margins["role0"] == margins["role1"] == pytest.approx(0.10)
+    assert margins["role2"] == 0 and margins["role3"] is None
 
 
 @pytest.mark.parametrize("field,value", [

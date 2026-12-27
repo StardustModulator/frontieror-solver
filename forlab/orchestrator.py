@@ -9,7 +9,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, replace
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -17,7 +17,7 @@ from threading import BoundedSemaphore
 from forlab import paths, round_state
 from forlab.agent import loop, synthesis
 from forlab.api import redact
-from forlab.evaluate import CpuSlots, InstanceEval, evaluate_problem, round_memory, summarize
+from forlab.evaluate import CpuSlots, InstanceEval, deadline_profile, evaluate_problem, round_memory, summarize
 from forlab.problems import Instance, Problem, load_problem
 from forlab.public_packet import public_index
 from forlab.sandbox import MEMORY_LIMIT_MB
@@ -181,6 +181,7 @@ def _evaluate(
     agent_held_out_score = None
     agent_ood_ok = None
     kept_incumbent = False
+    proposal_digest = None
     if agent_config is not None:
         cfg = replace(
             agent_config,
@@ -190,7 +191,7 @@ def _evaluate(
         if not result.get("best"):
             blocked = result.get("blocked_candidate") or {}
             failed_gates = blocked.get("failed_gates") or (result.get("promotion_gates") or {}).get("failed_gates") or []
-            incumbent = (cfg.out_root or paths.ALGORITHMS) / slug / "solve.py"
+            incumbent = (cfg.incumbent_root or cfg.out_root or paths.ALGORITHMS) / slug / "solve.py"
             if not incumbent.is_file() and algo_root:
                 incumbent = algo_root / slug / "solve.py"
             if "incumbent_improvement" in failed_gates and incumbent.is_file():
@@ -201,6 +202,14 @@ def _evaluate(
         else:
             kept_incumbent = False
             algo = Path(result["best"]["path"])
+            if cfg.incumbent_root is not None:
+                if algo == cfg.out_root / slug:
+                    if (result.get("promoted") is not True
+                            or (result.get("promotion_gates") or {}).get("passed") is not True):
+                        raise ValueError("Proposal has no passing promotion verdict")
+                    proposal_digest = loop._package_sha256(algo)
+                elif algo != cfg.incumbent_root / slug:
+                    raise ValueError("Unexpected proposal location")
         gates = (result.get("promotion_gates") or {}).get("gates", {})
         if result.get("best"):
             agent_held_out_score = result["best"].get("held_out_score")
@@ -227,7 +236,7 @@ def _evaluate(
     _write_results(output / "results.json", results)
     stats = summarize(results)["problems"][slug]
     ood_feasible = False if include_ood else agent_ood_ok
-    evidence = {}
+    evidence = {"replay_deadlines": {"primary": deadline_profile(results)}}
     if include_ood:
         evidence["ood_replay"] = "skipped"
     if include_ood and stats["all_feasible"]:
@@ -244,6 +253,7 @@ def _evaluate(
                     evidence["ood_replay"] = "incomplete"
                 else:
                     path = output / "ood_results.json"
+                    evidence["replay_deadlines"]["ood"] = deadline_profile(ood_res)
                     _write_results(path, ood_res)
                     passed = all(r.status == "feasible" for r in ood_res)
                     evidence["ood_replay"] = "passed" if passed else "failed"
@@ -258,6 +268,8 @@ def _evaluate(
         status = "ok" if ok else "failed"
     out = {**evidence, "status": status, "score": stats["mean_score"],
            "verification": "published" if problem.checker.is_file() else "local"}
+    if proposal_digest is not None:
+        out["proposal_digest"] = proposal_digest
     if ood_feasible is not None:
         out["ood_feasible"] = ood_feasible
     if agent_held_out_score is not None:
@@ -385,6 +397,10 @@ def run_round(
         return output / folder.name / "attempts" / round_state.digest(resume_key)
 
     def one(folder: Path) -> dict:
+        with ExitStack() as resources:
+            return dispatch(folder, resources)
+
+    def dispatch(folder: Path, resources: ExitStack) -> dict:
         t0 = time.monotonic()
         attempt = None
         state = "interrupted"
@@ -393,6 +409,7 @@ def run_round(
             dest.mkdir(exist_ok=True)
             ledger = dest / "completion.json"
             identity = None
+            proposal = None
             roots = []
             if campaign:
                 original = round_state.packet_state(folder)
@@ -408,7 +425,8 @@ def run_round(
                 if identity:
                     artifacts = _artifacts(dest, roots, include_ood)
                     saved = round_state.read_completed(ledger, identity, artifacts)
-                    if saved and (not roots or artifacts) and (not include_ood or _verified_ood(saved, dest)):
+                    if (saved and (not roots or artifacts) and (not include_ood or _verified_ood(saved, dest))
+                            and not round_state.contradicts_completion(charges(folder), saved.get("attempt_id"))):
                         if round_state.packet_state(folder) != original:
                             raise ValueError("Public packet changed during recovery")
                         return {**saved, "resumed": True, "runtime_s": 0.0}
@@ -419,7 +437,16 @@ def run_round(
                     packet = Path(tmp) / folder.name
                     staged = round_state.snapshot_packet(folder, packet, original)
                     if cfg:
-                        settings = replace(cfg, tasks_dir=packet.parent)
+                        # Keep warm starts and paired gates on the current winner. Only the
+                        # provisional output path may be changed by the workflow.
+                        cfg.out_root.parent.mkdir(parents=True, exist_ok=True)
+                        staging = resources.enter_context(tempfile.TemporaryDirectory(
+                            prefix=".round-proposal-", dir=cfg.out_root.parent))
+                        proposal = Path(staging) / folder.name
+                        winner = cfg.out_root / folder.name
+                        prior = loop._package_sha256(winner) if (winner / "solve.py").is_file() else None
+                        settings = replace(cfg, tasks_dir=packet.parent, out_root=Path(staging),
+                                           incumbent_root=cfg.out_root)
                 if solver_fn is None:
                     with _pipeline_slot(pool, capacity) as slots:
                         result = _evaluate(packet, dest, algorithms, time_limit, slots, settings, include_ood)
@@ -439,6 +466,8 @@ def run_round(
             row = {"status": redact(str(status)), "score": score}
             if solver_fn is None:
                 row["verification"] = result.get("verification", "local")
+                if "replay_deadlines" in result:
+                    row["replay_deadlines"] = result["replay_deadlines"]
             for field in ("ood_feasible", "ood_replay", "ood_results_sha256"):
                 if field in result:
                     row[field] = result[field]
@@ -452,7 +481,23 @@ def run_round(
                 row["attempt_id"] = attempt.stem
                 if round_state.packet_state(folder) != original:
                     raise ValueError("Public packet changed during evaluation")
-            if identity and row["status"] in round_state.COMPLETE and row.get("verification") != "local":
+            if (proposal is not None and row["status"] == "ok"
+                    and (proposal.exists() or "proposal_digest" in result)):
+                expected = result.get("proposal_digest")
+                if (not identity or row.get("verification") != "published" or not expected or not proposal.exists()
+                        or loop._package_sha256(proposal) != expected):
+                    raise ValueError("Missing or changed verified proposal")
+                current = loop._package_sha256(winner) if (winner / "solve.py").is_file() else None
+                if current != prior:
+                    raise ValueError("Incumbent changed during evaluation")
+                if round_state.packet_state(folder) != original:
+                    raise ValueError("Public packet changed before installation")
+                with round_state.install_checked(proposal, winner):
+                    artifacts = _artifacts(dest, roots, include_ood)
+                    if not artifacts or round_state.packet_state(folder) != original:
+                        raise ValueError("Incomplete or changed recovery evidence")
+                    round_state.checkpoint(ledger, identity, artifacts, row)
+            elif identity and row["status"] in round_state.COMPLETE and row.get("verification") != "local":
                 artifacts = _artifacts(dest, roots, include_ood)
                 if not roots or artifacts:
                     if round_state.packet_state(folder) != original:
@@ -478,7 +523,8 @@ def run_round(
     if campaign:
         for folder in folders:
             row = problems[folder.name]
-            row.update(round_state.attempt_totals(charges(folder), row.get("attempt_id")))
+            required = row.get("attempt_id") if row["status"] in round_state.COMPLETE else None
+            row.update(round_state.attempt_totals(charges(folder), required))
     passed = sum(row["status"] in round_state.COMPLETE for row in problems.values())
     summary = {
         "workers": workers,

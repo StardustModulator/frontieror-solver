@@ -14,15 +14,14 @@ import os
 import tempfile
 import time
 from collections import Counter
-from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from forlab import paths
-from forlab.evaluate import InstanceEval, evaluate_instance, round_memory
+from forlab.evaluate import InstanceEval, evaluate_instance
 from forlab.problems import Instance, Problem
 from forlab.public_packet import checker_files
-from forlab.sandbox import run_checker
+from forlab.sandbox import memory_lease, run_checker
 from forlab.scoring import CAP, instance_score, normalize_direction
 
 
@@ -103,6 +102,7 @@ def save_references(path: Path, refs: dict[str, ReferenceEntry]) -> None:
     os.replace(tmp, path)
 
 
+@memory_lease()
 def _witness_reference(
     problem: Problem,
     inst: Instance,
@@ -185,7 +185,7 @@ def compute_or_load_references(
             continue
         if resolved_baseline is not None and (resolved_baseline / "solve.py").is_file():
             limit = min(int(time_limit_s), int(inst.time_limit_s or problem.time_limit_s))
-            with round_memory.get() or nullcontext():
+            with memory_lease():
                 ev = evaluate_instance(resolved_baseline, problem, inst, max(5, limit), inst.public, checker=checker)
             if ev.status == "feasible" and ev.objective is not None and math.isfinite(ev.objective):
                 refs[inst.name] = ReferenceEntry(

@@ -24,7 +24,7 @@ from pathlib import Path
 from forlab import generators, paths
 from forlab.agent.backends import Backend
 from forlab.problems import Instance, Problem
-from forlab.sandbox import SOLUTION_MAX_BYTES, run_algorithm, run_checker
+from forlab.sandbox import SOLUTION_MAX_BYTES, memory_lease, run_algorithm, run_checker
 
 _SYNTHESIS_ERRORS = (OSError, ValueError, LookupError, TypeError, ArithmeticError, RuntimeError,
                      AttributeError, subprocess.TimeoutExpired)
@@ -252,6 +252,7 @@ def _backend_source(backend: Backend, problem: Problem, tiny: Instance, filename
         return block[1] if block else result.text
 
 
+@memory_lease()
 def _trial(source: str, payload: dict, expression: str, timeout: int):
     """Import and exercise synthesized functions in a bounded child with a fresh environment."""
     with tempfile.TemporaryDirectory(prefix="forlab-trial-") as temp:
@@ -680,6 +681,7 @@ if __name__ == "__main__":
 """
 
 
+@memory_lease()
 def _probe_published_checker(problem: Problem, tiny: Instance, examples: dict, timeout: int,
                              witness_source: str | None = None) -> None:
     """Only a positive verdict on a matching witness certifies an instance."""
@@ -1249,6 +1251,7 @@ def _safe_tight_cliff(tiny_data: dict, schema: dict, seed: int) -> dict:
     return variant
 
 
+@memory_lease()
 def _checker_accepts(problem: Problem, instance: dict, solution, timeout: int) -> bool:
     if not problem.checker.is_file():
         return False
