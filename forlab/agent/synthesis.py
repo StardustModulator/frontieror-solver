@@ -19,11 +19,13 @@ import warnings
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from functools import wraps
+from itertools import batched
 from pathlib import Path
 
 from forlab import generators, paths
 from forlab.agent.backends import Backend
 from forlab.agent.prompts import CAPACITY_CONTROL
+from forlab.generators import nagy2015
 from forlab.problems import Instance, Problem
 from forlab.sandbox import SOLUTION_MAX_BYTES, memory_lease, run_algorithm, run_checker
 
@@ -1431,6 +1433,93 @@ def _generator_accepts_regime(source: str) -> bool:
     return False
 
 
+def certify_nagy(problem: Problem, data: dict, timeout: int = 30, *, check_duration: bool = False) -> None:
+    """Validate the published schema, all rounded distances and an explicit feasible route set."""
+    example = json.loads(_tiny(problem).path.read_bytes())
+    _validate(data, _schema(json.loads(problem.text("instance_schema.json")), example))
+    _validate_relations(example, data)
+    # Only stress draws enforce duration. The published checker ignores the original CMT10 fields.
+    if check_duration and "max_route_time" in data:
+        longest = 2 * (max(data["distance_matrix"][0]) + data["service_time"])
+        if longest > data["max_route_time"]:
+            raise ValueError("Singleton exceeds route duration")
+    if not _checker_accepts(problem, data, nagy2015.witness(data), timeout):
+        raise ValueError("Published checker did not certify the generated Nagy instance")
+
+
+@dataclass(frozen=True)
+class _NagyDraw:
+    bucket: str
+    n: int
+    capacity: int
+    demand_set: str
+    clustered: bool = False
+    duration: bool = False
+
+    def generate(self, seed: int) -> dict:
+        return nagy2015.generate(seed, "tiny" if self.n == 10 else "large", development={
+            "num_customers": self.n, "vehicle_capacity": self.capacity,
+            "demand_set": self.demand_set, "clustered": self.clustered, "duration": self.duration,
+            "collinear": self.bucket == "degenerate",
+            "coordinate_scale": 10 if self.bucket == "numeric_scale" else 1,
+        })
+
+
+def _nagy_ood_suite(problem, dev_root, held_root, seed, reserved, previous, *, expand_development):
+    """Keep one pair per replay bucket. Agent runs also exercise the wider practice panel."""
+    practice = [
+        _NagyDraw("degenerate", 10, 200, "set3"),
+        _NagyDraw("scale_up", 995, 300, "set1"),
+        _NagyDraw("density_extreme", 400, 160, "set2", clustered=True, duration=True),
+        _NagyDraw("tight_cliff", 10, 100, "set2"),
+        _NagyDraw("numeric_scale", 10, 200, "set1"),
+    ]
+    if expand_development:
+        practice.extend([
+            _NagyDraw("density_extreme", 300, 320, "set1", clustered=True),
+            _NagyDraw("tight_cliff", 320, 100, "set1", duration=True),
+            _NagyDraw("tight_cliff", 350, 160, "set2"),
+            _NagyDraw("numeric_scale", 375, 240, "set1", clustered=True, duration=True),
+            _NagyDraw("density_extreme", 450, 200, "set3", clustered=True),
+            _NagyDraw("numeric_scale", 500, 200, "set3", duration=True),
+            _NagyDraw("scale_up", 960, 160, "set2", clustered=True, duration=True),
+            _NagyDraw("scale_up", 1000, 200, "set3"),
+        ])
+    frozen = [
+        _NagyDraw("degenerate", 220, 200, "set3"),
+        _NagyDraw("scale_up", 995, 160, "set2", clustered=True),
+        _NagyDraw("density_extreme", 420, 300, "set1", clustered=True),
+        _NagyDraw("tight_cliff", 320, 120, "set2", duration=True),
+        _NagyDraw("numeric_scale", 500, 240, "set1", duration=True),
+    ]
+    suite = OodSuite(mode="builtin", buckets={b: [] for b in OOD_BUCKETS})
+    for split, specs, root, group, seeds in (
+        ("heldout", frozen, held_root, suite.held_out, range(90_000_000, 99_000_000)),
+        ("dev", practice, dev_root, suite.dev, range(1_000_000, 9_000_000)),
+    ):
+        rng = random.Random(f"ood/nagy2015/{split}/{seed}")
+        # Reserve a disjoint block of retries per slot so a collision never shifts other draws.
+        attempts = 16
+        draws = rng.sample(seeds, len(specs) * attempts)
+        for spec, retries in zip(specs, batched(draws, attempts), strict=True):
+            for draw in retries:
+                data = spec.generate(draw)
+                digest = _digest(data)
+                if digest in reserved or digest in previous:
+                    continue
+                certify_nagy(problem, data, check_duration=True)
+                reserved.add(digest)
+                name = f"ood_{spec.bucket}_{split}_s{draw}"
+                path = root / f"{name}.json"
+                path.write_text(json.dumps(data, sort_keys=True, allow_nan=False))
+                group.append(Instance(name, path))
+                suite.buckets[spec.bucket].append(name)
+                break
+            else:
+                raise ValueError(f"Unable to generate distinct Nagy {split} content within the retry budget")
+    return suite
+
+
 def synthesize_ood_suite(
     problem: Problem,
     out_dir: Path,
@@ -1444,6 +1533,7 @@ def synthesize_ood_suite(
     witness_source: str | None = None,
     reserved_digests: set[bytes] | None = None,
     previous_digests: set[bytes] | None = None,
+    expand_development: bool = False,
 ) -> OodSuite:
     """Build a 5-bucket adversarial OOD stress suite split into disjoint dev + frozen held-out sets.
 
@@ -1459,11 +1549,19 @@ def synthesize_ood_suite(
 
     tiny = _tiny(problem)
     tiny_data = json.loads(tiny.path.read_text(encoding="utf-8"))
+    reserved = {_digest(tiny_data)} | (reserved_digests or set())
+    previous = previous_digests or set()
+    if problem.slug == "nagy2015":
+        reserved.update(_digest(json.loads(i.path.read_bytes())) for i in problem.instances if i.public and i != tiny)
+        suite = _nagy_ood_suite(problem, dev_root, held_root, seed, reserved, previous,
+                                expand_development=expand_development)
+        if reserved_digests is not None:
+            reserved_digests.update(reserved)
+        return suite
+
     raw_schema = json.loads(problem.text("instance_schema.json") or "{}")
     schema = _schema(raw_schema, tiny_data)
     suite = OodSuite(buckets={b: [] for b in OOD_BUCKETS})
-    reserved = {_digest(tiny_data)} | (reserved_digests or set())
-    previous = previous_digests or set()
 
     def duplicate(digest, split):
         return digest in reserved or (split == "heldout" and digest in previous)

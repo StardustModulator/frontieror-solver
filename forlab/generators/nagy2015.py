@@ -10,7 +10,8 @@ i equals the delivery of customer i-1 (cyclic rotation):
 Every single demand is <= C, so one-route-per-request is always feasible (unlimited fleet).
 Sizes: tiny n=10 (C=160, set2, like the tiny benchmark instance), small n=30, medium n=100, large n=199 (C=200,
 depot (35, 35), like the large benchmark instances). Some medium/large instances carry the (unchecked) CMT10
-max_route_time/service_time fields like large_instance_4/5.
+max_route_time/service_time fields like large_instance_4/5. Setting num_customers opts into stress controls
+for capacity and geometry. Only duration stress cases size the limit to fit every two-request singleton.
 """
 
 from __future__ import annotations
@@ -82,11 +83,24 @@ def generate(seed: int, size: str = "medium", *, development=None) -> dict:
     n, C = SIZES[size]
     dset = "set2" if size == "tiny" else rng.choice(DEV_AXES["demand_set"])
     clustered = size != "tiny" and rng.random() < 0.3
-    if development:
-        dset = development.get("demand_set", dset)
-        clustered = development.get("clustered", clustered)
+    controls = development or {}
+    dset = controls.get("demand_set", dset)
+    clustered = controls.get("clustered", clustered)
+    stress = controls if "num_customers" in controls else {}
+    n = stress.get("num_customers", n)
+    C = stress.get("vehicle_capacity", C)
+    scale = stress.get("coordinate_scale", 1)
+    if not 1 <= n <= 1000 or C < 1 or scale < 1:
+        raise ValueError("Invalid Nagy stress dimensions")
     depot = (35, 35) if size == "large" else (rng.randint(20, 80), rng.randint(20, 80))
-    pts = _coords(rng, n, clustered, depot)
+    if stress.get("collinear"):
+        xs = rng.sample(range(1, n + 1), n)
+        pts = [(depot[0] + x, depot[1]) for x in xs]
+    else:
+        pts = _coords(rng, n, clustered, depot)
+    if scale != 1:
+        depot = (depot[0] * scale, depot[1] * scale)
+        pts = [(x * scale, y * scale) for x, y in pts]
     dl, pk = _demands(rng, n, C, dset)
     allp = [depot] + pts
     dm = [[int(round(math.hypot(a[0] - b[0], a[1] - b[1]))) for b in allp] for a in allp]
@@ -107,10 +121,29 @@ def generate(seed: int, size: str = "medium", *, development=None) -> dict:
         "distance_matrix": dm,
         "notes": dict(NOTES),
     }
-    if size in ("medium", "large") and (development or {}).get("duration", rng.random() < 0.3):
-        inst["max_route_time"] = 200
-        inst["service_time"] = 10
+    if size in ("medium", "large") and controls.get("duration", rng.random() < 0.3):
+        # Ordinary CMT10 draws always carry the original limit, even for distant customers.
+        service = 10 * scale
+        limit = 2 * (max(dm[0]) + service) if stress else 200
+        inst["max_route_time"] = limit
+        inst["service_time"] = service
         inst["notes"]["route_duration_constraint"] = (
             "CMT10 family: each route's total traversed distance plus service_time*stops must not exceed "
-            "max_route_time=200 (not enforced by the benchmark checker).")
+            f"max_route_time={limit} (not enforced by the benchmark checker).")
     return inst
+
+
+def witness(data: dict) -> dict:
+    """Deliver, then collect at the same location on one trip per customer."""
+    n = data["num_customers"]
+    distance = data["distance_matrix"][0]
+    routes, details = [], []
+    depot = {"customer_id": 0, "entity_type": "depot", "delivery": 0, "pickup": 0}
+    for c in data["customers"]:
+        i = c["id"]
+        routes.append([0, i, n + i, 0])
+        details.append([depot,
+                        {"customer_id": i, "entity_type": "linehaul", "delivery": c["delivery_demand"], "pickup": 0},
+                        {"customer_id": i, "entity_type": "backhaul", "delivery": 0, "pickup": c["pickup_demand"]},
+                        depot])
+    return {"routes": routes, "routes_detailed": details, "objective_value": 2 * sum(distance)}

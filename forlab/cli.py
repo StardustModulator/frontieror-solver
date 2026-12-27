@@ -136,7 +136,7 @@ def cmd_netdesign_duel(a):
 
 
 def _agent_settings(a):
-    return dict(seed_from=a.seed_from, partner_from=a.partner_from, guidance_file=a.guidance_file,
+    return dict(seed_from=a.seed_from, partner_from=a.partner_from, donor_from=a.donor_from, guidance_file=a.guidance_file,
                 warm_start=a.warm_start, allow_unavailable_ood=a.allow_unavailable_ood,
                 reference_override=a.reference_override, require_watchdog=a.require_watchdog)
 
@@ -318,6 +318,8 @@ def main(argv=None):
         sp.add_argument("--seed-from", help="folder whose solve.py takes priority over the incumbent")
         sp.add_argument("--partner-from", metavar="PATH",
                         help="solver folder to evaluate on development cases for evolutionary cooperation")
+        sp.add_argument("--donor-from", metavar="PATH",
+                        help="second development solver for a first evolutionary island with the seed and --partner-from")
         sp.add_argument("--guidance-file", type=Path, metavar="PATH",
                         help="UTF-8 development guidance to append to the solver task")
         sp.add_argument("--no-warm-start", dest="warm_start", action="store_false",

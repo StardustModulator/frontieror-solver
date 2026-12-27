@@ -208,6 +208,8 @@ def augment(problem, practice, workdir: Path, generated, reserved, source, witne
         return {"declared": False, "skipped": "generation unavailable"}
     additions, report = expand(practice[0].seed, axes, existing, produce, describe, reserved)
     for index, (size, data) in enumerate(additions):
+        if problem.slug == "nagy2015":
+            synthesis.certify_nagy(problem, data)
         name = f"practice_variant_{index}_{size}"
         path = workdir / "practice" / f"{name}.json"
         path.parent.mkdir(exist_ok=True)

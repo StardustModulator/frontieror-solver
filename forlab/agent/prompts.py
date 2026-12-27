@@ -17,8 +17,8 @@ CAPACITY_CONTROL = (
     "identical and certify both witnesses. Omit this declaration if no such control is meaningful."
 )
 
-COOPERATION = """\
-Build a cooperative solver from the two supplied development parents. Preserve the fast exact
+_COOPERATION = """\
+Build a cooperative solver from the {count} supplied development parents. Preserve the fast exact
 path and exit immediately on a validated global certificate. Keep a legal fallback within 2 s.
 Use one worker on tiny inputs or when memory is tight. Otherwise start two isolated spawned
 workers, one thread each including native pools. Choose methods by measured work, density and
@@ -28,10 +28,22 @@ objective, and atomically shares its best verified plan. At the next search boun
 adopts a better shared plan. Never wait on a worker lock. Try exchanging compatible subtrees or
 blocks, repair boundary state and fully replay every combination. Budget aggregate memory and
 reserve measured replay, writing and worker shutdown time. Reap both workers before the deadline.
-Check each development family for regressions, including the original cases. The best of two
+Check each development family for regressions, including the original cases. The best of {count}
 full-budget runs is an opportunity estimate, never a guarantee under a shared budget."""
 
-SOLVER_GUARD = """\
+COOPERATION = _COOPERATION.format(count="two")
+HYBRID = _COOPERATION.format(count="three") + """
+Compare both development donors with the incumbent. Choose or combine their methods by
+observable instance features and measured progress under one shared budget. Keep the two-worker
+limit. Never route by instance name, identifier or seed."""
+
+_EXIT_RULE = "Exit early only on a global certificate covering all decisions."
+_NAGY_EXIT_RULE = """Exit immediately on proven optimality. Also keep a heuristic early stop when search
+  has stalled and the gap to a valid LP or dual lower bound is small. While hard instances are
+  improving, use the available search budget up to the measured shutdown reserve.
+  Claim optimality only on a global certificate covering all decisions."""
+
+_GUARD_TEMPLATE = """\
 ## Hard wall-clock guard, watchdog, early-exit & anytime solver anatomy
 These requirements override any looser timing advice in notes or parent solvers.
 - Record t0 = time.monotonic() immediately after importing time, BEFORE heavy imports and JSON parsing.
@@ -53,7 +65,7 @@ These requirements override any looser timing advice in notes or parent solvers.
       with open(tmp, "w") as f:
           json.dump(incumbent, f, allow_nan=False)
       os.replace(tmp, output)
-- Exit early only on a global certificate covering all decisions. Even mip_gap <= 1e-9 may leave a
+- {exit_rule} Even mip_gap <= 1e-9 may leave a
   one-unit improvement at large objective scales. For integer costs, check that a valid full-model
   bound rules out the next better integer after accounting for numerical error. A restricted master
   or neighborhood can report zero gap while the full problem has room to improve. After fast fallback,
@@ -69,6 +81,9 @@ These requirements override any looser timing advice in notes or parent solvers.
   heuristic via multiprocessing.get_context("spawn"), one thread each. Use a single worker if aggregate
   RSS including the parent, duplicated data and native allocations could exceed 3200 MB. Avoid subprocess.
 """
+
+SOLVER_GUARD = _GUARD_TEMPLATE.format(exit_rule=_EXIT_RULE)
+NAGY_GUARD = _GUARD_TEMPLATE.format(exit_rule=_NAGY_EXIT_RULE)
 
 TASK = """\
 You are the algorithm designer in an automated workflow for the FrontierOR Challenge (operations research).
@@ -211,17 +226,22 @@ def build_paradigm_prompt(paradigm: str, formulation: str | None = None, *, base
     """Specialize a formatted task, or produce standalone instructions for a prepared work directory."""
     if paradigm not in PARADIGM_GUIDANCE:
         raise ValueError(f"unknown paradigm {paradigm!r}")
+    guidance = PARADIGM_GUIDANCE[paradigm]
+    nagy = NAGY_GUARD.strip() in base_prompt
+    if nagy:
+        guidance = guidance.replace("exit early only with a global certificate",
+                                    "claim optimality only with a global certificate")
     sections = [
         base_prompt,
         f"## Solver paradigm `{paradigm}`\n"
         "Use the public description and schemas in problem/ to implement candidate/solve.py. "
         "Accept --problem, --instance, --output and --time-limit. Stay within 2 CPUs and 4 GB RAM. "
-        + PARADIGM_GUIDANCE[paradigm],
+        + guidance,
     ]
     if formulation:
         # The standalone notes end with a shorter version of the guard below.
         sections.append(load_formulation_notes(formulation).partition("## Hard wall-clock guard")[0])
-    if SOLVER_GUARD.strip() not in base_prompt:
+    if not nagy and SOLVER_GUARD.strip() not in base_prompt:
         sections.append(SOLVER_GUARD)
     return "\n\n".join(section.strip() for section in sections if section)
 
@@ -231,16 +251,18 @@ def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection
                            cooperative: bool = False) -> str:
     """Expose parent snapshots and development feedback without revealing held-out scores or metadata."""
     sections = [build_paradigm_prompt(paradigm, formulation, base_prompt=base_prompt)]
+    hybrid = cooperative and [p.id for p in parents] == ["partner", "donor2"]
     if parents:
         sections.append("## Read-only parent snapshots")
-        if cooperative and len(parents) == 1:
+        if cooperative and (len(parents) == 1 or hybrid):
             sections.append("- Frozen incumbent at `seed/solve.py`. Its measured practice objectives appear below.")
         for p in parents:
             solver = Path(p.solver_path)
             relative = Path(solver.parent.name) / solver.name
             utility = p.metadata.get("dev_utility")
             quality = f"  Fixed-scale dev utility {utility:.6f}\n" if utility is not None else ""
-            origin = "external development partner" if p.id == "partner" else f"generation {p.generation}, {p.paradigm}"
+            origin = {"partner": "external development partner", "donor2": "second development donor"}.get(
+                p.id, f"generation {p.generation}, {p.paradigm}")
             sections.append(
                 f"- {p.id} ({origin}) at `{relative}` "
                 f"dev score {p.dev_score:.4f}, feasible {p.feasible_rate:.1%}, worst wall ratio {p.max_wall_ratio:.1%}\n"
@@ -249,7 +271,7 @@ def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection
     if cooperative:
         if len(parents) not in (1, 2) or warm_start:
             raise ValueError("Cooperation requires two development parents")
-        action = COOPERATION
+        action = HYBRID if hybrid else COOPERATION
     elif warm_start:
         action = "Adapt the incumbent to this island's paradigm while preserving its feasible construction."
     elif len(parents) >= 2:

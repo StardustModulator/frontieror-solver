@@ -422,6 +422,8 @@ def run_round(
         override = round_state.file_digest(cfg.reference_override) if cfg and cfg.reference_override else None
         seed = loop._package_sha256(Path(cfg.seed_from)) if cfg and cfg.seed_from else None
         partner = loop._package_sha256(Path(cfg.partner_from)) if cfg and cfg.partner_from else None
+        if cfg and cfg.donor_from:
+            partner = [partner, loop._package_sha256(Path(cfg.donor_from))]
         guidance = round_state.file_digest(cfg.guidance_file) if cfg and cfg.guidance_file else None
         campaign = round_state.digest([resume_key, round_state.workflow_digest(), asdict(cfg) if cfg else None,
                                        time_limit, include_ood, algorithms, override, seed, partner, guidance,
