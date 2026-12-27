@@ -4,37 +4,119 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import tempfile
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
-from functools import partial
+from contextlib import contextmanager, nullcontext
+from dataclasses import asdict, replace
 from pathlib import Path
+from threading import BoundedSemaphore
 
-from forlab import paths
+from forlab import paths, round_state
 from forlab.agent import loop, synthesis
 from forlab.api import redact
-from forlab.evaluate import CpuSlots, evaluate_problem, summarize
+from forlab.evaluate import CpuSlots, InstanceEval, evaluate_problem, round_memory, summarize
 from forlab.problems import Instance, Problem, load_problem
+from forlab.public_packet import public_index
+from forlab.sandbox import MEMORY_LIMIT_MB
 from forlab.scoring import normalize_direction
 
 Solver = Callable[[Path, Path], dict | float | None]
 
 
+@contextmanager
+def _pipeline_slot(pool: CpuSlots, capacity: BoundedSemaphore | None = None):
+    """Lease one CPU pair across synthesis, nested evaluation and replay on Linux.
+
+    Setting affinity for the calling worker thread also scopes future child threads
+    and processes. Never reacquire the outer pool inside a leased pipeline.
+    """
+    pair = pool.acquire()
+    token = round_memory.set(capacity)
+    original = None
+    try:
+        if not pair or len(pair) != 2:
+            raise ValueError("A worker requires a CPU pair")
+        if hasattr(os, "sched_setaffinity"):
+            original = os.sched_getaffinity(0)
+            os.sched_setaffinity(0, set(pair))
+        yield CpuSlots(1)
+    finally:
+        round_memory.reset(token)
+        try:
+            if original is not None:
+                os.sched_setaffinity(0, original)
+        finally:
+            pool.release(pair)
+
+
+def _cgroup_headroom_mb(root: Path = Path("/sys/fs/cgroup"),
+                        membership: Path = Path("/proc/self/cgroup")) -> int | None:
+    """Minimum remaining memory across visible v2 or conventional v1 ancestors."""
+    if not root.is_dir():
+        return None
+    limits = []
+    for line in membership.read_text().splitlines():
+        _, controllers, group = line.split(":", 2)
+        if not controllers:
+            mount, ceiling, usage = root, "memory.max", "memory.current"
+        elif "memory" in controllers.split(","):
+            mount, ceiling, usage = root / "memory", "memory.limit_in_bytes", "memory.usage_in_bytes"
+        else:
+            continue
+        if not group.startswith("/") or ".." in Path(group).parts:
+            raise ValueError("Unknown cgroup location")
+        current = mount / group.lstrip("/")
+        if not current.is_dir():
+            raise ValueError("Unknown cgroup capacity")
+        while True:
+            if (current / ceiling).is_file():
+                limit = (current / ceiling).read_text().strip()
+                if limit != "max":
+                    used = int((current / usage).read_text())
+                    if used < 0:
+                        raise ValueError("Invalid memory usage")
+                    limits.append(max(0, int(limit) - used) // (1024 * 1024))
+            if current == mount:
+                break
+            current = current.parent
+    return min(limits, default=None)
+
+
+def _admit(requested: int, available_mb: int, per_worker_mb: int) -> int:
+    """Conservative admission estimate. Actual process memory limits still apply."""
+    if available_mb < per_worker_mb:
+        raise ValueError("Insufficient memory for a round worker")
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else min(os.cpu_count() or 0, 2)
+    if cores < 2:
+        raise ValueError("A worker requires a CPU pair")
+    return min(requested, cores // 2, available_mb // per_worker_mb)
+
+
+def _artifacts(dest: Path, roots: list[Path], include_ood: bool) -> str | None:
+    if not roots:
+        return None  # Score-only callback. Its implementation version belongs in the resume key.
+    results = [dest / "results.json"]
+    if include_ood:
+        results.append(dest / "ood_results.json")
+    solvers = [loop._package_sha256(r) for r in roots if (r / "solve.py").is_file()]
+    if not solvers or not all(p.is_file() for p in results):
+        return None
+    return round_state.digest([solvers, [round_state.file_digest(p) for p in results]])
+
+
 def _downloaded_problem(folder: Path) -> Problem:
     """Read the starter kit layout written by api.pull_round. All instances are public."""
     meta = json.loads((folder / "problem.json").read_text())
-    index = json.loads((folder / "instances" / "index.json").read_text())
+    index = public_index(folder)
     if meta["slug"] != folder.name or not index:
         raise ValueError("Problem slug mismatch or no public instances")
     instances = []
     limits: list[int] = []
     for item in index:
-        if Path(item["file"]).name != item["file"] or Path(item["name"]).name != item["name"]:
-            raise ValueError("Invalid instance path")
-        inst_limit = int(item["time_limit_s"])
-        if inst_limit <= 0:
-            raise ValueError("Expected positive time_limit_s for every instance")
+        inst_limit = item["time_limit_s"]
         limits.append(inst_limit)
         instances.append(
             Instance(item["name"], folder / "instances" / item["file"], is_public=True, time_limit_s=inst_limit)
@@ -48,6 +130,34 @@ def _downloaded_problem(folder: Path) -> Problem:
         folder.name, folder, normalize_direction(meta["objective"]), max(limits), instances,
         formulation_type=formulation,
     )
+
+
+def _complete_suite(suite: synthesis.OodSuite) -> bool:
+    """Require one distinct development and replay case per advertised bucket."""
+    dev = {i.name for i in suite.dev}
+    replay = {i.name for i in suite.held_out}
+    buckets = set(synthesis.OOD_BUCKETS)
+    if (suite.unavailable_buckets or set(suite.buckets) != buckets or dev & replay
+            or len(dev) != len(suite.dev) or len(replay) != len(suite.held_out)
+            or len(dev) != len(buckets) or len(replay) != len(buckets)):
+        return False
+    groups = list(suite.buckets.values())
+    return ({name for group in groups for name in group} == dev | replay
+            and all(len(g) == 2 and len(dev.intersection(g)) == len(replay.intersection(g)) == 1 for g in groups))
+
+
+def _matches(slug: str, expected: list[Instance], results: list[InstanceEval]) -> bool:
+    names = {i.name for i in expected}
+    return (bool(names) and len(names) == len(expected) == len(results)
+            and {(r.problem, r.instance) for r in results} == {(slug, n) for n in names})
+
+
+def _write_results(path: Path, results: list[InstanceEval]) -> None:
+    rows = [r.to_dict() for r in results]
+    for row in rows:
+        row["message"] = redact(row["message"])
+        row["violations"] = [redact(v) for v in row["violations"]]
+    round_state.atomic_json(path, rows)
 
 
 def _evaluate(
@@ -112,36 +222,42 @@ def _evaluate(
     if not checker.is_file():
         checker = synthesis.synthesize_self_checker(problem, output)
     results = evaluate_problem(algo, problem, time_limit=time_limit, jobs=1, slots=slots, checker=checker)
-    rows = [r.to_dict() for r in results]
-    for row in rows:
-        row["message"] = redact(row["message"])
-        row["violations"] = [redact(v) for v in row["violations"]]
-    (output / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
+    if not _matches(slug, problem.instances, results):
+        raise ValueError("Missing, duplicate or unexpected replay results")
+    _write_results(output / "results.json", results)
     stats = summarize(results)["problems"][slug]
-    ood_feasible = agent_ood_ok
+    ood_feasible = False if include_ood else agent_ood_ok
+    evidence = {}
+    if include_ood:
+        evidence["ood_replay"] = "skipped"
     if include_ood and stats["all_feasible"]:
         try:
             suite = synthesis.synthesize_ood_suite(problem, output / "ood_suite", backend=None, seed=42)
-            if suite.held_out:
+            if not _complete_suite(suite):
+                evidence["ood_replay"] = "unavailable"
+            else:
                 ood_res = evaluate_problem(
                     algo, problem, suite.held_out, time_limit=time_limit, jobs=1, slots=slots,
                     skip_after_public_failure=False, checker=checker,
                 )
-                ood_rows = [r.to_dict() for r in ood_res]
-                for row in ood_rows:
-                    row["message"] = redact(row["message"])
-                    row["violations"] = [redact(v) for v in row["violations"]]
-                (output / "ood_results.json").write_text(json.dumps(ood_rows, indent=2) + "\n")
-                ood_feasible = all(r.status == "feasible" for r in ood_res)
-        except Exception as exc:
-            ood_feasible = False
-            (output / "ood_error.txt").write_text(redact(str(exc)) + "\n")
+                if not _matches(slug, suite.held_out, ood_res):
+                    evidence["ood_replay"] = "incomplete"
+                else:
+                    path = output / "ood_results.json"
+                    _write_results(path, ood_res)
+                    passed = all(r.status == "feasible" for r in ood_res)
+                    evidence["ood_replay"] = "passed" if passed else "failed"
+                    evidence["ood_results_sha256"] = round_state.file_digest(path)
+                    ood_feasible = passed and agent_ood_ok is not False
+        except Exception:
+            evidence["ood_replay"] = "error"
     ok = stats["all_feasible"] and (ood_feasible is not False)
     if kept_incumbent and ok:
         status = "kept_incumbent"
     else:
         status = "ok" if ok else "failed"
-    out = {"status": status, "score": stats["mean_score"]}
+    out = {**evidence, "status": status, "score": stats["mean_score"],
+           "verification": "published" if problem.checker.is_file() else "local"}
     if ood_feasible is not None:
         out["ood_feasible"] = ood_feasible
     if agent_held_out_score is not None:
@@ -149,6 +265,12 @@ def _evaluate(
         if kept_incumbent:
             out["held_out_score_source"] = score_source
     return out
+
+
+def _verified_ood(row: dict, dest: Path) -> bool:
+    path = dest / "ood_results.json"
+    return (row.get("ood_feasible") is True and row.get("ood_replay") == "passed"
+            and path.is_file() and row.get("ood_results_sha256") == round_state.file_digest(path))
 
 
 def run_round(
@@ -171,6 +293,8 @@ def run_round(
     agent_timeout_s: int | None = None,
     include_ood: bool = False,
     out_root: Path | str | None = None,
+    resume_key: str | None = None,
+    memory_budget_mb: int | None = None,
 ) -> dict:
     """Run each problem directory once and return the contents of round_summary.json.
 
@@ -180,10 +304,12 @@ def run_round(
     Generated solvers default to out_dir/algorithms. A custom solver_fn(problem_dir,
     problem_out_dir) may return a score, None (unscored), or a dict with optional status
     ("ok" on success), score and error. Exceptions affect only that problem.
+    Pass the same nonempty resume_key from the first run through recovery. Use a
+    fresh key for new experiments and when changing a custom score-only callback.
     """
     if workers < 1:
         raise ValueError("workers must be positive")
-    if time_limit is not None and time_limit < 1:
+    if time_limit is not None and (type(time_limit) is not int or time_limit < 1):
         raise ValueError("time limit must be positive")
     start = time.monotonic()
     root, output = Path(round_dir).resolve(), Path(out_dir).resolve()
@@ -224,54 +350,156 @@ def run_round(
         and not any(dest.is_relative_to(p) for dest in destinations)
     )
     output.mkdir(parents=True, exist_ok=True)
+    admitted = workers
+    algorithms = Path(algo_root).resolve() if algo_root is not None else None
     if solver_fn is None:
-        solver_fn = partial(
-            _evaluate,
-            algo_root=Path(algo_root) if algo_root is not None else None,
-            time_limit=time_limit,
-            slots=CpuSlots(workers),
-            agent_config=cfg,
-            include_ood=include_ood,
-        )
+        available = loop.mem_available_mb()
+        for cap in (memory_budget_mb, _cgroup_headroom_mb()):
+            if cap is not None:
+                available = min(available, cap)
+        # Mock dispatch has no model session. Keep full sandbox reservations for evaluation,
+        # including reference generation and nested agent evaluations, even in a mock round.
+        solver_slots = _admit(workers, available, MEMORY_LIMIT_MB)
+        capacity = None
+        if cfg and cfg.backend == "mock":
+            admitted = _admit(workers, available, max(1, math.ceil(cfg.max_rss_mb)))
+            capacity = BoundedSemaphore(solver_slots)
+        elif cfg:
+            admitted = _admit(workers, available, max(MEMORY_LIMIT_MB, cfg.min_mem_mb))
+        else:
+            admitted = solver_slots
+        pool = CpuSlots(admitted)
+    elif memory_budget_mb is not None:
+        raise ValueError("Custom callbacks own their resource policy")
+    campaign = None
+    if resume_key is not None:
+        if not resume_key.strip():
+            raise ValueError("Expected a nonempty resume key")
+        override = round_state.file_digest(cfg.reference_override) if cfg and cfg.reference_override else None
+        seed = loop._package_sha256(Path(cfg.seed_from)) if cfg and cfg.seed_from else None
+        campaign = round_state.digest([resume_key, round_state.workflow_digest(), asdict(cfg) if cfg else None,
+                                       time_limit, include_ood, algorithms, override, seed, solver_fn is None])
+
+    def charges(folder: Path) -> Path:
+        # Charge the same budget even if a build or input change invalidates the completion.
+        return output / folder.name / "attempts" / round_state.digest(resume_key)
 
     def one(folder: Path) -> dict:
         t0 = time.monotonic()
+        attempt = None
+        state = "interrupted"
         try:
             dest = output / folder.name
             dest.mkdir(exist_ok=True)
-            result = solver_fn(folder, dest)
+            ledger = dest / "completion.json"
+            identity = None
+            roots = []
+            if campaign:
+                original = round_state.packet_state(folder)
+                identity = round_state.digest([campaign, folder.name, original[0]])
+                if solver_fn is None:
+                    if cfg:
+                        roots.append(cfg.out_root / folder.name)
+                    if algorithms or not cfg:
+                        roots.append((algorithms or paths.ALGORITHMS) / folder.name)
+                    # Never count an unverifiable self-check as a completed published replay.
+                    if not _downloaded_problem(folder).checker.is_file():
+                        identity = None
+                if identity:
+                    artifacts = _artifacts(dest, roots, include_ood)
+                    saved = round_state.read_completed(ledger, identity, artifacts)
+                    if saved and (not roots or artifacts) and (not include_ood or _verified_ood(saved, dest)):
+                        if round_state.packet_state(folder) != original:
+                            raise ValueError("Public packet changed during recovery")
+                        return {**saved, "resumed": True, "runtime_s": 0.0}
+                attempt = round_state.begin_attempt(charges(folder))
+            with tempfile.TemporaryDirectory(dir=dest) if campaign else nullcontext() as tmp:
+                packet, settings = folder, cfg
+                if campaign:
+                    packet = Path(tmp) / folder.name
+                    staged = round_state.snapshot_packet(folder, packet, original)
+                    if cfg:
+                        settings = replace(cfg, tasks_dir=packet.parent)
+                if solver_fn is None:
+                    with _pipeline_slot(pool, capacity) as slots:
+                        result = _evaluate(packet, dest, algorithms, time_limit, slots, settings, include_ood)
+                else:
+                    result = solver_fn(packet, dest)
+                if campaign and round_state.packet_state(packet) != staged:
+                    raise ValueError("Public snapshot changed during evaluation")
             if not isinstance(result, dict):
                 result = {"score": result}
             score = result.get("score")
             if score is not None and (type(score) not in (float, int) or not math.isfinite(score)):
                 raise ValueError("Invalid problem score")
             status = result.get("status", "error" if result.get("error") else "ok")
+            if status in round_state.COMPLETE and (result.get("error") or result.get("ood_feasible") is False
+                                                   or (include_ood and not _verified_ood(result, dest))):
+                status = "failed"
             row = {"status": redact(str(status)), "score": score}
-            if "ood_feasible" in result:
-                row["ood_feasible"] = result["ood_feasible"]
+            if solver_fn is None:
+                row["verification"] = result.get("verification", "local")
+            for field in ("ood_feasible", "ood_replay", "ood_results_sha256"):
+                if field in result:
+                    row[field] = result[field]
             if "held_out_score" in result:
                 row["held_out_score"] = result["held_out_score"]
             if "held_out_score_source" in result:
                 row["held_out_score_source"] = result["held_out_score_source"]
             if result.get("error"):
                 row["error"] = redact(str(result["error"]))
+            if attempt:
+                row["attempt_id"] = attempt.stem
+                if round_state.packet_state(folder) != original:
+                    raise ValueError("Public packet changed during evaluation")
+            if identity and row["status"] in round_state.COMPLETE and row.get("verification") != "local":
+                artifacts = _artifacts(dest, roots, include_ood)
+                if not roots or artifacts:
+                    if round_state.packet_state(folder) != original:
+                        raise ValueError("Public packet changed before checkpoint")
+                    round_state.checkpoint(ledger, identity, artifacts, row)
+            state = "complete" if row["status"] in round_state.COMPLETE else "failed"
         except (Exception, SystemExit) as exc:
+            state = "failed"
             row = {"status": "error", "score": None, "error": redact(f"{type(exc).__name__}: {exc}")}
-        row["runtime_s"] = round(time.monotonic() - t0, 6)
+        finally:
+            elapsed = round(time.monotonic() - t0, 6)
+            if attempt:
+                try:
+                    round_state.finish_attempt(attempt, state, elapsed)
+                except (OSError, KeyError, TypeError, ValueError):
+                    # The durable started marker remains unresolved. Never discard a verified result.
+                    pass
+        row["runtime_s"] = elapsed
         return row
 
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        problems = {p.name: row for p, row in zip(folders, pool.map(one, folders))}
-    passed = sum(row["status"] in ("ok", "kept_incumbent") for row in problems.values())
+    with ThreadPoolExecutor(max_workers=admitted) as executor:
+        problems = {p.name: row for p, row in zip(folders, executor.map(one, folders))}
+    if campaign:
+        for folder in folders:
+            row = problems[folder.name]
+            row.update(round_state.attempt_totals(charges(folder), row.get("attempt_id")))
+    passed = sum(row["status"] in round_state.COMPLETE for row in problems.values())
     summary = {
         "workers": workers,
+        "admitted_workers": admitted,
+        "resumed_problems": sum(bool(r.get("resumed")) for r in problems.values()),
+        "worker_s": round(sum(r["runtime_s"] for r in problems.values()), 6),
         "wall_s": round(time.monotonic() - start, 6),
         "num_problems": len(problems),
         "passed_problems": passed,
+        "published_passes": sum(r["status"] in round_state.COMPLETE and r.get("verification") == "published"
+                                for r in problems.values()),
         "failed_problems": len(problems) - passed,
         "problems": problems,
     }
+    if solver_fn is None:
+        summary["evaluation_slots"] = min(admitted, solver_slots)
+    if campaign:
+        costs = [r["campaign_worker_s"] for r in problems.values()]
+        summary["campaign_worker_s"] = None if None in costs else round(sum(costs), 6)
+        summary["unresolved_attempts"] = sum(r["unresolved_attempts"] for r in problems.values())
     if cfg is not None:
         summary["out_root"] = str(cfg.out_root)
-    (output / "round_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    round_state.atomic_json(output / "round_summary.json", summary)
     return summary

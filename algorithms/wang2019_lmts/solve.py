@@ -141,6 +141,23 @@ class Problem:
         self.pool_limit = None
         self.repriced = False
         self.tail_price = {}
+        self.cut_duals = None
+        self.lp_load = Counter()
+        self.quantum = None
+        self.projected_bound = 0
+        # Detect demand near a common fraction of a bus. For a fixed
+        # dispatch plan, take a basic optimal transportation flow. Each
+        # basic arc is a cut of its basis tree: a signed sum of a subset
+        # of demands and whole vehicle capacities. Hence m*y differs
+        # from a multiple of C by at most the total rounding error E,
+        # even if a batch is split. Keep the exact (unrounded) flows.
+        if self.C > 50 and len(self.dem) <= 1200:
+            for m in range(1, min(self.C // 5, 24) + 1):
+                e = sum(abs(m*q - self.C * ((m*q + self.C//2)//self.C))
+                        for _, _, q in self.dem)
+                if 8 * e < self.C:
+                    self.quantum = m, e
+                    break
 
     def publish(self, trips, expected=None):
         # Board vectors use the original catalogue. Assign vehicles by interval
@@ -183,6 +200,13 @@ class Problem:
             return
         if expected is not None and expected != val:
             log("rejected move", expected, val)
+            return
+        if self.output is None:
+            # A small projected instance lives only in memory. Never
+            # publish its rounded passenger counts to the solution file.
+            self.best, self.trips = val, trips
+            if self.best <= self.lb:
+                raise Finished()
             return
         tmp = self.output + ".tmp"
         with open(tmp, "w") as f:
@@ -1187,6 +1211,16 @@ class Problem:
                 return None
             return list(range(self.start, self.T + 1, self.dmin))
         heap = [0] if reverse else self.A.copy()
+        earliest = {}
+        if not reverse:
+            # A duration cannot produce its first return until a rider
+            # for some route of that duration has actually arrived.
+            for k in self.K:
+                if now() >= self.end:
+                    return None
+                d = self.dur[k]
+                earliest[d] = min(earliest.get(d, self.T),
+                                  min(self.dem[self.dest[j][0]][0] for j, _ in self.links[k]))
         seen = set(heap)
         while heap:
             if len(seen) > limit or now() >= self.end:
@@ -1196,7 +1230,7 @@ class Problem:
                 u = t + d
                 if u > (self.T - self.start if reverse else self.T):
                     break
-                if u not in seen:
+                if u not in seen and (reverse or t >= earliest[d]):
                     seen.add(u)
                     heapq.heappush(heap, u)
         return sorted(self.T - t for t in seen) if reverse else sorted(seen)
@@ -1298,6 +1332,8 @@ class Problem:
                     <= 1.0e-9 * max(1.0, abs(solver.objective_value))
                 )
             ):
+                if status == cp.OPTIMAL:
+                    self.lb = self.best
                 raise Finished()
         else:
             log("CP", solver.status_name(status))
@@ -1879,21 +1915,27 @@ class Problem:
             log("LP", it, round(value, 3), s.NumVariables())
             self.prices = best_duals or (prices, lambdas)
 
-    def candidates(self, grid, max_rc):
+    def candidates(self, grid, max_rc, verify=None, finish=None):
         # Integerize duals. Each underpriced column [a,e) requires a
         # correction z[e]-z[a] >= -rc to the cumulative vehicle prices.
         # Longest paths on the time grid give the smallest total increase
         # and let many overlapping trips share a single correction.
-        factor = 1024
-        if self.prices:
+        factor = 1 << 17
+        if verify is not None:
+            # Duals after adding cuts are not necessarily feasible without
+            # the cuts. Here we may omit their nonnegative *column* charges
+            # for screening, but may not discard negative reduced costs.
+            dual, sums, connection = verify
+        elif self.prices:
             prices, lam = self.prices
             dual = [round(v * factor) for v in prices]
             sums = [0] + list(accumulate(max(0, round(z * factor)) for z in lam))
         else:
             dual = [0] * len(self.dem)
             sums = [0] * (len(grid) + 1)
-        self.dual = dual
-        self.occupancy = {}
+        if finish is None:
+            finish = self.end
+        occupancy = {}
         cost_dual = sum(v * c for v, (_, _, c) in zip(dual, self.dem)) - self.M * sums[-1]
         big = self.C if self.C > 50 else 1
         limit = max_rc * factor * big
@@ -1905,7 +1947,8 @@ class Problem:
         z = [0] * (len(grid) + 1)
         local = [0] * len(grid)
         for a, t in enumerate(grid):
-            guard(self.end)
+            if now() >= finish:
+                return None
             z[a + 1] = max(z[a + 1], z[a])
             while i0 < len(dem) and dem[i0][0] <= t:
                 i = i0
@@ -1914,15 +1957,15 @@ class Problem:
                 p[j].append((dual[i] + u * self.W * factor, i, c))
                 p[j].sort(reverse=True)
             for k in self.K:
-                if now() >= self.end:
-                    raise Finished()
+                if now() >= finish:
+                    return None
                 if not self.possible(t, k):
                     continue
                 ready = []
                 for j, d in self.links[k]:
                     b = (t * self.W + d) * factor
                     for v, i, c in p[j]:
-                        if v < b - limit:
+                        if v < b - limit and verify is None:
                             break
                         ready.append((v - b, i, c))
                 if not ready:
@@ -1930,6 +1973,9 @@ class Problem:
                 left = self.C
                 e = bisect.bisect_left(grid, t + self.dur[k])
                 rc = sums[e] - sums[a]
+                if verify is not None:
+                    rc -= connection.get(t + self.dur[k], 0)
+                    interval = rc
                 marginal = 0
                 ready.sort(reverse=True)
                 for u, i, c in ready:
@@ -1945,6 +1991,19 @@ class Problem:
                 local[a] = max(local[a], -rc)
                 if rc > limit:
                     continue
+                if verify is not None:
+                    # The best load may have arbitrarily negative reduced
+                    # cost before adding the cut terms. A forced seat can
+                    # lose up to limit - rc relative to that best load.
+                    ls = [(0, i, (dual[i] - u) // factor)
+                          for u, i, c in ready if rc + max(0, marginal - u) <= limit]
+                    if ls:
+                        options[t, k] = ls
+                        occupancy[t, k] = interval
+                        size += len(ls)
+                    if size > 190000:
+                        return None
+                    continue
                 # Forcing even one passenger of type i onto the column
                 # loses at least the profit of the last displaced seat.
                 ls = [
@@ -1957,6 +2016,10 @@ class Problem:
                     size += len(ls)
                 if size > 600000:
                     return None
+        if verify is not None:
+            return options, occupancy
+        self.dual = dual
+        self.occupancy = occupancy
         # After convergence only roundoff needs covering. Charge it at
         # each departure, so it need not bias the order of route choices
         # at that departure. A column omits the (nonnegative) corrections
@@ -1985,7 +2048,7 @@ class Problem:
 
         return options
 
-    def enumerate_loads(self, radius, finish):
+    def enumerate_loads(self, radius, finish, verify=None, pricing=False):
         # The same dual prices used for the arc model give a stronger test
         # on *complete* loads. Charge for the interval once and credit the
         # actual selected seats. Use integers throughout the pricing test.
@@ -1993,15 +2056,22 @@ class Problem:
         cutoff = int(radius * denom)
         columns = defaultdict(dict)
         work = count = 0
-        for (t, k), row in self.options.items():
+        if verify is None:
+            options, occupancy, dual = self.options, self.occupancy, self.dual
+        else:
+            options, occupancy, dual, surcharge, connection = verify
+        for (t, k), row in options.items():
             if now() >= finish:
                 return False
-            price = self.occupancy[t, k]
-            items = sorted(((self.dual[i] - v * denom, i, min(self.dem[i][2], cap), v)
+            price = occupancy[t, k]
+            items = sorted(((dual[i] - v * denom, i, min(self.dem[i][2], cap), v)
                             for rc, i, v in row if rc <= cutoff), reverse=True)
             n = len(items)
             if not n:
                 continue
+            if n > 40 and pricing:
+                items = items[:40]
+                n = len(items)
             if n > 40:
                 return False
             # Maximum remaining profit for each residual capacity.
@@ -2015,12 +2085,13 @@ class Problem:
             candidates = columns[t]
             end = min(self.T + 1, t + self.dur[k])
             stack = [(0, cap, price, 0, ())]
+            threshold = cutoff
             while stack:
                 a, seats, rc, cost, load = stack.pop()
                 work += 1
                 if work % 2048 == 0 and (now() >= finish or work > 2500000):
                     return False
-                if rc - bound[a][seats] > cutoff:
+                if rc - bound[a][seats] > threshold:
                     continue
                 if a == n or seats == 0:
                     if not load:
@@ -2028,6 +2099,16 @@ class Problem:
                     # Pareto front for this exact batch combination. Shorter
                     # and cheaper alternatives can replace a trip in place.
                     key = tuple(sorted(load))
+                    if verify is not None:
+                        rc += surcharge(key, seats)
+                        if self.dem[key[-1][0]][0] < t:
+                            rc += connection.get(t, 0)
+                        if rc > threshold:
+                            continue
+                        # During LP enrichment we only need an improving
+                        # price, but certification must retain every tie.
+                        if pricing:
+                            threshold = rc - 1
                     existing = candidates.get(key, ())
                     if any(d <= end and v <= cost for d, v, _, _ in existing):
                         continue
@@ -2044,18 +2125,20 @@ class Problem:
                     stack.append((a + 1, seats - q, rc - q * profit, cost + q * v,
                                   load + ((i, q),)))
         log("patterns", count, work, radius)
+        if verify is not None:
+            return columns
         self.pattern_bound = self.dual_cost
         self.pool_limit = self.dual_cost + cutoff
         self.patterns = {t: [(k, load, cost, rc) for load, front in group.items()
                              for _, cost, k, rc in front] for t, group in columns.items()}
         return True
 
-    def strengthen(self, finish, unit):
+    def strengthen(self, finish, unit, full_grid=None):
         # The load LP can send fractions of two mutually exclusive trips.
         # Separate rank-one cuts on small connected sets of demand rows,
         # then use the new reduced costs to guide integer neighborhoods.
-        # This second LP has a finite column pool. Apply its verified bound
-        # only up to the original cutoff for the enumerated pool.
+        # The initial bound applies only up to the pool cutoff. A later
+        # exhaustive pricing pass can verify a higher bound.
         import numpy as np
         from ortools.linear_solver import pywraplp
 
@@ -2063,21 +2146,22 @@ class Problem:
         start = now()
         qty = [q for u, j, q in dem]
         n = len(dem)
-        grid = sorted(self.patterns)
+        grid = full_grid or sorted(self.patterns)
         cols = []
         active = []
         at = [[] for _ in dem]
         inc, terms, vals = [], [], []
-        ends, starts, cost = [], [], []
+        ends, starts, cost, old = [], [], [], []
         for a, t in enumerate(grid):
             if now() >= finish:
                 return False
-            for k, load, v, rc in self.patterns[t]:
+            for k, load, v, rc in self.patterns.get(t, ()):
                 j = len(cols)
                 if rc <= unit * self.factor * 0.8:
                     active.append(j)
                 cols.append((t, k, load, v))
                 starts.append(a)
+                old.append(dem[load[-1][0]][0] < t)
                 ends.append(bisect.bisect_left(grid, t + self.dur[k]))
                 cost.append(v / unit)
                 for i, q in load:
@@ -2094,12 +2178,24 @@ class Problem:
         obj = lp.Objective()
         rows = [lp.Constraint(q, q) for q in qty]
         fleet = [lp.Constraint(-lp.infinity(), self.M) for _ in grid]
+        # A departure boarding only previously released riders must follow
+        # a return at exactly this instant, or it could be advanced. For the
+        # LP, price this condition as a reward on the predecessor and an
+        # equal charge on the delayed trip. Its right-hand side is zero.
+        connect = [lp.Constraint(-lp.infinity(), 0) for _ in grid]
+        delayed = np.asarray(old, dtype=bool)
+
+        def link(x, t, k, a, b, late):
+            if late:
+                connect[a].SetCoefficient(x, 1)
+            if b < len(grid) and grid[b] == t + self.dur[k]:
+                connect[b].SetCoefficient(x, -1)
         for i, row in enumerate(rows):
             x = lp.NumVar(0, lp.infinity(), "")
             row.SetCoefficient(x, 1)
-            obj.SetCoefficient(x, self.dual[i] / (unit * self.factor) + 2 * self.dmin)
+            obj.SetCoefficient(x, self.dual[i] / (unit * self.factor) + 4 * self.dmin)
         var = {}
-        cuts, known = [], set()
+        cuts, known, cut_keys = [], set(), []
         extra = defaultdict(list)
         nz = 0
 
@@ -2117,15 +2213,16 @@ class Problem:
             nz += len(ids)
             cuts.append((r, np.asarray(ids, dtype=int), np.asarray(coeff), bound))
             known.add(key)
+            cut_keys.append(key)
 
         for i, row in enumerate(at):
             if now() >= finish:
                 return False
             if qty[i] > 1:
-                cut(None, 1, ((j, 1) for j, q in row if q == qty[i] or
+                cut((i, 0), 1, ((j, 1) for j, q in row if q == qty[i] or
                               sum(w for _, w in cols[j][2]) < self.C))
             if qty[i] > 2:
-                cut(None, 1, ((j, 1) for j, q in row if q * 2 > qty[i]))
+                cut((i, 1), 1, ((j, 1) for j, q in row if q * 2 > qty[i]))
 
         def separate():
             # For a subset S, let a be the number of riders from S in a
@@ -2184,7 +2281,10 @@ class Problem:
 
         ranked = None
         passes = 0
-        for it in range(24):
+        outside = {}
+        extra_var = {}
+        scale = unit * self.factor
+        for it in range(32):
             if now() + 0.012 >= finish or len(var) > 18000 or nz > 650000:
                 break
             for j in active:
@@ -2196,6 +2296,7 @@ class Problem:
                     rows[i].SetCoefficient(x, q)
                 for r in fleet[starts[j]:ends[j]]:
                     r.SetCoefficient(x, 1)
+                link(x, cols[j][0], cols[j][1], starts[j], ends[j], old[j])
                 for r, q in extra.get(j, ()):
                     r.SetCoefficient(x, q)
                 nz += ends[j] - starts[j]
@@ -2208,33 +2309,115 @@ class Problem:
             lam = np.cumsum([0.] + [r.dual_value() for r in fleet])
             rc = cost - np.bincount(terms, pi[inc] * vals, minlength=m)
             rc += lam[starts] - lam[ends]
+            bonus = np.asarray([max(0., -r.dual_value()) for r in connect] + [0.])
+            rc += bonus[starts] * delayed - bonus[ends]
             multipliers = []
             for r, ids, coeff, bound in cuts:
                 y = max(0., -r.dual_value())
                 multipliers.append(y)
                 if y > 1e-8:
                     rc[ids] += y * coeff
-            ranked = pi, [-r.dual_value() for r in fleet], multipliers
+            ranked = pi, [-r.dual_value() for r in fleet], multipliers, bonus
+            self.lp_load.clear()
+            for j, x in var.items():
+                if (q := x.solution_value()) > 1.e-6:
+                    t, k, L, v = cols[j]
+                    self.lp_load[k, L] += q
+            for (_, k, L), x in extra_var.items():
+                if (q := x.solution_value()) > 1.e-6:
+                    self.lp_load[k, L] += q
             active = np.flatnonzero(rc < -1e-5)
             if len(active) > n:
                 active = active[np.argsort(rc[active])[:n]]
             active = [int(j) for j in active if j not in var]
             log("cut LP", it, len(var), len(cuts), round(self.base + obj.Value() * unit, 2),
                 len(active))
-            if (it >= 2 or len(active) < max(10, n // 10)) and passes < 5:
+            if not outside and (it >= 2 or len(active) < max(10, n // 10)) and passes < 6:
                 passes += 1
                 if separate():
                     continue
             if not active:
-                break
+                if full_grid is None or now() + 0.05 >= finish or len(outside) >= 4200:
+                    break
+                # Complete the cut relaxation by pricing outside its initial
+                # pool. Keep these columns separate from the dense arrays
+                # used to score the original pool and freeze the cut list.
+                dual = [round(float(v) * scale) for v in pi]
+                cum = [0] + list(accumulate(max(0, round(y * scale)) for y in ranked[1]))
+                prices = [(k, round(y * scale)) for k, y in zip(cut_keys, multipliers)
+                          if round(y * scale)]
+                connection = {t: round(float(y) * scale) for t, y in zip(grid, bonus) if y}
+                pool = self.price_cuts(grid, finish, 0, dual, cum, prices, connection, pricing=True)
+                if not pool:
+                    break
+                # Very congested LPs can expose many equivalent copies of
+                # the same negative column. Admit the best copy of each
+                # manifest first, across all epochs and destinations.
+                best = {}
+                for t, loads in pool.items():
+                    if now() >= finish:
+                        break
+                    for load, front in loads.items():
+                        for end, v, k, reduced in front:
+                            if reduced < -max(12, scale * 1e-5) and (t,k,load) not in outside:
+                                item = (reduced, t, end, v)
+                                if (k, load) not in best or item < best[k, load]:
+                                    best[k, load] = item
+                pool = defaultdict(lambda: defaultdict(list))
+                for (k, load), (reduced, t, end, v) in sorted(
+                        best.items(), key=lambda item: item[1])[:max(100, n * 2)]:
+                    pool[t][load].append((end, v, k, reduced))
+                more = 0
+                for t, loads in pool.items():
+                    if now() >= finish or len(outside) >= 4200 or nz > 650000:
+                        break
+                    a = bisect.bisect_left(grid, t)
+                    for load, front in loads.items():
+                        if now() >= finish or len(outside) >= 4200 or nz > 650000:
+                            break
+                        for end, v, k, reduced in front:
+                            if (reduced >= -max(12, scale * 1e-5)
+                                    or (t, k, load) in outside):
+                                continue
+                            b = bisect.bisect_left(grid, end)
+                            x = lp.NumVar(0, lp.infinity(), "")
+                            obj.SetCoefficient(x, v / unit)
+                            for i, q in load:
+                                rows[i].SetCoefficient(x, q)
+                            for r in fleet[a:b]:
+                                r.SetCoefficient(x, 1)
+                            link(x, t, k, a, b, dem[load[-1][0]][0] < t)
+                            slack = sum(q for _, q in load) < self.C
+                            counts = dict(load)
+                            coeffs = []
+                            for h, key in enumerate(cut_keys):
+                                if len(key) == 2:
+                                    i, kind = key
+                                    q = counts.get(i, 0)
+                                    coeff = int(2 * q > qty[i] if kind else
+                                                q == qty[i] or (slack and q > 0))
+                                else:
+                                    S, p, d = key
+                                    coeff = sum(counts.get(i, 0) for i in S) * p // d
+                                if coeff:
+                                    cuts[h][0].SetCoefficient(x, coeff)
+                                    coeffs.append((h, coeff))
+                            nz += b - a + len(coeffs)
+                            outside[t, k, load] = (v, a, b, coeffs)
+                            extra_var[t, k, load] = x
+                            more += 1
+                if not more:
+                    break
+                log("outside", more)
         if ranked is None or now() > self.end:
             return False
         # Recover a dual with integer arithmetic, including the multipliers
         # of the rounded inequalities. Charge any negative reduced cost
         # left on a column at its start time. The additional charge need
         # only cover the largest such loss among simultaneous alternatives.
-        pi, tolls, multipliers = ranked
-        scale = unit * self.factor
+        pi, tolls, multipliers, bonus = ranked
+        connection = {t: round(float(y) * scale) for t, y in zip(grid, bonus) if y}
+        self.connection = connection
         price = [round(float(y) * scale) for y in pi]
         cum = [0] + list(accumulate(max(0, round(y * scale)) for y in tolls))
         value = self.base * self.factor + sum(y * q for y, q in zip(price, qty)) - self.M * cum[-1]
@@ -2245,11 +2428,16 @@ class Problem:
                 value -= a * bound
                 for j, q in zip(ids.tolist(), coeff.tolist()):
                     scores[j] += q * a
+        self.cut_duals = (price, dict(zip(grid, (b - a for a, b in zip(cum, cum[1:])))),
+                          value, [(k, round(y * scale)) for k, y in zip(cut_keys, multipliers)
+                                  if round(y * scale)])
         charge = defaultdict(int)
         for j, (t, k, load, v) in enumerate(cols):
             if j % 2048 == 0:
                 guard(self.end)
             scores[j] += (v * self.factor + cum[ends[j]] - cum[starts[j]]
+                          + (connection.get(t, 0) if old[j] else 0)
+                          - connection.get(t + self.dur[k], 0)
                           - sum(price[i] * q for i, q in load))
             if scores[j] < 0:
                 charge[t] = max(charge[t], -scores[j])
@@ -2259,7 +2447,17 @@ class Problem:
             if j % 2048 == 0 and now() >= self.end:
                 return False
             patterns[t].append((k, load, v, scores[j] + charge[t]))
-        self.patterns = patterns
+        for (t, k, load), (v, a, b, coeffs) in outside.items():
+            guard(self.end)
+            rc = v * self.factor + cum[b] - cum[a] - sum(price[i] * q for i, q in load)
+            rc -= connection.get(t + self.dur[k], 0)
+            if dem[load[-1][0]][0] < t:
+                rc += connection.get(t, 0)
+            rc += sum(round(multipliers[h] * scale) * q for h, q in coeffs)
+            # Only the original finite pool is used for the conditional
+            # bound. Extra loads can also be used in heuristic windows.
+            patterns[t].append((k, load, v, max(0, rc + charge[t])))
+        self.patterns = dict(sorted(patterns.items()))
         self.repriced = True
         self.tail_price = dict(zip(grid, tolls))
         self.pattern_bound = value
@@ -2268,6 +2466,127 @@ class Problem:
         if self.best <= self.lb:
             raise Finished()
         return True
+
+    def price_cuts(self, grid, finish, radius, dual, cum, cuts, connection, pricing=False):
+        # Reconstruct the integer cut coefficients for each distinct load,
+        # independent of its route and time.
+        pair = self.candidates(grid, radius, (dual, cum, connection), finish)
+        if not pair:
+            return False
+        qty = [q for _, _, q in self.dem]
+        loose, majority = [0] * len(qty), [0] * len(qty)
+        rank = [[] for _ in qty]
+        for index, (key, y) in enumerate(cuts):
+            if len(key) == 2:
+                i, kind = key
+                (majority if kind else loose)[i] = y
+            else:
+                subset, p, d = key
+                for i in subset:
+                    rank[i].append((index, p, d, y))
+        cache = {}
+
+        def penalty(load, slack):
+            if load in cache:
+                return cache[load]
+            v = 0
+            weight = {}
+            for i, q in load:
+                if slack or q == qty[i]:
+                    v += loose[i]
+                if q * 2 > qty[i]:
+                    v += majority[i]
+                for h, p, d, y in rank[i]:
+                    before = weight.get(h, 0)
+                    after = weight[h] = before + q * p
+                    v += (after // d - before // d) * y
+            if len(cache) < 80000:
+                cache[load] = v
+            return v
+
+        return self.enumerate_loads(radius, finish, (*pair, dual, penalty, connection), pricing)
+
+    def certify_loads(self, grid, finish, max_gap, expand=False):
+        # The cut LP was built on a finite pool. Price every possible
+        # release/return again with its dual, including departures that
+        # disappeared from the pool.
+        if self.cut_duals is None or now() + 0.04 >= finish:
+            return False
+        dual, toll, bound, cuts = self.cut_duals
+        factor = self.factor
+        gap = (self.best - self.scale) * factor - bound
+        if not expand and gap > max_gap * factor:
+            return False
+        # Include a margin for roundoff and missing negative columns. All
+        # computations used for the certificate are on integer costs.
+        cutoff = max(0, gap) + max(self.scale * factor // 8, self.unit * factor // 8)
+        radius = int(max_gap) if expand else ceildiv(cutoff, factor)
+        cum = [0] + list(accumulate(toll.get(t, 0) for t in grid))
+        pool = self.price_cuts(grid, finish, radius, dual, cum, cuts, self.connection)
+        if pool is False or now() >= finish:
+            return False
+        # Cover any residual negative columns by the cheapest additional
+        # interval tolls. A trip occupies [start,end) including when its
+        # return falls after the final possible departure.
+        delta = defaultdict(int)
+        horizon = self.T + 1
+        last = 0
+        for t in grid:
+            if now() >= finish:
+                return False
+            last = delta[t] = max(last, delta[t])
+            if t not in pool:
+                continue
+            for frontier in pool[t].values():
+                if now() >= finish:
+                    return False
+                for end, _, _, r in frontier:
+                    if r < 0:
+                        delta[end] = max(delta[end], last - r)
+        delta[horizon] = max(delta[horizon], last)
+        value = bound - self.M * delta[horizon]
+        target = (self.best - self.scale) * factor
+        self.lb = max(self.lb, ceildiv(value, factor))
+        log("certified LP", value / factor, "correction", (bound - value) / factor)
+        if self.best <= self.lb:
+            raise Finished()
+        if not expand and target > value + radius * factor:
+            return False
+        patterns = {}
+        size = 0
+        for t, loads in pool.items():
+            if now() >= finish:
+                return False
+            row = []
+            for load, frontier in loads.items():
+                if now() >= finish:
+                    return False
+                for end, cost, k, r in frontier:
+                    rc = r + delta[end] - delta[t]
+                    if rc <= (radius * factor if expand else target - value):
+                        row.append((k, load, cost, rc))
+            if row:
+                patterns[t] = row
+                size += len(row)
+        if expand:
+            # On a congested horizon a useful replacement may still have
+            # positive reduced cost under the *new* duals. Include all
+            # such replacements up to the verified threshold and retain
+            # this pool for the next global solve and subsequent windows.
+            if not size or value + radius * factor < self.pool_limit:
+                return False
+            self.patterns = patterns
+            self.pattern_bound = value
+            self.pool_limit = value + radius * factor
+            return True
+        if size > 17500 or now() + 0.04 >= finish:
+            return False
+        # Keep the wider neighborhood for any subsequent heuristic passes.
+        save = self.patterns, self.pattern_bound, self.pool_limit
+        self.patterns, self.pattern_bound, self.pool_limit = patterns, value, target
+        status = self.load_window(radius, finish, exact=True)
+        self.patterns, self.pattern_bound, self.pool_limit = save
+        return status == cp.OPTIMAL
 
     def sweep(self, finish, target, radius, seed):
         # Optimize a prefix with an overlapping lookahead. Stop at a train
@@ -2447,19 +2766,83 @@ class Problem:
             if terms:
                 model.add(cp.LinearExpr.sum(terms) <= demand * p // d)
 
-    def load_window(self, radius, finish, lo=None, hi=None, exact=False, seed=42, exchange=0):
+    def suffix_cost(self, model, hi, tail, back, obj, finish):
+        # Chain the incumbent's later trips onto the vehicles. For each
+        # chain, precompute how much each possible return time changes
+        # the entire chain's waiting cost. The i-th departure as a
+        # function of the available time s has the form max(s,b_i)+D_i.
+        # Matching chains to vehicles only requires cumulative counts.
+        paths = [[] for _ in range(self.M)]
+        free = [(self.start, v) for v in range(self.M)]
+        for t, k, _ in self.trips:
+            if t > hi:
+                break
+            heapq.heapreplace(free, (t + self.dur[k], free[0][1]))
+        hint = {v: max(t, hi + 1) for t, v in free}
+        for r, k, b in tail:
+            t, v = free[0]
+            paths[v].append((r, k, b))
+            heapq.heapreplace(free, (max(t, r, hi+1) + self.dur[k], v))
+        points = [hi + 1] + sorted(t for t, row in back.items() if row and t > hi+1)
+        if len(points) * len(tail) > 150000:
+            return None
+        prior, chosen = {}, []
+        later = [[] for _ in points]
+        for v, path in enumerate(paths):
+            if not path:
+                continue
+            if now() >= finish:
+                return None
+            d, bnd = 0, hi+1
+            curve = Counter()
+            for r, k, b in path:
+                bnd = max(bnd, r-d)
+                latest = self.T-d
+                curve[bnd] += sum(b)
+                d += self.dur[k]
+            # Bit j is one when the chain waits past points[j].
+            bits = []
+            signature = tuple(curve.items()), latest
+            for j, (s,t) in enumerate(zip(points, points[1:])):
+                if t > latest:
+                    break
+                z = model.new_bool_var("")
+                model.add_hint(z, int(hint[v] > s))
+                if bits:
+                    model.add(z <= bits[-1])
+                if signature in prior:
+                    model.add(z >= prior[signature][j])
+                bits.append(z)
+                later[j].append(z)
+                change = sum(q*(max(u,t) - max(u,s)) for u,q in curve.items())
+                if change:
+                    obj.append(z * (change * self.W // self.scale))
+            prior[signature] = bits
+            chosen.append((path, bits))
+        occupied = []
+        for j in range(len(points)-2, -1, -1):
+            occupied.extend(back[points[j+1]])
+            model.add(cp.LinearExpr.sum(occupied) + len(chosen) <=
+                      self.M + cp.LinearExpr.sum(later[j]))
+        return points, chosen
+
+    def load_window(self, radius, finish, lo=None, hi=None, exact=False, seed=42, exchange=0,
+                    flexible=False):
         # Use whole-trip columns inside the window. Immediately outside,
         # keep the departure slots but reassign seats with integer flows.
         # This lets the repair move riders across either window boundary.
         if now() + 0.015 >= finish:
             return
         fixed, req, hints = [], Counter(), Counter()
+        tail = []
         adjacent, slots = defaultdict(Counter), Counter()
         dem, cap = self.dem, self.C
         for trip, (t, k, part) in zip(self.trips, self.unpack(self.trips)):
             if lo is None or lo <= t <= hi:
                 hints[t, k, tuple(sorted(part.items()))] += 1
                 req.update(part)
+            elif flexible and t > hi:
+                tail.append((dem[max(part)][0], k, trip[2]))
             elif lo - exchange <= t <= hi + exchange or (
                     exchange and any(lo <= dem[i][0] <= hi for i in part)):
                 slots[t, k] += 1
@@ -2480,6 +2863,29 @@ class Problem:
             back[t + self.dur[k]].append(1)
         forced = {t + self.dur[k] for t, k, _ in hints}
         forced.update(t + self.dur[k] for t, k in slots)
+        shifts = {}
+        if flexible:
+            # Keep the suffix in dispatch order but let its boarding
+            # times move. Charge the block for occupying each vehicle
+            # beyond the cut at the marginal price of that minute.
+            ts = sorted(self.tail_price)
+            delta = [0] + list(accumulate(max(0., self.tail_price[t]) if t > hi else 0.
+                                           for t in ts))
+            first = bisect.bisect_left(ts, lo)
+            last = bisect.bisect_right(ts, hi)
+            for t, k, load in hints:
+                if now() >= finish:
+                    return
+                a = bisect.bisect_left(ts, t)
+                r = dem[load[-1][0]][0]
+                n = sum(q for _, q in load)
+                cost = sum(q * ((t - dem[i][0]) * self.W + self.R *
+                                (self.ride[k][self.pos[k][dem[i][1]]] - self.minride[dem[i][1]]))
+                           for i, q in load)
+                for s in ts[max(first,a-6):min(last,a+4)]:
+                    if s >= r and (s, k, load) not in hints:
+                        shifts[s, k, load] = cost + (s - t) * self.W * n
+                        forced.add(s + self.dur[k])
 
         def add(t, k, load, value, hint):
             qty = min(self.M, min(req[i] // q for i, q in load))
@@ -2507,7 +2913,10 @@ class Problem:
                         majority[i].append(x)
             deps[t, k].append(x)
             used.append((t, k, load, x))
-            if value:
+            if flexible == 1:
+                charge = delta[bisect.bisect_left(ts, t + self.dur[k])]
+                obj.append(x * round(64 * (value / self.unit + charge)))
+            elif value:
                 obj.append(x * (value // self.scale))
 
         for t, cols in self.patterns.items():
@@ -2520,6 +2929,9 @@ class Problem:
                     return
                 if rc <= limit:
                     add(t, k, load, value, hints.pop((t, k, load), 0))
+                    shifts.pop((t, k, load), None)
+        for (t, k, load), value in shifts.items():
+            add(t, k, load, value, 0)
         for (t, k, load), h in hints.items():
             cost = 0
             for i, q in load:
@@ -2582,6 +2994,11 @@ class Problem:
         for (t, k), row in deps.items():
             fleet[t].append((k, cp.LinearExpr.sum(row)))
         self.fleet(model, fleet, fixed)
+        chains = None
+        if tail and flexible == 2:
+            chains = self.suffix_cost(model, hi, tail, back, obj, finish)
+            if not chains:
+                return
         model.minimize(cp.LinearExpr.sum(obj))
 
         def extract(value):
@@ -2594,7 +3011,28 @@ class Problem:
             for t, k, j, y in seats:
                 if q := value(y):
                     flows[t, k][j] += q
-            self.publish(fixed + self.pack(flows))
+            trips = fixed + self.pack(flows)
+            if tail:
+                if chains:
+                    timed = list(trips)
+                    points, chosen = chains
+                    for path, bits in chosen:
+                        u = points[sum(value(z) for z in bits)]
+                        for r, k, b in path:
+                            t = max(u, r)
+                            timed.append((t, k, b))
+                            u = t + self.dur[k]
+                    self.publish(timed)
+                free = [self.start] * self.M
+                for t, k, _ in sorted(trips):
+                    heapq.heapreplace(free, t + self.dur[k])
+                for r, k, b in tail:
+                    t = max(free[0], r)
+                    if t > self.T:
+                        return
+                    heapq.heapreplace(free, t + self.dur[k])
+                    trips.append((t, k, b))
+            self.publish(trips)
 
         log("loads", lo, hi, radius, len(used), len(req), len(seats))
         status = self.solve_cp(model, finish, extract, exact=exact, seed=seed, presolve=False,
@@ -2605,26 +3043,240 @@ class Problem:
             raise Finished()
         return status
 
-    def pattern_search(self, finish, unit, max_rc, many):
+    def rotations(self, radius, finish, pack_only=False, fix=0., seed=42, blend=0.25):
+        # Collapse all starts of the same manifest into one covering
+        # variable. Timed dispatches only need to know (duration, load
+        # size). Two jobs of this class can trade slots at zero cost if
+        # both are released. Thus cumulative availability is sufficient,
+        # and the assignment back to manifests is a FIFO merge.
+        if now() + 0.06 >= finish:
+            return
+        dem, cap, W, scale = self.dem, self.C, self.W, self.scale
+        req = [q for u, j, q in dem]
+        jobs, slots = {}, defaultdict(set)
+        hints, time_hint = Counter(), Counter()
+        limit = radius * self.factor
+        times = sorted(self.tail_price)
+        toll = [0.] + list(accumulate(max(0., self.tail_price[t]) for t in times))
+        for t, group in self.patterns.items():
+            if now() >= finish:
+                return
+            a = bisect.bisect_left(times, t)
+            charges = {}
+            for k, L, v, rc in group:
+                if rc > limit and not self.lp_load[k, L]:
+                    continue
+                n, d, r = sum(q for i, q in L), self.dur[k], dem[L[-1][0]][0]
+                slots[d, n].add(t)
+                if d not in charges:
+                    b = bisect.bisect_left(times, t + d)
+                    charges[d] = (toll[b] - toll[a]) * self.unit
+                # In the untimed solve, price a job at its cheapest
+                # departure given the dual prices on fleet capacity.
+                price = v + charges[d]
+                prev = jobs.get((k, L))
+                if prev is None or (price, t) < prev[:2]:
+                    jobs[k, L] = (price, t, (d, n), r, v - W * n * (t - self.start))
+        if len(jobs) > 14000 or now() >= finish:
+            return
+        for t, k, row in self.unpack(self.trips):
+            L = tuple(sorted(row.items()))
+            n, d, r = sum(row.values()), self.dur[k], dem[L[-1][0]][0]
+            slots[d, n].add(t)
+            time_hint[d, n, t] += 1
+            hints[k, L] += 1
+            if (k, L) not in jobs:
+                v = sum(q * ((t - dem[i][0]) * W +
+                           (self.ride[k][self.pos[k][dem[i][1]]] - self.minride[dem[i][1]]) * self.R)
+                        for i, q in L)
+                a, b = bisect.bisect_left(times, t), bisect.bisect_left(times, t + d)
+                jobs[k, L] = (v + (toll[b] - toll[a]) * self.unit, t,
+                              (d, n), r, v - W * n * (t - self.start))
+        m = cp.CpModel()
+        rng = random.Random(seed)
+        costs = []
+        used, loose, majority = defaultdict(list), defaultdict(list), defaultdict(list)
+        groups, ready = defaultdict(list), defaultdict(list)
+        minutes = defaultdict(list)
+        for (k, L), (price, t, typ, r, offset) in jobs.items():
+            if now() >= finish:
+                return
+            slack = typ[1] < cap
+            h = hints[k, L]
+            support = self.lp_load[k, L]
+            ub = 1 if slack else min(req[i] // q for i, q in L)
+            freeze = h and support >= h - 0.001 and fix and rng.random() < fix
+            x = m.new_int_var(min(h, ub) if freeze else 0, ub, "")
+            for i, q in L:
+                used[i].append((x, q))
+                if req[i] > 1 and (slack or q == req[i]):
+                    loose[i].append(x)
+                if req[i] > 2 and q * 2 > req[i]:
+                    majority[i].append(x)
+            groups[typ].append((r, t, k, L, x))
+            if pack_only:
+                # Use fractional support as a tie breaker on the (often
+                # highly degenerate) optimal face of the relaxation.
+                minutes[r, typ[0]].append(x)
+                immediate = offset + W * (r - self.start) * typ[1]
+                cost = round(64 * (blend * price + (1. - blend) * immediate) / self.unit
+                             - 12 * min(1., support))
+            else:
+                m.add_hint(x, min(h, ub))
+                ready[r].append(x)
+                cost = offset // scale
+            if cost:
+                costs.append(x * cost)
+        for i, q in enumerate(req):
+            m.add(cp.LinearExpr.sum([x * n for x, n in used[i]]) == q)
+            for ls in (loose[i], majority[i]):
+                if len(ls) > 1:
+                    m.add(cp.LinearExpr.sum(ls) <= 1)
+        self.add_rank_cuts(m, dict(enumerate(req)), used, finish)
+        scheduled = defaultdict(list)
+        if pack_only:
+            # Approximate dispatch delay as the area under the backlog
+            # of vehicle work. Each job offers one minute of work per
+            # minute from its release until its nominal return. Postponing
+            # a job by h shifts d minutes of work by h, adding d*h to
+            # this area. Carry excess work forward at full fleet speed.
+            backlog = 0
+            rate = W * cap / (self.unit * self.dmin)
+            checkpoints = sorted(set(self.A) | {r+d for r,d in minutes})
+            add, remove = defaultdict(list), defaultdict(list)
+            for (r, d), row in minutes.items():
+                x = cp.LinearExpr.sum(row)
+                add[r].append(x)
+                remove[r+d].append(x)
+            need = 0
+            for u, v in zip(checkpoints, checkpoints[1:]):
+                if now() >= finish:
+                    return
+                x = m.new_int_var(0, self.N, "")
+                m.add(x == need + cp.LinearExpr.sum(add[u]) - cp.LinearExpr.sum(remove[u]))
+                excess = m.new_int_var(0, self.N * max(self.dur), "")
+                m.add(excess >= backlog + (v - u) * (x - self.M))
+                weight = max(1, round(12 * rate * (1. - blend) * (v - u)))
+                costs.append((excess + backlog) * weight)
+                need, backlog = x, excess
+        else:
+            leaves, back = defaultdict(list), defaultdict(list)
+            for (d, n), row in groups.items():
+                if now() >= finish:
+                    return
+                releases = defaultdict(list)
+                for r, _, _, _, x in row:
+                    releases[r].append(x)
+                # One inventory constraint per distinct release. The
+                # dispatch variables are shared even by different routes.
+                balance = []
+                for t in sorted(slots[d, n] | set(releases)):
+                    if t in releases:
+                        if balance:
+                            m.add(cp.LinearExpr.sum(balance) >= 0)
+                        balance.extend(releases[t])
+                    if t not in slots[d, n]:
+                        continue
+                    x = m.new_int_var(0, self.M, "")
+                    m.add_hint(x, time_hint[d, n, t])
+                    balance.append(-x)
+                    scheduled[d, n].append((t, x))
+                    leaves[t].append(x)
+                    back[t + d].append(x)
+                    costs.append(x * (n * (t - self.start) * W // scale))
+                m.add(cp.LinearExpr.sum(balance) == 0)
+            busy = []
+            for t in sorted(set(leaves) | set(back)):
+                if now() >= finish:
+                    return
+                if t in back:
+                    busy.extend(-x for x in back[t])
+                if t in leaves:
+                    if len(busy) > 100:
+                        count = m.new_int_var(0, self.M, "")
+                        m.add_hint(count, sum(a < t < a + self.dur[k] for a, k, _ in self.trips))
+                        m.add(count == cp.LinearExpr.sum(busy))
+                        busy = [count]
+                    busy.extend(leaves[t])
+                    m.add(cp.LinearExpr.sum(busy) <= self.M)
+                    m.add(cp.LinearExpr.sum(leaves[t]) <= cp.LinearExpr.sum(ready[t] + back[t]))
+        m.minimize(cp.LinearExpr.sum(costs))
+
+        def dispatch(plan):
+            free = [self.start] * self.M
+            trips = []
+            for r, t, k, L in plan:
+                u = max(free[0], r)
+                if u > self.T:
+                    return
+                heapq.heapreplace(free, u + self.dur[k])
+                b = [0] * len(self.stops[k])
+                for i, q in L:
+                    b[self.pos[k][dem[i][1]]] += q
+                trips.append((u, k, b))
+            self.publish(trips)
+
+        def extract(value):
+            plan = []
+            for typ, row in groups.items():
+                picks = []
+                for r, t, k, L, x in row:
+                    if (q := value(x)):
+                        picks.extend([(r, t, k, L)] * q)
+                if pack_only:
+                    plan.extend(picks)
+                else:
+                    ts = [t for t, x in scheduled[typ] for _ in range(value(x))]
+                    for t, (r, _, k, L) in zip(ts, sorted(picks)):
+                        plan.append((r, t, k, L))
+            if pack_only:
+                # List scheduling by weighted shortest processing time,
+                # breaking ties using the LP departure priority.
+                plan.sort(reverse=True)
+                order, available = [], []
+                free = [self.start] * self.M
+                while plan or available:
+                    t = free[0] if available else max(free[0], plan[-1][0])
+                    while plan and plan[-1][0] <= t:
+                        item = plan.pop()
+                        _, u, k, L = item
+                        heapq.heappush(available, (self.dur[k] / sum(q for i, q in L), u, item))
+                    item = heapq.heappop(available)[2]
+                    heapq.heapreplace(free, t + self.dur[item[2]])
+                    order.append(item)
+                dispatch(order)
+                plan = order
+            dispatch(sorted(plan, key=lambda z: z[1]))
+
+        log("rotations", pack_only, radius, len(jobs), sum(map(len, scheduled.values())))
+        result = self.solve_cp(m, finish, extract, seed=seed, presolve=pack_only, repair=True)
+        if now() < finish:
+            self.refill(Counter((t, k) for t, k, _ in self.trips), finish)
+        return result
+
+    def pattern_search(self, grid, finish, unit, max_rc, many):
         # Generate the pool once. Reduce the price radius if the number of
         # combinations is large, then fall back to the boarding arc model.
         start = now()
-        prep = min(finish, start + min(1.6, (finish - start) * 0.18))
+        prep = min(finish, start + min(1.6, (finish - start) * 0.25))
         gap = self.best - self.dual_lb
-        radius = min(max_rc, unit * 10 if many else max(unit, gap))
+        radius = min(max_rc, 7 * unit, max(unit, gap))
         if not self.enumerate_loads(radius, min(prep, start + 0.62 * (prep - start))):
-            radius = min(radius, unit * 9)
+            radius = min(radius, unit * 4)
             if not self.enumerate_loads(radius, min(prep, start + 0.86 * (prep - start))):
                 radius = min(radius, unit * 3)
                 if not self.enumerate_loads(radius, prep):
                     return False
         if not many:
-            if radius > 4 * unit and now() + 0.4 < finish:
+            if (now() + 0.4 < finish and
+                    sum(rc <= 4 * unit * self.factor for cols in self.patterns.values()
+                        for _, _, _, rc in cols) < 2200):
                 self.load_window(4 * unit, min(finish, now() + 0.9))
             reinforced = False
             if now() + 0.06 < finish:
-                reinforced = self.strengthen(min(finish, now() + 1.8), unit)
-            radii = (1, 3, 6, 12, 22) if reinforced else (4, 8, 16)
+                reinforced = self.strengthen(min(finish, now() + 2.1), unit, grid)
+            radii = (1, 2.5, 4, 6) if reinforced else (2, 4, 6)
+            last_attempt = math.inf
             for r in sorted({min(radius, unit * a) for a in radii} | {radius}):
                 if now() + 0.05 > finish:
                     return False
@@ -2635,10 +3287,16 @@ class Problem:
                     r = max(0, needed) / self.factor
                 count = sum(rc <= int(r * self.factor)
                             for cols in self.patterns.values() for _, _, _, rc in cols)
+                if count <= 22000:
+                    self.load_window(r, min(finish, now() + (12.0 if exact else 2.4)),
+                                     exact=exact)
+                if reinforced and self.best < last_attempt and now() + 0.06 < finish:
+                    width = min(9 * unit, r + unit)
+                    if (self.best - self.scale - width) * self.factor <= self.cut_duals[2]:
+                        last_attempt = self.best
+                        self.certify_loads(grid, min(finish, now() + 10), width)
                 if count > 22000:
                     break
-                self.load_window(r, min(finish, now() + (12.0 if exact else 2.4)),
-                                 exact=exact)
                 if exact:
                     break
             return False
@@ -2649,8 +3307,50 @@ class Problem:
         reinforced = False
         if (finish - now() > 5 and len(self.dem) <= 2200
                 and sum(map(len, self.patterns.values())) < 72000):
-            reinforced = self.strengthen(min(finish, now() + (finish - now()) * 0.19), unit)
-        if reinforced and finish - now() > 2.0:
+            reinforced = self.strengthen(min(finish, now() + (finish - now()) * 0.22), unit, grid)
+        # Tight rotations can couple departures a long way apart. Start
+        # with a cheap covering solve in that regime rather than leaving
+        # the first large timed model to find all its own substitutions.
+        congested = (reinforced and self.dual_lb - self.base > self.N * unit * .85
+                     and self.best - self.lb > self.N * unit * .08)
+        if congested and now() + 1.0 < finish:
+            self.rotations(2.5 * unit, min(finish, now() + min(2.1, (finish - now()) * .20)),
+                           pack_only=True, blend=.34)
+            self.advance()
+        global_solution = False
+        if reinforced and not congested and finish - now() > 1.2:
+            # A single integer solve on the cheapest loads can coordinate
+            # rotations across the entire horizon. Widen once the smaller
+            # model has solved, then check all omitted trips for a proof.
+            for ratio in (1, 2.5):
+                r = ratio * unit
+                count = sum(rc <= r * self.factor for cols in self.patterns.values()
+                            for _, _, _, rc in cols)
+                if count > 10500 or now() + 0.2 >= finish:
+                    break
+                end = min(finish, now() + min(3, (finish - now()) * 0.17))
+                result = self.load_window(r, end)
+                if result != cp.OPTIMAL:
+                    break
+                global_solution = True
+                self.certify_loads(grid, min(finish, now() + 5), r + unit)
+        if (reinforced and finish - now() > 2.0
+                and (self.best - 4 * unit) * self.factor > self.cut_duals[2]):
+            if (self.certify_loads(grid, min(finish, now() + 1.6), unit * 6, expand=True)
+                    and not congested):
+                for ratio in (2, 3, 4):
+                    r = ratio * unit
+                    count = sum(rc <= r * self.factor for cols in self.patterns.values()
+                                for _, _, _, rc in cols)
+                    if count > 14000 or now() + 1.0 >= finish:
+                        break
+                    end = min(finish, now() + min(5.0, (finish - now()) * 0.30))
+                    result = self.load_window(r, end)
+                    if result == cp.OPTIMAL:
+                        global_solution = True
+                    elif result != cp.FEASIBLE:
+                        break
+        if reinforced and finish - now() > 2.0 and not global_solution and not congested:
             self.sweep(min(finish, now() + (finish - now()) * 0.25), 100, 2 * unit, 42)
         # Alternate broad cheap repairs with narrower high-radius searches.
         # A new partition can reconsider trips that straddled the old edges.
@@ -2669,6 +3369,12 @@ class Problem:
                 (85, 0.26, 6, 1.4), (190, 0.65, 1.7, 1.7), (110, 0.9, 3.5, 1.5),
                 (220, 0.25, 1, 2.2), (85, 0.5, 8, 1.8),
             )
+        if congested:
+            passes = (
+                (102, 0, 1.35, .75), (110, .52, 1.9, .9), (82, .24, 2.6, .85),
+                (140, .76, 1.35, 1.5), (92, .42, 3.5, 1.25), (70, .15, 5, 1.05),
+                (185, .1, .8, 1.6), (95, .65, 3.2, 1.3),
+            )
         for step, (target, offset, ratio, seconds) in enumerate(passes):
             width = min(span, max(2 * self.dmin, round(span * target / len(self.dem))))
             shift = int(width * offset) if width < span else 0
@@ -2686,10 +3392,20 @@ class Problem:
                 r = min(radius, ratio * unit)
                 if lo == self.start and hi == self.T:
                     self.load_window(r, min(finish, now() + seconds), seed=42 + step)
+                elif congested and step in (0, 2, 4, 7):
+                    self.load_window(r, min(finish, now() + seconds), lo, hi, seed=42 + step,
+                                     flexible=2 if step in (2, 7) and self.M <= 100 else 1)
                 else:
                     self.load_window(r, min(finish, now() + seconds), lo, hi, seed=42 + step,
-                                     exchange=self.dmin * 2 if step else 0)
+                                     exchange=self.dmin * 2 if step and step != 1 else 0)
                 self.advance()
+            if congested:
+                self.refill(Counter((t,k) for t,k,_ in self.trips), finish)
+                if step in (1, 4) and finish - now() > 3:
+                    # Recombine improved local covers with the fractional
+                    # cover, fixing only jobs where both agree.
+                    self.rotations(unit * (.25 if step == 1 else .75), min(finish, now()+2.4),
+                                   fix=.85, seed=42+step)
             # A narrow relaxation gap and diminishing gains on complete
             # loads make a change of neighborhood more useful than another
             # enumeration pass. Reopen the boarding arcs across the cuts.
@@ -2700,6 +3416,8 @@ class Problem:
             progress = self.best
             if stalled >= 2:
                 break
+        if reinforced and now() + 0.2 < finish:
+            self.certify_loads(grid, min(finish, now() + 5), 6 * unit)
         return True
 
     def congested_windows(self, grid, finish):
@@ -2752,7 +3470,7 @@ class Problem:
                     break
 
     def core(self, radius, finish, lo=None, hi=None, exact=False, seed=42,
-             presolve=True, exchange=0, chain=False):
+             presolve=True, exchange=0, chain=False, quantize=False):
         # Open a dispatch window. Adjoining trips retain their time and route
         # but can exchange passengers with this window or be cancelled.
         if now() + 0.02 >= finish:
@@ -2806,6 +3524,13 @@ class Problem:
         by_stop = defaultdict(list)
         returns = defaultdict(list)
         anchor = defaultdict(list)
+        bulk = defaultdict(list)
+        quantize = quantize and self.quantum and lo is None and not exact
+        if quantize:
+            m, err = self.quantum
+
+            def rounded(q):
+                return (q * m + C // 2) // C
         if chain:
             for t, k, _ in fixed:
                 returns[t + self.dur[k]].append(1)
@@ -2824,6 +3549,7 @@ class Problem:
             used = ceildiv(sum(hint.values()), C) if hint else 0
             model.add_hint(x, used)
             row = []
+            chunks = []
             js = set()
             for i, v in items:
                 q = min(req[i], ub * C)
@@ -2834,6 +3560,21 @@ class Problem:
                     model.add_hint(y, hint.get(i, 0) if hint else 0)
                     if len(items) > 1 and q < C and C > 1:
                         model.add(y <= q * x)
+                if quantize:
+                    # Couple the small integer projection to the original
+                    # allocation. Rounding the same basis tree preserves
+                    # the flow balances and nonnegative residual capacity.
+                    b = rounded(q)
+                    if b:
+                        z = model.new_int_var(0, b, "")
+                        model.add_hint(z, rounded(hint.get(i, 0)) if hint else 0)
+                        model.add_linear_constraint(m*y - C*z, -err, err)
+                        bulk[i].append(z)
+                        chunks.append(z)
+                        if b < m:
+                            model.add(z <= b*x)
+                    else:
+                        model.add(m*y <= err)
                 if scaled and req[i] > C and req[i] % C:
                     # All subset cuts for a batch b = h*C + r. Any subset
                     # of m trips carries <= min(m*C, b) <= h*(C-r) + r*m.
@@ -2853,6 +3594,8 @@ class Problem:
                 if v:
                     costs.append((v // self.scale) * y)
             nvars += len(items) + 1
+            if chunks:
+                model.add(cp.LinearExpr.sum(chunks) <= m * x)
             if len(row) == 1 and total == 1:
                 return
             load = cp.LinearExpr.sum(row)
@@ -2896,7 +3639,9 @@ class Problem:
                 known = {i for i, v in items}
                 for j, d in self.links[k]:
                     for i in reversed(by_stop[j]):
-                        if i not in known and req[i] * 64 <= C and dem[i][0] <= t:
+                        if (i not in known and dem[i][0] <= t
+                                and (req[i] * 64 <= C or
+                                     (quantize and t - dem[i][0] <= 3*self.dmin))):
                             items.append((i, (t - dem[i][0]) * self.W + d))
             if hint:
                 known = {i for i, v in items}
@@ -2928,6 +3673,8 @@ class Problem:
             dispatch(t, k, items, flows[t, k])
         for i, q in req.items():
             model.add(cp.LinearExpr.sum(incoming[i]) == q)
+            if quantize:
+                model.add(cp.LinearExpr.sum(bulk[i]) == rounded(q))
         for i, row in excess.items():
             h, r = divmod(req[i], C)
             model.add(cp.LinearExpr.sum(row) <= h * (C - r))
@@ -2937,7 +3684,7 @@ class Problem:
             # Leave outside trips and the incumbent support available even
             # when the preceding return lies beyond the destroyed window.
             for t, row in deps.items():
-                if lo <= t <= hi:
+                if lo is None or lo <= t <= hi:
                     changed = [x for k, x in row if (t, k) not in flows]
                     if changed:
                         model.add(cp.LinearExpr.sum(changed) <= cp.LinearExpr.sum(returns[t] + anchor[t]))
@@ -3109,7 +3856,7 @@ class Problem:
         self.refill(plan, self.end)
         return status
 
-    def flow_search(self, finish, ordered=False):
+    def flow_search(self, finish, ordered=False, pairs=False):
         # Given shuttle paths, the entire boarding problem is an integral
         # min-cost flow. Reuse the demand chains while changing path suffixes.
         import numpy as np
@@ -3341,6 +4088,10 @@ class Problem:
                 refresh(f, assign)
             return val
 
+        if pairs:
+            self.exchange_routes(evaluate, finish)
+            log("exchanges", solved, "bounded", skipped)
+            return
         if ordered:
             self.order_search(evaluate, finish)
             log("flow", solved, "accepted", accepted, "bounded", skipped)
@@ -3419,6 +4170,106 @@ class Problem:
                     plan, score = prop, s
             stalled = stalled + 1 if old_cost == self.best else 0
         log("flow moves", niter, "solves", solved, "bounded", skipped)
+
+    def exchange_routes(self, evaluate, finish):
+        # For a small dense timetable, the available passenger arcs of
+        # even one promising dispatch can be numerous. Select route pairs
+        # using trip reduced costs, then optimize ALL passenger arcs by
+        # flow, even very expensive individual seats. The second change
+        # may use a vehicle brought back earlier by the first.
+        prices = defaultdict(list)
+        unit = self.factor * self.unit
+        for (t, k), row in self.options.items():
+            if now() >= finish:
+                return
+            v = min(arc[0] for arc in row)
+            if v <= 10 * unit:
+                prices[t].append((v / unit, k))
+        for row in prices.values():
+            row.sort()
+        width = max(3, min(10, 130 // len(self.trips)))
+        for cycle in range(6):
+            if now() >= finish:
+                return
+            before = self.best
+            # The priority list releases a shuttle when it is free or
+            # the preceding train has arrived, whichever comes last.
+            seq = [(bisect.bisect_right(self.A, t)-1, k) for t,k,b in self.trips]
+            order = list(range(len(seq)))
+            if cycle % 2:
+                order.reverse()
+
+            def make_plan(i=-1, first=None, j=-1, second=None):
+                free = [(self.start, v) for v in range(self.M)]
+                plan = [[] for _ in free]
+                starts = []
+                for a, pair in enumerate(seq):
+                    h, k = first if a == i else second if a == j else pair
+                    t, v = free[0]
+                    u = max(t, self.A[h])
+                    if u > self.T:
+                        return None, ()
+                    starts.append(u)
+                    plan[v].append((h, k))
+                    heapq.heapreplace(free, (u + self.dur[k], v))
+                return plan, starts
+
+            def alternatives(j, t):
+                a, k = seq[j]
+                for rc, l in prices.get(t, ())[:width]:
+                    if k != l and rc <= (2.5 if cycle == 0 else 7):
+                        yield a, l
+                if a and t == self.A[a]:
+                    yield a-1, k
+                if a+1 < len(self.A) and t < self.A[a+1]:
+                    yield a+1, k
+
+            def cutoff():
+                return .99
+
+            initial, ts = make_plan()
+            if initial is None:
+                return
+            evaluate(initial)
+            # Cyclic permutations keep the route multiset and move
+            # capacity between trains without an intermediate shortage.
+            if len(seq) <= 46:
+                for i, j, h in combinations(order, 3):
+                    if now() >= finish:
+                        return
+                    (a, k), (b, l), (c, r) = seq[i], seq[j], seq[h]
+                    if k == l or l == r or r == k:
+                        continue
+                    for one, two, three in ((r, k, l), (l, r, k)):
+                        seq[i], seq[j], seq[h] = (a, one), (b, two), (c, three)
+                        trial, _ = make_plan()
+                        if trial is not None:
+                            evaluate(trial, self.best, .01, cutoff)
+                    seq[i], seq[j], seq[h] = (a, k), (b, l), (c, r)
+            for i in order:
+                if now() >= finish:
+                    return
+                for p in alternatives(i, ts[i]):
+                    if now() >= finish:
+                        return
+                    plan, starts = make_plan(i, p)
+                    if plan is None:
+                        continue
+                    evaluate(plan, self.best, .01, cutoff)
+                    for j in range(i+1, len(seq)):
+                        if now() >= finish:
+                            return
+                        if starts[j] - ts[i] > 2 * max(self.dur) and starts[j] == ts[j]:
+                            break
+                        for q in alternatives(j, starts[j]):
+                            if now() >= finish:
+                                return
+                            new, _ = make_plan(i, p, j, q)
+                            if new is not None:
+                                evaluate(new, self.best, .01, cutoff)
+            self.advance()
+            if self.best == before and cycle:
+                break
 
     def order_search(self, evaluate, finish):
         # Reassign vehicles after every change to the dispatch order. A
@@ -3653,6 +4504,99 @@ class Problem:
             self.core(0, min(self.end, now() + 1.3), lo, hi, seed=self.rand.randint(1, 5000))
             jobs = self.trips
 
+    def project_loads(self, finish):
+        # Use the small integer projection to find promising dispatches,
+        # then restore the original batches. Only the original problem's
+        # queue replay and costs can accept a lifted solution.
+        m, err = self.quantum
+        arrivals = []
+        for t in self.A:
+            if now() >= finish:
+                return
+            counts = [0] * self.J
+            for i in self.releases[t]:
+                _, j, q = self.dem[i]
+                counts[j] = (q * m + self.C // 2) // self.C
+            arrivals.append({"time": t, "counts": counts})
+        p = Problem(dict(routes=self.routes, arrivals=arrivals, capacity=m, fleet_size=self.M,
+                         last_departure=self.T, ride_weight=self.R, wait_weight=self.W),
+                    None, self.deadline)
+        p.end = finish
+        if not p.N:
+            return
+        try:
+            for power, ride in ((1, 0.5), (1.5, 0), (0, 0)):
+                p.greedy(power, ride, finish)
+            if not p.trips:
+                p.backward(finish, 1)
+                if p.trips:
+                    p.advance()
+            if p.trips:
+                p.improve()
+        except Finished:
+            pass
+        if not p.trips:
+            return
+        log("projected", m, err, p.best)
+        # For a fixed dispatch choose a basic optimal flow. Removing a
+        # basic edge separates a tree, so the net amount crossing it is a
+        # sum of supplies on one side. Replacing each demand by its rounded
+        # projection and C by m changes m*y to C*z within err, including
+        # on unused capacity edges. Since err < C, integer z is nonnegative
+        # and the same basis is feasible in the projection. On every arc
+        # m*y >= (C-err)*z. All passenger costs (including wait) are >= 0.
+        self.projected_bound = ceildiv((self.C - err) * p.lb, m)
+        self.lb = max(self.lb, self.projected_bound)
+        if self.best <= self.lb:
+            raise Finished()
+        if not err:
+            self.publish([(t, k, [q * self.C // m for q in b]) for t, k, b in p.trips])
+            if p.best <= p.lb:
+                self.lb = max(self.lb, ceildiv(p.best * self.C, m))
+                if self.best <= self.lb:
+                    raise Finished()
+            return
+        plan = Counter((t, k) for t, k, _ in p.trips)
+        self.refill(plan, self.end)
+        # Allocate complete chunks first. Reserve a small tail of trips
+        # for any indivisible remainders before optimizing all seats by
+        # flow, including exchanges between trains.
+        free = [self.start] * self.M
+        remaining = [0] * self.J
+        h = 0
+        for t, k, b in p.trips:
+            if now() >= self.end:
+                return
+            heapq.heapreplace(free, t + self.dur[k])
+            while h < len(self.dem) and self.dem[h][0] <= t:
+                _, j, c = self.dem[h]
+                remaining[j] += c
+                h += 1
+            left = self.C
+            for j, q in zip(self.stops[k], b):
+                take = min(left, remaining[j], ceildiv(q*self.C, m))
+                remaining[j] -= take
+                left -= take
+            if left:
+                for j in self.stops[k]:
+                    take = min(left, remaining[j])
+                    remaining[j] -= take
+                    left -= take
+        for _, j, c in self.dem[h:]:
+            remaining[j] += c
+        for j in sorted(range(self.J), key=remaining.__getitem__, reverse=True):
+            while remaining[j]:
+                if now() >= self.end:
+                    return
+                t = max(self.dem[self.dest[j][-1]][0], free[0])
+                if t > self.T:
+                    return
+                k = min(self.by_stop[j], key=lambda r: (self.dur[r], self.ride[r][self.pos[r][j]]))
+                heapq.heapreplace(free, t + self.dur[k])
+                remaining[j] = max(0, remaining[j] - self.C)
+                plan[t, k] += 1
+        self.refill(plan, self.end)
+
     def improve(self):
         self.seat_bound()
         load_cp()
@@ -3684,11 +4628,36 @@ class Problem:
             # decision is whether to send a bus, not how many seats to sell.
             # Start with a system-wide integer master on promising departures.
             master = False
+            projected = (use_flow and self.quantum and self.quantum[0] <= 12 and
+                         len(self.A) * self.J <= 200000 and budget > 3)
+            if projected:
+                self.project_loads(min(self.end, now() + min(3.5, budget * 0.18)))
+                self.return_search(grid, min(self.end, now() + min(2.5, budget * 0.11)))
+                budget = max(0, self.end - now())
             if (use_flow and budget > 4 and len(grid) * size <= 150000
                     and len(grid) ** 2 * len(self.K) <= 30000000):
                 self.price(grid, min(self.end, now() + 0.045 * budget))
                 if self.prices and self.candidates(grid, 6 * self.unit) is not None:
                     master = True
+                    if projected:
+                        self.core(self.unit * 0.4, min(self.end, now() + budget * 0.065),
+                                  presolve=False)
+                        if self.best - self.projected_bound <= .005 * self.best:
+                            # The remaining gap is on the scale of rounding
+                            # errors. Reopen a wider set of dispatches and
+                            # let even single passengers travel between them.
+                            before = self.best
+                            sat = self.core(1.8 * self.unit, min(self.end, now()+2.5),
+                                            presolve=False, chain=True)
+                            mip = self.dispatch_master(grid, .65*self.unit, 7*self.dmin,
+                                                       min(self.end, now()+2.5))
+                            if sat == cp.OPTIMAL and mip == 0 and self.best == before:
+                                # Stagnation on the restricted models only.
+                                return
+                        else:
+                            self.core(self.unit * 1.15, min(self.end, now() + min(2, budget * 0.09)),
+                                      chain=True, quantize=True)
+                        self.refill(Counter((t, k) for t, k, _ in self.trips), self.end)
                     for radius, share in ((0.05, 0.09), (0.30, 0.12)):
                         guard(self.end)
                         self.dispatch_master(grid, radius * self.unit, 5 * self.dmin,
@@ -3699,8 +4668,9 @@ class Problem:
             # Large batches are cheap in min-cost flow. A route change can
             # move a whole chain of later departures outside a CP window.
             if use_flow:
-                self.flow_search(min(self.end, now() + 0.17 * budget), ordered=True)
-                self.flow_search(min(self.end, now() + 0.16 * budget))
+                self.flow_search(min(self.end, now() + (0.08 if projected else 0.17) * budget),
+                                 ordered=True)
+                self.flow_search(min(self.end, now() + (0.09 if projected else 0.16) * budget))
             self.return_search(grid, min(self.end, now() + 0.33 * budget) if use_flow else self.end)
             if use_flow and now() < self.end:
                 # Reopen cheap route-time choices across the whole horizon.
@@ -3730,7 +4700,7 @@ class Problem:
                 self.flow_search(self.end)
             return
         if use_flow:
-            self.flow_search(min(self.end, now() + budget * (0.29 if dense else 0.39)), ordered=dense)
+            self.flow_search(min(self.end, now() + budget * (0.18 if dense else 0.39)), ordered=dense)
         guard(self.end)
         if not grid:
             if use_flow:
@@ -3756,9 +4726,11 @@ class Problem:
                 self.local_dispatch()
             return
         patterns = False
+        if use_flow and dense and self.prices and len(self.trips) <= 100:
+            self.flow_search(min(self.end, now() + budget * .16), pairs=True)
         if self.C <= 12 and not dense and self.prices is not None:
             patterns = self.pattern_search(
-                min(self.end, now() + (0.68 if many else 0.42) * budget), unit, max_rc, many
+                grid, min(self.end, now() + (0.68 if many else 0.64) * budget), unit, max_rc, many
             )
         guard(self.end)
         if many:
@@ -3773,9 +4745,9 @@ class Problem:
             if dense:
                 before = self.best
                 narrow = self.core(0.55 * unit, min(self.end, now() + min(3.0, 0.1 * budget)),
-                                   presolve=False)
+                                   presolve=False, chain=True)
                 wide = self.core(1.55 * unit, min(self.end, now() + min(5.0, 0.12 * budget)),
-                                 presolve=False)
+                                 presolve=False, chain=True)
                 # Only the two neighborhoods have been proved optimal.
                 # Use stagnation here as a heuristic time-saving criterion.
                 if (self.best == before and narrow == wide == cp.OPTIMAL

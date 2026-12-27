@@ -204,6 +204,10 @@ def cmd_round_run(a):
             agent_timeout_s=a.agent_timeout,
             out_root=a.out_root,
         )
+    if a.resume_key is not None:
+        options["resume_key"] = a.resume_key
+    if a.memory_budget_mb is not None:
+        options["memory_budget_mb"] = a.memory_budget_mb
     try:
         summary = run_round(
             a.round_dir, a.out_dir, workers=a.workers, algo_root=a.algo_root, time_limit=a.time_limit,
@@ -366,6 +370,8 @@ def main(argv=None):
     sp.add_argument("--round-dir", type=Path, required=True, help="downloaded problems or benchmark tasks directory")
     sp.add_argument("--out-dir", type=Path, default=paths.RUNS / "round", help="output directory (default runs/round)")
     sp.add_argument("--workers", type=int, default=3, help="parallel problems (default 3)")
+    sp.add_argument("--resume-key", help="reuse validated indexed public packet completions for this experiment")
+    sp.add_argument("--memory-budget-mb", type=int, help="available memory for round pipelines after host reserve")
     sp.add_argument("--algo-root", type=Path, help="folder of <slug>/solve.py algorithms (default algorithms/)")
     sp.add_argument("--time-limit", type=int, help="override the problem time limit in seconds")
     sp.add_argument("--solve", action="store_true", help="run an agent on each problem before evaluating its winner")

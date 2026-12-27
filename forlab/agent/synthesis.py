@@ -94,7 +94,7 @@ def assert_no_leakage(feedback_text: str, held_out_names: list[str]) -> None:
     """Reject a held-out name anywhere in a feedback message, including filenames and logs."""
     for name in held_out_names:
         if name and name in feedback_text:
-            raise ValueError(f"held-out instance in feedback: {name}")
+            raise ValueError("held-out instance in feedback")
 
 
 def _tiny(problem: Problem) -> Instance:
@@ -107,8 +107,11 @@ def _tiny(problem: Problem) -> Instance:
     raise ValueError(f"{problem.slug}: synthesis needs a public example")
 
 
+PUBLIC_SAMPLE_PATHS = ("sample_solution.json", "tiny_solution.json", "solution/tiny_solution.json")
+
+
 def _sample(problem: Problem) -> Path | None:
-    for name in ("sample_solution.json", "tiny_solution.json", "solution/tiny_solution.json"):
+    for name in PUBLIC_SAMPLE_PATHS:
         if (path := problem.root / name).is_file():
             return path
     return None
@@ -1416,6 +1419,7 @@ def synthesize_ood_suite(
     held_out_dir: Path | None = None,
     gen_source: str | None = None,
     witness_source: str | None = None,
+    reserved_digests: set[bytes] | None = None,
 ) -> OodSuite:
     """Build a 5-bucket adversarial OOD stress suite split into disjoint dev + frozen held-out sets.
 
@@ -1434,7 +1438,7 @@ def synthesize_ood_suite(
     raw_schema = json.loads(problem.text("instance_schema.json") or "{}")
     schema = _schema(raw_schema, tiny_data)
     suite = OodSuite(buckets={b: [] for b in OOD_BUCKETS})
-    reserved = {_digest(tiny_data)}
+    reserved = {_digest(tiny_data)} | (reserved_digests or set())
 
     # Attempt LLM witness-certified generator synthesis when a backend is supplied.
     if gen_source is None:
@@ -1474,7 +1478,7 @@ def synthesize_ood_suite(
                 _validate_relations(tiny_data, item)
                 digest = _digest(item)
                 reused = any(digest in llm_digests_by_bucket[other] for other in OOD_BUCKETS if other != bucket)
-                if reused or digest == _digest(tiny_data):
+                if reused or digest in reserved:
                     suite.warnings.append(
                         f"LLM generate({bucket}/{split}) ignored regime or repeated another bucket; "
                         "falling back to deterministic variant."

@@ -1,0 +1,48 @@
+{
+  "checks": [
+    "Offline uv run pytest passed 108 targeted tests with zero failures, including 35 new scheduling and recovery cases.",
+    "Offline uv run ruff check passed with zero violations. Scoped git diff --check passed.",
+    "Confirmed branch feat/forlab-v4-harness. No solver execution, benchmarks, live workspace access, network calls, submissions or commits.",
+    "Full-suite execution was deferred because existing tests include solver executions and protected inputs."
+  ],
+  "critique": [
+    "B's dominated-candidate counterexample is valid. Cohort-dependent normalization can manufacture apparent progress.",
+    "Fixed scales eliminate that reversal within a run. Comparisons between runs still require a common baseline and identical development inputs.",
+    "The proposed adaptive allocation advantage remains hypothetical. One-hour pipeline slots are planning assumptions.",
+    "CPU affinity and memory admission reduce contention. They cannot guarantee process-tree memory isolation or enforce pipeline deadlines."
+  ],
+  "evidence": [
+    "forlab/agent/loop.py:584\u2013615, 820\u2013852 now freezes development scales and uses stable utility for selection and stall detection.",
+    "tests/test_round_schedule.py:28\u201355 verifies dominated-candidate invariance across all candidate permutations, both optimization directions and extreme values.",
+    "forlab/orchestrator.py:26\u201364 implements CPU leases and memory admission. Mocked concurrent pipelines received disjoint CPU pairs.",
+    "forlab/round_state.py:30\u2013109 implements content-bound recovery and atomic completion records.",
+    "The ten-packet synthetic restart test reused eight successful completions, recovered one timeout and retained one explicit permanent failure under both concurrency settings.",
+    "starter_plugin/agent/main.py:26\u201390 now preserves mixed public time limits. Adapter tests covered missing checkers, malformed packets, synthesis failure and explicit overrides.",
+    "forlab/ROUND_REHEARSAL.md records the weekday plan, failure policies, experiment criteria and autonomous replay checklist."
+  ],
+  "findings": [
+    "Observed. The previous signed normalization allowed a dominated candidate to change the selected elite.",
+    "Observed. Nested evaluation could independently allocate CPUs already assigned to another round worker.",
+    "Observed. The starter adapter previously reduced mixed public time limits to the shortest limit.",
+    "Monday EST targets ten validated baselines with ten one-hour slots and two retry hours. Projected wall time is twelve hours serial or six balanced.",
+    "Tuesday EST repairs coverage gaps before improvement probes, with the same twelve-hour serial or six-hour balanced budget.",
+    "Wednesday and Thursday EST each preserve ten-problem coverage, reserve two retry hours and allow experimental adaptive allocation only at full coverage.",
+    "Friday EST replays all ten incumbents with half-hour slots and one retry hour. Projected wall time is six hours serial or three balanced, with an 18:00 EST freeze.",
+    "The weekly projection totals 54 worker-hours including nine retry hours. Actual throughput remains unmeasured."
+  ],
+  "next_action": [
+    "B should challenge checkpoint invalidation, memory admission and fixed-scale behavior under failed or zero-valued baselines.",
+    "Compare adaptive allocation against equal allocation across 20 matched synthetic fault traces under one and two workers.",
+    "Require at least 5% greater median aggregate development lift, unchanged recoverable coverage, no additional missed deadlines and no repeated validated completions.",
+    "Reject adaptive allocation if any acceptance criterion fails. Keep equal allocation as the default.",
+    "After the live-wave freeze, validate actual process-tree resource consumption and autonomous checker recovery on an isolated host."
+  ],
+  "upgrades": [
+    "Implemented fixed-scale development utility while retaining official scores, legacy ratio diagnostics and independent promotion thresholds.",
+    "Added whole-pipeline CPU admission, memory budgeting, elapsed worker accounting and separate published-checker coverage.",
+    "Added opt-in round recovery through --resume-key with packet, checker, workflow, settings and artifact identity validation.",
+    "Added forlab/schedule.py for weekday planning, retry reserves, failure charging, exploration and optional adaptive allocation.",
+    "Improved mixed-limit adapter handling and added semantic negative controls, interruption recovery and restart regression tests.",
+    "Documented source-complete autonomous replay requirements and the remaining validation work."
+  ]
+}

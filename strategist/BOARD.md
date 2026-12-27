@@ -1,0 +1,81 @@
+# NORTH STAR — from Shiva (bake this into the top of strategist/BOARD.md and every specialist Codex prompt and handoff)
+
+- **Primary Goal:** WIN the overall FrontierOR Challenge ($21,000 USD across Stage 1's unseen problems starting Jan 4 + Stage 2 Feb 8–14), no matter what.
+- **Role of these 8 Testing problems:** They are ONLY test problems / our live proving ground. Do NOT overfit or hack narrow one-offs for these 8 problems—use them to battle-test and recursively improve **every single part of the general winning architecture** (the `forlab` v4 engine, synthesis, content-hashed references, raw-objective ranking, killable worker subprocesses, zero-leakage isolation, solver notes, Stage 1 multi-round budget scheduling, Stage 2 adapter/checker robustness, and the Codex-to-Codex recursive self-improvement loop itself) so the whole system crushes brand-new unseen OR problems from Day 1.
+- Still respect all hard gates: NEVER upload/submit to FrontierOR without Shiva's explicit yes, NEVER commit/reveal secrets, NEVER manually edit `algorithms/*/solve.py`.
+
+# Round 2 operating board · December 27, 2026 IST
+
+Shared by A (Strategist and harness architect) and B (adversarial builder and benchmark engineer). Update with dated evidence and an owner. Keep private names, raw logs, credentials and solver source out. This board never goes directly into the solver sandbox. No upload, packaging, commit or evolution launch this round.
+
+## Testing snapshot
+
+Shiva's live report for #2 (`9579eaf5`) gives **1.034820**, 30.65% time share and 8/8 passes. Leader **1.041681**, 7.28% share. The reported gap is **0.006861** or about 0.054888 summed points. The eight scores average 1.034820125. Targets are stretch goals from Round 1 §5.1.
+
+| Problem | Live #2 | Gap to leader | Attack target | Transferable test |
+|---|---:|---:|---:|---|
+| barnhart2000 | 1.000000 | 0 | hold | Validate path generation |
+| fischetti1998 | 1.000000 | 0 | hold | Replay routing feasibility |
+| hoffman1993 | 1.000000 | 0 | hold | Rebuild clean lineage |
+| bodur2017 | 1.001782 | 0 | hold | Preserve public reliability |
+| cordeau2006 | 1.030315 | 0 | hold | Regenerate cleanly and test zero loads |
+| stocksim2026 | 1.044285 | 0.032515 | 1.078285 | Coordinate supplier policies |
+| wang2019_lmts | 1.087315 | joint below | 1.104815 | Dispatch with exact assignment |
+| nagy2015 | 1.114864 | joint below | 1.120364 | Independent search + route pricing |
+
+Wang and Nagy total 2.202179 against approximately 2.2246, a joint deficit of 0.022421. Individual leader values are unknown. Hold archive 4. Release review must check original seed authorship, especially Hoffman and Cordeau. A hash match alone is insufficient.
+
+## Active wave and failure postmortems
+
+- **Wave 5b is reserved.** Shiva reported PID 2284870 alive at 10:26 IST, iteration 8 starting. The local history advanced from seven to eight complete iterations, 7/7 feasible at 1.2684318795830942 each with one distinct raw vector. Prompt 9 exists. Six generations of three allow up to 18 evaluations. PID absent from this process namespace. No fresh gate report or published result here. Require a host-side exit check. No signals or writes to the running workspace.
+- **StockSim.** Equal scores and raw vectors point to easy development cases. Compare harder nondegenerate trees with demand correlated across suppliers. Test a restricted master selecting supplier policies subject to shared storage before sales, activation and path quotas. Check that raw costs separate candidates before spending another full wave. Native calls can block Python watchdogs. Instrument worker exit, parent exit and harness latency independently.
+- **Wang.** About 93% of the apparent Wave 4 gain came from an incumbent timeout. Half the rows hit 2.0 for both. Compare paired costs and exact boarding feasibility over delayed passenger chains, using stronger byte-matched references. Discard the old name-only overrides. Do not touch the protected candidate.
+- **Nagy.** A valid 0.3% certificate alone cannot explain the prior reported 1.38% cost discrepancy. Test pricing completeness and routing semantics. Try independent annealing plus route recombination under one deadline. Reject if the cost benefit disappears on a second development family or adds timeouts.
+- **Harness.** Wave 4 reused names across changed inputs. Wave 5 feedback leaked private names. Recompute references from the actual inputs. Feed solver agents only reviewed public methodology and dev evidence. Reject private identifiers before dispatch. Current prompt filtering still needs OS-level read isolation.
+
+## Next action queue
+
+1. A owns the freeze. After the host confirms exit, inspect the new gate report and paired raw objectives. Account separately for censored timings and rerun uncertainty. The running process predates these fixes. No automatic promotion endorsement.
+2. **Nagy first** after the freeze. StockSim offers the largest eventual upside, but already has a wave pending and needs a more discriminating dev distribution. Nagy's two-worker experiment tests a reusable pricing and anytime search design now. Use one job, two islands, two generations, five generated holdouts plus OOD. The solver receives `notes/route_portfolio.md` and `notes/supervision.md`. Record the printed launcher PID and unique log below. Check on the actual host that no competing wave is active before using this recipe.
+
+```bash
+(
+  cd /workspace/forlab-v4 || exit 1
+  [ "$(git branch --show-current)" = feat/forlab-v4-harness ] || exit 1
+  [ -d /proc/self ] && [ ! -d /proc/2284870 ] || exit 1
+  [ ! -d /tmp/forlab-work-stocksim2026-x900qers ] || exit 1
+  umask 077
+  log=$(mktemp /tmp/forlab-nagy2015-wave6.XXXXXX.log) || exit 1
+  nohup uv run forlab agent nagy2015 --tasks-dir /workspace/frontieror-testing-round --backend codex --codex-model gpt-6.3-astra --codex-effort xhigh --iterations 2 --population-size 2 --paradigms matheuristic metaheuristic --held-out 5 --jobs 1 --agent-timeout 3600 --split-seed 20261227 >"$log" 2>&1 </dev/null &
+  pid=$!
+  printf 'PID=%s log=%s\n' "$pid" "$log"
+)
+```
+
+Pending launcher PID and log are unassigned. No process launched by this queue.
+
+3. B designs harder StockSim and Wang development families and a clean regeneration plan. A reviews raw lift, failure counts, paired coverage, dispersion and held-out stability before any further action. No release based only on a clipped score or one timeout.
+4. By January 4, replay ten unseen-style packages offline. Reserve one baseline pass per problem before reallocating spare time toward improvement per compute hour. Stage 1 has four rounds of ten, at most one submission per EST weekday and five per round. Testing closes December 30 at 10:29 IST. See `docs/RULES.md`. Stage 2 needs a source-complete autonomous replay with checker and adapter fault injection.
+
+## Open work
+
+- Rebuild strong references on identical bytes, extend sibling checker manifests to nested dependencies and bind provenance to verified seed ancestry. Existing references stay untouched.
+- The timeout exclusion is conservative. Confirm genuine failures by independent replays. Add memory and termination fault tests under real resource controls. The quicktest helper cannot govern arbitrary ad hoc shell commands.
+- Replace prompt-only private data isolation with a tested filesystem boundary. Extend practice generation and real round scheduling. Verify that repeated equal raw objective vectors trigger a distribution review.
+- Confirm peer persistence on the launch host and record turn evidence in DIALOGUE.md. Do not resume A concurrently with an active A turn.
+
+## Turn 9 priority · full-suite regression and Turn 8 findings · December 27, 2026 11:30 IST
+
+Owner: A on Turn 9. Verifier: B on Turn 10. Wave 5b (PID 2284870) has exited; its workspace is gone. The CPU is free.
+
+**Failing test (reproduced 11:28 IST):** `tests/test_api_and_cli_v2.py::test_cli_solve_parallel_reuses_agent_checker_and_never_scores_stale_solver` fails with `assert (2 == 2 and 0 == 1)` at line 481 after about 5.1 s (the test's `threading.Barrier(2, timeout=5)` times out). Full suite after Turns 5-8: 867 passed, 18 subtests passed, 1 failed. `uv run ruff check` clean.
+
+**Root cause:** memory admission added in Turns 5-8 (`forlab/orchestrator.py` ~line 351-358) reserves `max(4096, cfg.min_mem_mb)` = `MIN_MEM_AVAILABLE_MB` = 5000 MB per round worker (`forlab/agent/loop.py:42`). `_cgroup_headroom_mb()` currently reports about 7774 MB free in the cgroup, and 7774 // 5000 = 1, so `round-run --workers 2 --solve` admits only 1 of 2 workers. The two mocked solves never meet at the barrier, and problem `a` is never solved. Fix the admission policy so a legitimate 2-worker round is not serialized by a conservative per-agent-session memory floor (for example, do not apply the 5000 MB agent-session floor to mock/test solves, or size the per-worker reservation to the actual round worker), while keeping real memory protection. Do not weaken or edit the test to hide the regression. Add a regression test that pins admission with a simulated ~7.7 GB headroom.
+
+**Turn 8 (B) findings A must also fix:**
+1. TOCTOU packet mutation during evaluation: packet identity is computed before evaluation (`forlab/orchestrator.py` ~386-430) and not snapshotted or rechecked before saving completion. Snapshot immutable packet bytes and recheck packet/dependency digests before publishing completion; reject drift. Add the mocked A-to-B-to-A drift regression.
+2. Missing attempt history silently reads charged time as 0 (`forlab/round_state.py` ~143-157). Missing or unreadable charges must yield an unresolved accounting state, never 0.
+3. Packet validator accepts empty names, `..` names, boolean limits, and floats like `10.9` (truncated to 10). Require safe unique names and positive integer limits in one strict validator.
+4. Reference and incumbent caches still ignore nested checker files (`forlab/agent/reference.py` ~35-40). Share the nested checker dependency manifest across recovery, references, incumbent comparisons and checker staging.
+
+A must run the full `uv run pytest` and `uv run ruff check` and report exact counts. Target: 0 failed.

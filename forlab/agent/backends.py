@@ -304,6 +304,7 @@ class FailoverBackend(Backend):
             log_path: Path | None = None) -> BackendResult:
         def call(backend: Backend, sid: str | None, log: Path | None) -> BackendResult:
             self.model, self.effort = backend.model, backend.effort
+            self.active_name = backend.name
             try:
                 return backend.run(prompt, workdir, session_id=sid, log_path=log)
             except subprocess.TimeoutExpired as exc:

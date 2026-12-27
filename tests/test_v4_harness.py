@@ -109,11 +109,17 @@ def test_explicit_seed_wins_and_no_warm_start_still_compares(case, tmp_path, exp
 
 
 @pytest.mark.parametrize("oversize", [True, False])
-def test_large_or_leaking_seed_referenced_by_path_only(case, oversize):
+def test_large_seed_referenced_by_path_and_leaking_seed_withheld(case, oversize):
     cfg, incumbent, held, _ = case
     source = "# marker " + ("z" * 61000 if oversize else held[0].name)
     (incumbent / "solve.py").write_text(source)
     backend = Editor()
+    if not oversize:
+        with pytest.warns(UserWarning, match="Private identifier in seed"):
+            run_agent(SLUG, cfg, backend)
+        (prompt, candidate, seed), = backend.calls
+        assert "# marker" not in prompt and seed is candidate is None
+        return
     run_agent(SLUG, cfg, backend)
     (prompt, candidate, seed), = backend.calls
     assert seed == candidate == source
@@ -173,14 +179,15 @@ def test_real_local_checker_and_reference_change_invalidate_paired_scores(case, 
     cfg.reference_override = tmp_path / "refs.json"
 
     def compare(reference_value, base_cost):
-        cfg.reference_override.write_text(json.dumps(
-            {i.name: {"objective": reference_value, "source": "highs"} for i in held}
-        ))
         checker.write_text(f"""import json, sys
 value = json.load(open(sys.argv[sys.argv.index("--solution_path") + 1]))["objective_value"]
 json.dump({{"feasible": True, "computed_objective_value": {base_cost} - value}},
           open(sys.argv[sys.argv.index("--result_path") + 1], "w"))
 """)
+        cfg.reference_override.write_text(json.dumps(
+            {i.name: {"objective": reference_value, "source": "highs",
+                      "content_sha256": reference.content_sha256(i, checker)} for i in held}
+        ))
         result = run_agent(SLUG, cfg, Editor())
         assert not result["promoted"]
         gate = result["promotion_gates"]["gates"]["incumbent_improvement"]
@@ -229,7 +236,9 @@ def test_paired_evaluation_fails_closed(case, failure):
 def test_override_and_witness_diagnostics_in_paired_provenance(case, tmp_path, monkeypatch):
     cfg, incumbent, held, evaluations = case
     override = tmp_path / "strong.json"
-    override.write_text(json.dumps({held[0].name: {"objective": 10, "dual_bound": 9, "source": "long_budget"},
+    digest = reference.content_sha256(held[0], cfg.tasks_dir / SLUG / "feasibility_check.py")
+    override.write_text(json.dumps({held[0].name: {"objective": 10, "dual_bound": 9, "source": "long_budget",
+                                                  "content_sha256": digest},
                                     "unrelated": {"objective": 111, "source": "highs"}}))
     (incumbent / "provenance.json").write_text('{"held_out_score": 2.0}')
     cfg.use_frozen_references = True
@@ -237,7 +246,9 @@ def test_override_and_witness_diagnostics_in_paired_provenance(case, tmp_path, m
 
     def refs(problem, instances, **kwargs):
         assert held[0] not in instances
-        return {i.name: reference.ReferenceEntry(i.name, 100.0, source="witness") for i in instances}
+        return {i.name: reference.ReferenceEntry(i.name, 100.0, source="witness",
+                                                 content_sha256=reference.content_sha256(i, problem.checker))
+                for i in instances}
 
     def evaluate(folder, problem, instances, **kwargs):
         return [_row(i.name, ref=None, score=None, obj=20 if folder == incumbent else 10) for i in instances]
@@ -519,3 +530,188 @@ def test_gate_four_watchdog_upgrade(tmp_path, incumbent, candidate, delta, publi
     assert gate["passed"] is upgrade
     assert bool(gate.get("watchdog_upgrade")) is upgrade
     assert verdict["passed"] is upgrade
+
+
+@pytest.mark.parametrize("change", ["instance", "checker", "helper", "unbound"])
+def test_content_identity_rejects_stale_cache_and_override(case, tmp_path, change):
+    cfg, _, held, _ = case
+    problem = load_problem(SLUG, tasks_dir=cfg.tasks_dir)
+    inst = held[0]
+    cache = tmp_path / "cache.json"
+    original = reference.compute_or_load_references(problem, [replace(inst, reference=12)], cache_path=cache)
+    digest = reference.content_sha256(inst, problem.checker)
+    assert original[inst.name].content_sha256 == digest
+    assert reference.matching_overrides(reference.load_references(cache), [inst], problem.checker) == original
+    if change == "instance":
+        inst.path.write_text('{"value":42}')
+    elif change == "checker":
+        problem.checker.write_text("# different")
+    elif change == "helper":
+        (problem.checker.parent / "helper.py").write_text("# local module")
+    else:
+        cache.write_text(json.dumps({inst.name: {"objective": 12}}))
+    cfg.reference_override = cache
+    with pytest.warns(UserWarning, match="1 stale or unbound"):
+        result = run_agent(SLUG, cfg, Editor())
+    assert result["reference_diagnostics"]["stale_override_count"] == 1
+    assert not reference.compute_or_load_references(problem, [inst], cache_path=cache, baseline_dir=tmp_path)
+    assert reference.load_references(cache) == {}
+
+
+@pytest.mark.parametrize("direction,values", [("min", [5., 4., 3., 2.]), ("max", [-1., 0., 1., 2.])])
+def test_raw_selection_rebases_elites_and_early_stop(case, monkeypatch, direction, values):
+    cfg, _, _, evaluations = case
+    problem = load_problem(SLUG, tasks_dir=cfg.tasks_dir)
+    problem.direction = direction
+    monkeypatch.setattr(loop, "load_problem", lambda *a, **k: problem)
+
+    def evaluate(folder, problem, instances, **kwargs):
+        index = int(folder.name.split("-")[1]) - 1 if folder.name.startswith("iter-") else 0
+        return [_row(i.name, score=2., obj=values[index], share=0.4) for i in instances]
+
+    evaluations.side_effect = evaluate
+    result = run_agent(SLUG, replace(cfg, iterations=4, population_size=1, evolutionary=True,
+                                    paradigms=("matheuristic",)), Editor())
+    history = json.loads((Path(result["workdir"]) / "history.json").read_text())
+    assert len(history) == 4 and all(h["dev_score"] == 2 for h in history)
+    assert history[-1]["parent_ids"][0] == "iter-3"
+    assert history[0]["raw_dev_score"] < history[3]["raw_dev_score"] == 1
+    assert result["best"]["iteration"] == 4
+    gate = result["promotion_gates"]["gates"]["incumbent_improvement"]
+    assert gate["decision_uses_raw"] and gate["raw_objective_delta"] > 0
+
+
+@pytest.mark.parametrize("other,expected", [(None, False), (1.0, False), (1.1, False), (0.9, True)])
+def test_timeout_cannot_authorize_score_speed_or_watchdog_promotion(tmp_path, other, expected):
+    root = _solver(tmp_path / "out" / SLUG, STUB)
+    candidate = [_row("a")]
+    incumbent = [_row("a", status="timeout", score=0, share=1, obj=None)]
+    if other is not None:
+        candidate.append(_row("b"))
+        incumbent.append(_row("b", score=other))
+    pair = {"incumbent_sha256": loop.sha256_file(root / "solve.py"), "held_suite_sha256": "same",
+            "direction": "min", "rows": [r.to_dict() for r in incumbent]}
+    gate = _gates(tmp_path, held=candidate, paired_incumbent=pair)["incumbent_improvement"]
+    assert gate["passed"] is expected and gate["excluded_incumbent_timeouts"] == 1
+    assert gate["timeout_score_contribution"] == 1 / len(candidate)
+    assert gate["decision_time_share_reduction"] == 0
+
+
+def test_timeout_not_reused_from_cache(case):
+    cfg, incumbent, _, evaluations = case
+    original = evaluations.side_effect
+
+    def timed_out(folder, problem, instances, **kwargs):
+        if folder == incumbent:
+            return [_row(i.name, status="timeout", score=0, share=1, obj=None) for i in instances]
+        return original(folder, problem, instances, **kwargs)
+
+    evaluations.side_effect = timed_out
+    for _ in range(2):
+        assert not run_agent(SLUG, cfg, Editor())["promoted"]
+    assert evaluations.call_count == 6
+
+
+def test_failed_row_cannot_grant_a_speed_win(tmp_path):
+    root = _solver(tmp_path / "out" / SLUG)
+    held = [_row("a", share=0.6), _row("b", share=0.6, ref=None, score=None)]
+    crash = _row("b", share=1, ref=None, score=0, status="crash", obj=None)
+    pair = {"incumbent_sha256": loop.sha256_file(root / "solve.py"), "held_suite_sha256": "same",
+            "direction": "min", "rows": [held[0].to_dict(), crash.to_dict()]}
+    gate = _gates(tmp_path, held=held, paired_incumbent=pair)["incumbent_improvement"]
+    assert gate["time_share_reduction"] == 0.2 and gate["decision_time_share_reduction"] == 0
+    assert not gate["passed"] and gate["jointly_feasible_count"] == 1
+
+
+def test_paired_cache_binds_solver_and_checker_modules(case):
+    cfg, incumbent, _, evaluations = case
+    for path in [None, incumbent / "helper.py", cfg.tasks_dir / SLUG / "checker_module.py"]:
+        if path:
+            path.write_text("# new helper")
+        assert not run_agent(SLUG, cfg, Editor())["promoted"]
+    assert evaluations.call_count == 9
+
+
+def test_unreferenced_search_ignores_apparent_stall(case, monkeypatch):
+    cfg, _, _, evaluations = case
+    spy = Mock(side_effect=AssertionError("no absolute score"))
+    monkeypatch.setattr(reference, "should_early_stop", spy)
+    evaluations.side_effect = lambda folder, problem, instances, **kw: [
+        _row(i.name, ref=None, score=None) for i in instances]
+    result = run_agent(SLUG, replace(cfg, iterations=4), Editor())
+    assert result["iterations_run"] == 4
+    spy.assert_not_called()
+
+
+def test_workflow_lineage_and_prompt_cap(case):
+    cfg, incumbent, _, _ = case
+    seed_sha = loop.sha256_file(incumbent / "solve.py")
+    backend = Editor()
+    backend.name, backend.model, backend.effort = "codex", "gpt-6.3-astra", "xhigh"
+    cfg = replace(cfg, iterations=2, quick_limit=100, time_limit=60, enforce_promotion_gates=False)
+    result = run_agent(SLUG, cfg, backend)
+    prov = json.loads((incumbent / "provenance.json").read_text())
+    assert "human_edits" not in prov and prov["config"]["model"] == prov["model"] == backend.model
+    assert prov["config"]["effort"] == backend.effort
+    lineage = prov["lineage"]
+    assert lineage["seed_sha256"] == seed_sha and not lineage["seed_matches_winner"]
+    steps = lineage["steps"]
+    assert steps["iter-1"]["input_sha256"] == {"seed": seed_sha}
+    assert steps["iter-2"]["input_sha256"] == {"iter-1": steps["iter-1"]["solve_py_sha256"]}
+    assert steps[lineage["winner"]]["solve_py_sha256"] == prov["solve_py_sha256"]
+    assert (Path(result["workdir"]) / "QUICK_LIMIT").read_text() == "15"
+    for prompt, *_ in backend.calls:
+        assert "at most 15 s" in prompt and "full time limit" not in prompt
+        assert "notes/supervision.md" in prompt and "killable spawned child" in prompt
+
+
+def test_unchanged_input_is_visible_in_lineage(case):
+    cfg, incumbent, _, _ = case
+    backend = Editor()
+    backend.run = Mock(return_value=BackendResult("ok", True))
+    run_agent(SLUG, replace(cfg, enforce_promotion_gates=False), backend)
+    lineage = json.loads((incumbent / "provenance.json").read_text())["lineage"]
+    assert lineage["seed_matches_winner"]
+    assert lineage["steps"]["iter-1"]["identical_solve_py_inputs"] == ["seed"]
+
+
+@pytest.mark.parametrize("limit,cap", [(60, 15), (7, 7)])
+def test_quicktest_shares_budget_with_checker(tmp_path, monkeypatch, limit, cap):
+    from forlab.agent import quicktest
+
+    (tmp_path / "SLUG").write_text(SLUG)
+    monkeypatch.setattr(quicktest, "__file__", str(tmp_path / "quicktest.py"))
+    monkeypatch.setattr(quicktest.sys, "argv", ["quicktest.py", "sample.json", str(limit)])
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(kwargs["timeout"])
+        if "--output" in cmd:
+            assert kwargs["env"]["SANDBOX_TIMEOUT_S"] == cmd[-1] == str(cap)
+            Path(cmd[cmd.index("--output") + 1]).write_text("{}")
+        else:
+            Path(cmd[-1]).write_text('{"feasible": true}')
+        return Mock(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(quicktest.subprocess, "run", run)
+    assert quicktest.main() == 0
+    assert calls[0] == cap and 0 < calls[1] <= cap
+
+
+def test_unmatched_development_suites_rejected():
+    with pytest.raises(ValueError, match="matched rows"):
+        loop._rescore({"first": [_row("a")], "second": [_row("b")]}, "min")
+
+
+def test_reserve_ordinary_generator_outputs_for_ood(case, monkeypatch, tmp_path):
+    cfg, _, _, _ = case
+    problem = load_problem(SLUG, tasks_dir=cfg.tasks_dir)
+    sample = {"value": 7}
+    monkeypatch.setattr(synthesis, "_deterministic_ood_variant", lambda *args: sample)
+    monkeypatch.setattr(synthesis, "_certify_ood_instance", lambda *args, **kwargs: True)
+    monkeypatch.setattr(synthesis, "_safe_tight_cliff", lambda *args: sample)
+    control = synthesis.synthesize_ood_suite(problem, tmp_path / "control")
+    assert control.held_out
+    reserved = synthesis.synthesize_ood_suite(problem, tmp_path / "reserved",
+                                              reserved_digests={synthesis._digest(sample)})
+    assert not reserved.dev and not reserved.held_out

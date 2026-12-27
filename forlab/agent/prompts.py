@@ -16,9 +16,10 @@ These requirements override any looser timing advice in notes or parent solvers.
 - Record t0 = time.monotonic() immediately after importing time, BEFORE heavy imports and JSON parsing.
   Use the actual --time-limit in seconds. Set deadline = t0 + time_limit - max(3.5, 0.08 * time_limit).
   Exit with code 0 by this deadline. A process alive at the external limit scores 0 even with a solution on disk.
-- Start a daemon watchdog thread once a legal incumbent is atomically saved on disk: have it sleep until
-  deadline + 0.5 and call os._exit(0) so C++ solver hangs (e.g., HiGHS ignoring its time limit) can never
-  cause a timeout zero.
+- Read notes/supervision.md. Keep a lightweight parent in charge of the output and deadline. Isolate
+  native optimization in a killable spawned child. A daemon watchdog thread cannot preempt a GIL-holding
+  native call. Once the parent has saved a legal fallback, arm a daemon watchdog in the parent to call
+  os._exit(0) at deadline + 0.5 as a last resort. Stop and reap each child before that deadline.
 - Write a legal feasible fallback solution in < 2 s to --output (solution.json) via atomic os.replace BEFORE any heavy optimization.
   On every better feasible incumbent, recompute objective_value from its decisions and publish atomically again.
   Write one complete JSON object to a temporary file beside the output and close it before os.replace:
@@ -53,7 +54,7 @@ possible within the time limit. You are working in the folder that contains:
 - `quicktest.py`: run `{python} quicktest.py instances/<name>.json <seconds>` to run your program on one instance
   and check it with the checker (keep test runs short: at most {quick_limit} s, one at a time)
 - `practice/*.json`: generated instances at the large (private-like) scale, for your own testing with quicktest.py
-  (`{python} quicktest.py practice/<name>.json {time_limit}`). The scored held-out instances are different.
+  (`{python} quicktest.py practice/<name>.json {quick_limit}`). The scored held-out instances are different.
 - You may run Bash commands: `python3 ...` scripts you write (e.g. to inspect instances, check package APIs, run
   experiments), `ls`, `cat`, `head`, `wc`, `timeout`, `mkdir`, `cp`. Use them to test at realistic scale before
   finishing: a program that only works on the tiny public instance scores 0.
@@ -77,8 +78,8 @@ possible within the time limit. You are working in the folder that contains:
 Each private instance scores (for {direction}imization) the ratio of your objective to a frozen reference objective
 (1 = matching the reference, better solutions up to 2); infeasible, crashed, timed-out or missing solutions score 0.
 The public instances run first: a failure there scores the whole problem 0. Ties are broken by lower run time.
-So: robustness first (always write a feasible solution early, overwrite it atomically when you improve it, never
-crash, always finish in time), then solution quality.
+The workflow ranks feasible dev candidates by paired raw objectives, even when official scores hit the cap.
+Write a feasible solution early, overwrite it atomically when you improve it and always finish in time.
 
 ## Requirements for solve.py
 1. Standalone: one file (or more files inside `candidate/`), no data embedded from the public instances; it must
@@ -88,7 +89,7 @@ crash, always finish in time), then solution quality.
 4. Parse --problem, --instance, --output, --time-limit with argparse.
 
 Write `candidate/solve.py` now. Use quicktest.py on the public instances, then on practice/*.json if available
-at the full time limit. Check that measured run times fit the internal deadline. Summarize the algorithm in 5 lines.
+within {quick_limit} s each including checking. Leave full evaluation to the harness. Summarize in 5 lines.
 
 # Problem description
 {description}
@@ -101,7 +102,7 @@ at the full time limit. Check that measured run times fit the internal deadline.
 """
 
 FEEDBACK = """\
-Development evaluation ({time_limit} s per instance)
+Development evaluation (default {time_limit} s, individual limits may differ)
 
 {table}
 
@@ -113,7 +114,7 @@ Best candidate so far: iteration {best_iter} with {best_summary}.
 Improve `candidate/solve.py` (edit it in place). Fix every failure first (any infeasible, crashed or timed-out
 instance scores 0). Then raise the mean score: better construction, stronger local search / LNS, or an exact solver
 step with a time limit — whatever you judge best for this problem. Keep the time safety margin. Test with
-quicktest.py on practice/*.json at the full time limit (one run at a time), then reply with a 5-line summary of what you changed.
+quicktest.py on practice/*.json one at a time, at most {quick_limit} s each including checking. Summarize in 5 lines.
 """
 
 
@@ -195,10 +196,12 @@ def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection
         for p in parents:
             solver = Path(p.solver_path)
             relative = Path(solver.parent.name) / solver.name
+            utility = p.metadata.get("dev_utility")
+            quality = f"  Fixed-scale dev utility {utility:.6f}\n" if utility is not None else ""
             sections.append(
                 f"- {p.id} (generation {p.generation}, {p.paradigm}) at `{relative}` "
                 f"dev score {p.dev_score:.4f}, feasible {p.feasible_rate:.1%}, worst wall ratio {p.max_wall_ratio:.1%}\n"
-                f"  {p.bottleneck_summary}"
+                f"{quality}  {p.bottleneck_summary}"
             )
     if warm_start:
         action = "Adapt the incumbent to this island's paradigm while preserving its feasible construction."
@@ -272,7 +275,7 @@ def format_table(results, pairwise: dict[str, float] | None = None) -> str:
     lines = ["| instance | status | objective | reference | official (0–2) | pairwise (0–1) | runtime s | message |",
              "|---|---|---|---|---|---|---|---|"]
     for r in results:
-        obj = "" if r.objective is None else f"{r.objective:.6g}"
+        obj = "" if r.objective is None else f"{r.objective:.12g}"
         ref = "" if r.reference is None else f"{r.reference:.6g}"
         sc = "" if r.reference is None or r.score is None else f"{r.score:.4f}"
         relative = f"{pairwise[r.instance]:.4f}" if pairwise and r.instance in pairwise else ""

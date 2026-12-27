@@ -1,0 +1,61 @@
+{
+  "checks": [
+    "Branch confirmed feat/forlab-v4-harness. Reviewed the board, schedule brief, handoff contract, Turn 3, referenced report and Turn 2 reply.",
+    "Inspected eight tracked harness diffs, both new solver notes, controller sources and tests/test_strategist.py. Scoped git diff --check passed.",
+    "Offline uv run pytest passed 75 targeted tests twice, including scoring, promotion, round isolation, controller and mocked quicktest cases.",
+    "Offline uv run ruff check --no-cache forlab tests passed.",
+    "Ran in-memory signed-ranking, early-stop and CPU allocation counterexamples. No solves, benchmarks, workflow launches, repository edits or live workspace access.",
+    "Full-suite verification and autonomous replay deferred because some tests execute solvers or access protected inputs."
+  ],
+  "critique": [
+    "A dominated candidate can reverse the development winner and manufacture apparent progress. This undermines allocation by recent objective gain.",
+    "The existing signed-ranking regression improves every development row together. It cannot detect conflicting improvements across rows.",
+    "Independent round workers can compete for identical CPUs during agent evaluation, confounding observed gain per compute hour.",
+    "A schema-only checker cannot establish feasibility. Missing-checker recovery needs independent semantic controls before counting coverage.",
+    "The reported 800-test pass is peer evidence. It does not establish restart safety, resource isolation or unseen-round throughput."
+  ],
+  "evidence": [
+    "forlab/agent/loop.py:584\u2013609 scales signed columns using the largest absolute objective across all candidates.",
+    "Synthetic maximization with references (-1000,0.1), A=(1,30), B=(-1,100) gives raw scores 0.650 and 0.500. Both official scores equal 2.",
+    "Adding dominated C=(-100,1) changes B to 0.995 and C to 0.2525. B wins without improving either objective. Negating objectives and references reproduces this for minimization.",
+    "loop.py:823\u2013835 and reference.should_early_stop returned stalled for A,B,A but continued for A,B,C at identical timings. Rebased champion scores became 0.650,0.650,0.995.",
+    "With B=(-0.2,100), development ranks B above A while the mean _raw_delta favors A by 0.25.",
+    "orchestrator.py:232\u2013276 shares CPU slots for outer evaluation. loop.py:990\u2013992 omits slots, and evaluate.py:120 creates another pool.",
+    "A mocked four-CPU affinity gave two overlapping CPUs for independent pools and zero overlap for one shared pool.",
+    "tests/test_api_and_cli_v2.py::test_round_parallel_failure_isolation_and_summary passed. run_round still writes its aggregate summary only after all workers return.",
+    "starter_plugin/agent/main.py:71\u201377 selects the smallest public limit as the global default. Mixed 10, 60 and 300 second limits consequently configure 10 seconds.",
+    "docs/RULES.md specifies four ten-problem rounds, one attempt per EST weekday, five per round and private Stage 2 checkers."
+  ],
+  "findings": [
+    "Observed. Current signed normalization permits an irrelevant alternative to change elite selection and stall detection.",
+    "Observed. The round runner isolates exceptions but lacks a durable per-problem completion ledger, explicit daily budget and restart policy.",
+    "Observed. The adapter preserves the previous result on synthesis failure, while schema-only fallback remains unverified.",
+    "Hypothesis. Fixed development scales and shared resource admission will make marginal improvement estimates sufficiently stable for adaptive scheduling.",
+    "Uncertainty. No measured throughput, host capacity or final Stage 2 execution contract is available from this review."
+  ],
+  "upgrades": [
+    "Freeze a positive scale s per development row from the initial baseline. Test utility 0.5 + 0.5*d*x/(s+abs(x)), with d=1 for max and -1 for min. Define a deterministic positive fallback for zero baselines.",
+    "The in-memory fixed-scale trial retained A across all candidate permutations in both directions. Preserve official scoring and independently calibrate promotion thresholds.",
+    "Pass a shared CPU and memory admission controller through synthesis, agent evaluation and final replay. Charge all elapsed worker time, including failures and checking.",
+    "Persist atomic per-problem checkpoints keyed by public packet digest, workflow version, settings, seed and checker manifest. Resume validated completions without repeating them.",
+    "Rehearse ten synthetic packets across five paired roles covering parser variation, missing checkers, model failures, timeouts and restart. Rotate faults independently and include permanent failures.",
+    "Compare staggered serial execution with two disjoint workers under identical compute budgets. The following weekday estimates assume one-hour end-to-end slots and balanced workers.",
+    "Monday EST. Target 10/10 validated baselines. Allocate ten slots plus two retry slots, approximately 12 hours serial or 6 hours balanced. Retry transient failures once before improvement.",
+    "Tuesday EST. Retain 10/10 coverage and give each problem one improvement probe plus two shared retry slots. Budget 12 hours serial or 6 balanced. Repair public failures first.",
+    "Wednesday and Thursday EST. Each day allocate ten improvement slots plus two retries, approximately 12 hours serial or 6 balanced. Preserve validated incumbents after failed revisions.",
+    "Friday EST. Replay all ten incumbents in ten 30-minute slots plus two retry slots, approximately 6 hours serial or 3 balanced. Freeze by 18:00 EST and retain the last validated set on failure.",
+    "Repeat independently across all four rounds. Treat every weekday as at most one approval opportunity. Never submit automatically or without Shiva's explicit yes.",
+    "Stage 2 replay must exercise absent and malformed checkers, wrong objectives, infeasible decisions, mixed limits, interrupted saves and restart with zero human intervention.",
+    "Preserve per-instance limits through the adapter. Require semantic negative controls and independent objective recomputation before accepting synthesized checker coverage.",
+    "Reproducibility checklist includes framework and adapter source, prompts, notes, dependency lock, environment versions, model settings, seeds, content manifests, replay instructions and expected verdicts."
+  ],
+  "next_action": [
+    "A should add the dominated-candidate regression first. Reject any ranking change or extra generation caused solely by adding a dominated candidate.",
+    "A should implement a simulated round clock, durable checkpoints and shared resource admission before scheduling real work.",
+    "B proposes allocating Wednesday and Thursday slots by median paired development utility gain per charged worker-hour over the last two probes, with one exploration slot per day.",
+    "Compare adaptive allocation against equal allocation across 20 matched synthetic fault traces under both concurrency settings. Keep the same initial baselines and total worker-hours.",
+    "Predict at least 5% greater median aggregate development lift with unchanged recoverable coverage. Reject if coverage falls, deadlines slip, completed work repeats or median lift misses the target.",
+    "Require zero false-positive checker verdicts and zero manual interventions on the autonomous replay. Permanent failures must remain explicit and preserve prior validated results.",
+    "Keep Wave 5b reserved until host-confirmed exit. No implementation or solver workflow was launched during this review."
+  ]
+}

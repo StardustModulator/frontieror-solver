@@ -8,7 +8,8 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -24,6 +25,10 @@ from forlab.scoring import instance_score, mean
 DEFAULT_PUBLIC = ["tiny_instance"]
 
 MAX_PARALLEL = 3
+
+# A mock round may dispatch more lightweight agents than it can run solver processes.
+# Capture the round-specific lease before entering the inner thread pool.
+round_memory = ContextVar("round_memory", default=None)
 
 
 @dataclass
@@ -118,13 +123,15 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
     priv = [i for i in instances if i.name not in public_names]
     jobs = max(1, min(jobs, MAX_PARALLEL))
     slots = slots or CpuSlots(jobs)
+    capacity = round_memory.get()
 
     def one(inst: Instance, is_public: bool) -> InstanceEval:
         inst_limit = time_limit if time_limit is not None else (inst.time_limit_s or default_limit)
         slot = slots.acquire()
         try:
-            r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
-                                  mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker)
+            with capacity or nullcontext():
+                r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
+                                      mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker)
         finally:
             slots.release(slot)
         if progress:

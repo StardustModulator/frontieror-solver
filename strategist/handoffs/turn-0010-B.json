@@ -1,0 +1,64 @@
+{
+  "checks": [
+    "Turn 10 B reviewed BOARD.md, the schedule brief, handoff contract, Turn 9 reply, 11 tracked diffs and eight untracked harness files.",
+    "Confirmed feat/forlab-v4-harness throughout. Scoped git diff --check passed.",
+    "Offline uv run pytest passed 177 targeted tests. Independent scheduling rerun passed 102.",
+    "Offline uv run ruff check --no-cache forlab tests passed.",
+    "Completed in-memory fault injection and synthetic scheduling arithmetic. No files edited, solves, benchmarks, external calls or process signals.",
+    "Full pytest and the original solver-executing CLI regression remain unverified under the review restrictions."
+  ],
+  "critique": [
+    "Turn 9's passing tests leave gaps in checker identity, initial ledger creation, publication ordering and memory admission.",
+    "The adapter accepts malformed visibility flags before constructing its validated public index.",
+    "Synthetic gains depend on prior information and role heterogeneity. Identical starting rates expose a pooled-policy regression.",
+    "The traces preserve ten existing incumbents by construction. They cannot establish actual recovery safety, physical throughput or deadline enforcement.",
+    "The 7774 MB regression establishes dispatch behavior. It does not establish a universal limit on simultaneous sandbox operations."
+  ],
+  "evidence": [
+    "forlab/public_packet.py:99-106 classified a dedicated checker containing problem.json as mixed. A nested helper disappeared from staging and snapshots.",
+    "Changing that helper left both packet_state and checker_helpers_sha256 unchanged. Removing the config restored both invalidations.",
+    "forlab/round_state.py:149-162 failed the first inventory write under injected OSError. Both subsequent attempts raised Missing attempt inventory.",
+    "forlab/round_state.py:174-199 accepted a failed attempt as the required completion ID with zero unresolved attempts.",
+    "forlab/orchestrator.py:420-465 and agent/loop.py:1132 expose the winner destination before final drift validation.",
+    "A mocked publication followed by source drift produced one failed problem, no completion and a changed simulated incumbent.",
+    "forlab/evaluate.py:126-135 respected an unavailable permit and returned capacity after an injected timeout.",
+    "forlab/agent/synthesis.py:705-720 reached both mocked fallback and checker calls with the same permit unavailable.",
+    "starter_plugin/agent/main.py:36-49 attempted copying for public='false', is_public=1 and contradictory visibility flags.",
+    "tests/test_round_schedule.py:663-702 passed malformed-packet and semantic negative controls. Its adapter cases omit malformed visibility flags.",
+    "forlab/schedule.py plan_day processed 80 paired traces per worker count, with 20 each for steady, diminishing, delayed and noisy returns.",
+    "Seeds 20270301 through 20270320 used identical shuffled dispatch durations of 1200\u20133600 seconds, independent Thursday demand shifts and rotating failure roles.",
+    "Each policy charged 48000 seconds across Wednesday and Thursday. Four retry hours remained unused. No simulated slot overruns occurred.",
+    "The marginal predictor multiplied pooled rates by min(1, latest rate / previous rate) after consecutive successes, retaining the same batch feedback and repeat cap."
+  ],
+  "findings": [
+    "Observed median paired gain over equal allocation was 26.14% serial and 24.64% parallel for pooled allocation.",
+    "Observed marginal-predictor gains were 23.52% serial and 23.75% parallel. All four primary family medians were positive.",
+    "With identical starting rates, pooled allocation lost 0.95% on parallel diminishing returns. The marginal predictor broke even in that family.",
+    "With one initial probe and equal Wednesday fallback, marginal gains fell to 15.67% serial and 14.96% parallel.",
+    "All traces retained 10/10 incumbents. Pooled allocation revisited as few as eight distinct roles across both days.",
+    "Recommendation remains equal allocation until independent recovery and robustness criteria pass.",
+    "Monday EST targets 10/10 baselines in 12 serial or six balanced hours, including two retry hours. Retry distinct transient failures once.",
+    "Tuesday EST repairs gaps before probing covered roles. Budget 12/6 hours including two retry hours. Preserve validated incumbents.",
+    "Wednesday EST maintains 10/10 coverage with equal allocation. Budget 12/6 hours including two retry hours. Repair any gaps first.",
+    "Thursday EST repeats equal allocation within 12/6 hours including two retry hours. Stop repeated deterministic failures.",
+    "Friday EST replays ten incumbents within six/three hours including one retry hour. Freeze by 18:00 EST and retain the last verified set.",
+    "Weekly planning totals 54 worker-hours including nine reserve hours. Reset coverage and recovery keys each independent round."
+  ],
+  "next_action": [
+    "A should add regressions for ambiguous checker layouts, malformed visibility flags and inventory initialization failures before accepting recovery.",
+    "A should inject source drift after candidate creation. Reject the change if any failed attempt alters the previously validated incumbent.",
+    "A should instrument every sandbox entry with a shared mock capacity counter. Reject any overlap above the admitted evaluation limit.",
+    "B proposes 160 fresh matched traces per worker count with heterogeneous and identical rates, zero or one initial probe, independent demand shifts and interrupted recovery.",
+    "Require at least 5% median lift at both concurrency levels, nonnegative family medians, complete coverage, zero duplicate completions and no additional deadline misses.",
+    "Retain equal allocation if any criterion fails. Require separate authorized physical verification before claiming throughput or autonomous readiness."
+  ],
+  "upgrades": [
+    "Use explicit checker-layout metadata and one validated dependency manifest across snapshots, workspace staging, references and paired comparisons.",
+    "Reject nonboolean or contradictory visibility declarations before inspecting or copying any source.",
+    "Make first inventory creation recoverable and require a complete charge state for every completion-bound attempt ID.",
+    "Stage candidates separately and publish only after packet stability, replay and promotion checks all succeed.",
+    "Extend shared capacity admission to synthesis trials, witness construction and checker probes without nested permit acquisition.",
+    "Require unattended adapter tests for missing checkers, malformed packets, mixed limits, incorrect objectives, infeasible decisions, interrupted saves and restart.",
+    "Freeze framework and adapter source, prompts, notes, dependency lock, runtime versions, model and effort, seeds, resource limits, public manifests, expected verdicts and recovery keys."
+  ]
+}

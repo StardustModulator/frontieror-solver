@@ -21,6 +21,14 @@ now = time.monotonic
 INF = float("inf")
 deadline = INF
 
+# Only the worker loads native solvers. Larger temporary networks may be
+# built for pricing but must be screened before entering HiGHS.
+LP_COLS = 52000
+LP_ROWS = 60000
+MAX_NNZ = 530000
+MIP_COLS = 18500
+MIP_INTS = 5800
+
 
 class EndSearch(Exception):
     pass
@@ -140,9 +148,13 @@ class Problem:
         # Value all demand as lost, then credit only initial-stock sales.
         # Once those lots run out a whole subtree can be skipped.
         prices = [p.lost for p in self.items]
-        total = sum(
-            (self.w[c >> 1] // 2) * sum(x * y for x, y in zip(self.dem[c], prices)) for c in range(2, 2 * end)
-        )
+        dot = getattr(math, "sumprod", None)
+        if dot is None:
+            from operator import mul
+            def dot(row, costs):
+                return sum(map(mul, row, costs))
+        total = sum((self.w[c >> 1] // 2) * dot(self.dem[c], prices)
+                    for c in range(2, 2 * end))
         if not T:
             total = sum(sum(p.initial) * p.expire for p in self.items)
         for j, p in enumerate(self.items):
@@ -193,18 +205,20 @@ class Problem:
                     f.write('{"regular":' + zeros + ',"express":' + zeros)
                     f.write(',"objective_value":' + str(cost) + '}')
                 else:
-                    json.dump(
+                    # The C encoder is substantially faster on large trees.
+                    f.write(json.dumps(
                         {"regular": reg[1:], "express": exp[1:], "objective_value": cost},
-                        f,
                         allow_nan=False,
                         separators=(",", ":"),
-                    )
+                    ))
             os.replace(tmp, self.output)
             if self.best == INF:
                 threading.Thread(target=watchdog, daemon=True).start()
         self.best = cost
-        self.reg = [a[:] for a in reg]
-        self.exp = [a[:] for a in exp]
+        # Search histories copy the immutable zero rows before editing
+        # them. Keep their shared representation for worker startup.
+        self.reg = self.empty if reg is self.empty else [a[:] for a in reg]
+        self.exp = self.empty if exp is self.empty else [a[:] for a in exp]
         return True
 
     def near_bound(self):
@@ -337,6 +351,7 @@ def discount(s, count):
 
 def prepare(a):
     a.complete = True
+    prep_stop = now() + max(0.6, 0.22*(deadline-now()))
     a.bounds = {} if a.B * a.N <= 20000 else None
     # Hash-cons demand subtrees. Sibling outcomes with identical incoming
     # demand and identical future trees have interchangeable continuations.
@@ -357,6 +372,8 @@ def prepare(a):
     storage = 0
     for b in range(1, a.end):
         check_time()
+        if now() >= prep_stop:
+            raise TooBig
         if a.rep[b] != b:
             u = a.rep[b]
             a.R[b], a.E[b], a.menus[b] = a.R[u], a.E[u], a.menus[u]
@@ -827,6 +844,96 @@ class Search:
         a.save(self.r, self.e)
         return changed
 
+    def relocate(self, rank, stop):
+        """Destroy one antichain of express decisions and insert another.
+
+        A change at b only affects the descendants of b. In particular,
+        gains on an antichain add exactly, even if a fixed regular delivery
+        follows one of the insertions. Other express occasions stay fixed.
+        """
+        a = self.a
+        used = [0]*a.end
+        removed = {}
+        loss = 0
+        for b in range(1,a.end):
+            check_time()
+            if now() >= stop:
+                return False
+            used[b] = used[b//2] + int(any(self.e[b]))
+            if used[b] != rank or not any(self.e[b]):
+                continue
+            row = self.e[b][:]
+            value = -a.w[b]*a.ef
+            for j,q in enumerate(row):
+                if q:
+                    value -= self.effect(j,b,False,0,True)[0]
+                    self.e[b][j] = 0
+            removed[b] = (value,row)
+            loss += value
+        # Compute the largest number of *other* activations along any
+        # root-leaf path passing through each prospective insertion.
+        for b in range(1,a.end):
+            used[b] = used[b//2] + int(any(self.e[b]))
+        dp = [0]*(2*a.end)
+        take = {}
+        for b in range(a.B,0,-1):
+            check_time()
+            if now() >= stop:
+                return False
+            l = 2*b
+            if l < a.end:
+                used[b] = max(used[l],used[l+1])
+            dp[b] = dp[l]+dp[l+1]
+            if used[b] >= a.quota or any(self.e[b]):
+                continue
+            gain,row = self.optimize(b,False,False)
+            if b in removed and removed[b][0] > gain:
+                gain,row = removed[b]
+            if gain > dp[b]:
+                dp[b] = gain
+                take[b] = row
+        if dp[1] < loss:
+            return False
+        stack = [1]
+        while stack:
+            check_time()
+            b = stack.pop()
+            if b in take:
+                for j,q in enumerate(take[b]):
+                    if q:
+                        self.effect(j,b,False,q,True)
+                        self.e[b][j] = q
+            elif 2*b < a.end:
+                stack.extend((2*b,2*b+1))
+        before = a.best
+        actual = replay(a.data,self.r,self.e)
+        if actual != before + loss - dp[1]:
+            return False
+        a.save(self.r,self.e,actual)
+        return True
+
+
+def calendar_repair(a, stop, iteration):
+    """Rotate the relaxed occurrence, then rebalance the inbound orders."""
+    if not a.quota or now()+0.25 >= stop:
+        return
+    rank = a.quota-iteration%a.quota
+    h = Search(a)
+    if not h.relocate(rank,stop):
+        return
+    for rev in (bool(iteration%2),not bool(iteration%2)):
+        old = a.best
+        for b in (range(a.B,0,-1) if rev else range(1,a.end)):
+            if now() >= stop:
+                break
+            if a.menus[b]:
+                h.optimize(b,True)
+            if any(h.e[b]):
+                h.optimize(b,False)
+        a.save(h.r,h.e)
+        if a.best >= old:
+            break
+
 
 def construct(a, wide=False):
     for express_first in (False, True):
@@ -960,6 +1067,8 @@ class Model:
     the orders are integral.
     """
 
+    on_receipt = False
+
     def __init__(self, a, expmask=None, free=None, maxcols=90000, window=None):
         self.a = a
         self.cap = maxcols
@@ -996,6 +1105,7 @@ class Model:
         self.mult = [0] * a.end
         for b in range(1, a.end):
             self.mult[self.rep[b]] += 1
+        self.shift = [0]*a.N
         self.active = list(range(a.N)) if free is None else sorted(free)
         self.members = set(self.active)
         self.room = a.room[:]
@@ -1423,7 +1533,10 @@ class Model:
                     # Blend the construction's pack values with the
                     # inventory DP. Keep these prices out of the actual
                     # optimization objective and its lower bound.
-                    pr = 0.60*p.pv*self.mult[b]*a.shadow.get((b, True), 0.)
+                    src = b >> self.shift[j]
+                    pr = 0.60*p.pv*self.mult[b]*a.shadow.get((src, True), 0.)
+                    if src != b and src:
+                        pr *= a.w[b] / a.w[src]
                     pe = 0.60*p.pv*self.mult[b]*a.shadow.get((b, False), 0.)
                 for i, u, l, r, q, e in arcs:
                     if rank is not None:
@@ -1449,13 +1562,16 @@ class Model:
                 check_time()
                 weight = max(p.regular, 1) * a.w[b] * self.mult[b]
                 for i, u, l, r, q, e in arcs:
-                    # Keep a no-order exit from every reachable state
-                    # (including when the quota forces a skipped day).
-                    # Rank other exits by accumulated cost on the way
-                    # to them, resetting at incumbent transitions.
+                    # Rank exits by accumulated cost on the way to them,
+                    # resetting at incumbent transitions. A free no-order
+                    # alternative at every state can multiply the number
+                    # of tied prefixes even when skipping is expensive.
                     val = 0.0 if self.start[i] else prefix.get(u, 0.)
-                    if (q or e) and not self.start[i]:
-                        val += (rank[i] - priced[u]) / weight
+                    if not self.start[i]:
+                        penalty = (rank[i] - priced[u]) / weight
+                        if not (q or e):
+                            penalty *= 0.20
+                        val += penalty
                     rank[i] = val
                     if l and val < prefix.get(l, INF):
                         prefix[l] = val
@@ -1483,7 +1599,12 @@ class Model:
         prefix = np.empty(len(visible)+1, dtype=np.int32)
         prefix[0] = 0
         np.cumsum(visible, out=prefix[1:])
-        self.begin = prefix[np.asarray(self.begin, np.int32)]
+        # Remove conservation rows made vacuous by the filtering.
+        starts = prefix[np.asarray(self.begin, np.int32)]
+        lo, hi = np.asarray(self.lo, float), np.asarray(self.hi, float)
+        rows = (starts[1:] != starts[:-1]) | (lo > 0) | (hi < 0)
+        self.lo, self.hi = lo[rows], hi[rows]
+        self.begin = np.concatenate((starts[:1], starts[1:][rows]))
         self.index = np.asarray(mapping, np.int32)[idx[visible]]
         self.values = np.asarray(self.values, float)[visible]
         self.integer = list(itertools.compress(self.integer, keep))
@@ -1492,6 +1613,9 @@ class Model:
         self.rdec = [(mapping[i], b, g, q) for i, b, g, q in self.rdec]
         self.edec = [(mapping[i], b, j, e) for i, b, j, e in self.edec]
         self.y = {b: mapping[i] for b, i in self.y.items()}
+        for table in self.rcv.values():
+            for cols in table.values():
+                cols[:] = [mapping[i] for i in cols]
         for layers in self.layers.values():
             check_time()
             for _, arcs in layers:
@@ -1528,6 +1652,8 @@ class Model:
                         below[u] = d
             for b, arcs in layers:
                 check_time()
+                source = b >> self.shift[j]
+                local = {} if self.shift[j] else penalties
                 for i, u, v, z, q, e in arcs:
                     d = result[i] + above.get(u, 0.0)
                     result[i] = d
@@ -1535,9 +1661,15 @@ class Model:
                         if child and d - below.get(child, 0.0) < above.get(child, INF):
                             above[child] = d - below.get(child, 0.0)
                     if q:
-                        k = (b, j, q)
-                        if d < penalties.get(k, INF):
-                            penalties[k] = d
+                        k = (source, j, q)
+                        if d < local.get(k, INF):
+                            local[k] = d
+                if self.shift[j]:
+                    # An integer release must have support at every
+                    # arrival history. Their cheapest full policies may
+                    # overlap above the delivery, so take the maximum.
+                    for k, value in local.items():
+                        penalties[k] = max(penalties.get(k,0.), value)
         for i, b, g, qs in self.rdec:
             result[i] = duals[i] + groupcost[b, g] + sum(penalties.get((b, j, q), 0.0) for j, q in zip(g, qs))
         return result
@@ -1616,9 +1748,10 @@ class Model:
             for b, arcs in layers:
                 check_time()
                 w = a.w[b] * self.mult[b]
+                source = b >> self.shift[j]
                 for i, u, v, z, q, e in arcs:
                     d = prefix.get(u, 0.0) + max(0.0, cost[i] - below.get(u, 0.0)) / w
-                    keep[i] = seed[i] > 0.5 or (d <= radius + eps / w and (not q or (b, j, q) in allowed))
+                    keep[i] = seed[i] > 0.5 or (d <= radius + eps / w and (not q or (source, j, q) in allowed))
                     if not keep[i]:
                         d = INF
                     elif e:
@@ -1653,17 +1786,53 @@ class Model:
         import numpy as np
 
         n = len(self.cost)
-        m = len(self.hi)
         if not n:
             return True, None
+        if not hasattr(self, "_matrix"):
+            self._matrix = (np.asarray(self.begin, np.int32), np.asarray(self.index, np.int32),
+                            np.asarray(self.values, float), np.asarray(self.lo, float),
+                            np.asarray(self.hi, float), np.asarray(self.integer, np.int32))
+        begin, index, values, lower, upper, integer = self._matrix
+        # Fixing a transition to zero is frequent in the repair models.
+        # Actually remove it, and its newly empty rows, before presolve.
+        # All pricing and history bookkeeping still use the original IDs.
+        cols = slice(None)
+        if keep is not None:
+            active = np.asarray(keep, dtype=bool)
+            cols = np.flatnonzero(active)
+            if not len(cols) or len(cols) > (LP_COLS if relax else MIP_COLS):
+                return False, None
+            map_col = np.cumsum(active, dtype=np.int32)-1
+            present = active[index]
+            counts = np.empty(len(index)+1, np.int32)
+            counts[0] = 0
+            np.cumsum(present, out=counts[1:])
+            ptr = counts[begin]
+            rows = ptr[1:] != ptr[:-1]
+            if np.any((~rows) & ((lower > 0) | (upper < 0))):
+                return False, None
+            begin = np.append(ptr[:-1][rows], ptr[-1])
+            index, values = map_col[index[present]], values[present]
+            lower, upper, integer = lower[rows], upper[rows], integer[cols]
+        size = len(integer)
+        m = len(upper)
+        if (m > LP_ROWS or len(index) > MAX_NNZ or size > LP_COLS or
+                (not relax and (size > MIP_COLS or integer.sum() > MIP_INTS))):
+            return False, None
+        check_time(0.4)
+        if start + limit <= now():
+            return False, None
         h = hp.Highs()
         h.setOptionValue("output_flag", log)
-        h.setOptionValue("threads", 2)
+        h.setOptionValue("threads", 1)
         h.setOptionValue("random_seed", 37)
+        batch_cap = 5.0 if relax else 3.8
+        until = min(start + min(batch_cap, limit), deadline - 0.4)
+        h.setOptionValue("time_limit", max(0.0, until - now()))
         if relax:
             # Dual simplex is especially effective with few permitted
             # express dates. The simplex solution also gives sparse hints.
-            if n < 36000 or len(self.y) * 3 <= len(self.nodes):
+            if size < 32000 or len(self.y) * 3 <= len(self.nodes):
                 h.setOptionValue("solver", "simplex")
                 h.setOptionValue("simplex_strategy", 1)
             else:
@@ -1674,28 +1843,35 @@ class Model:
         h.setOptionValue("mip_feasibility_tolerance", 1e-7)
         if not relax and self.mip_cost is None:
             self.mip_cost = integer_prices(self.cost)
-        objective = self.cost if relax else self.mip_cost
-        sc = max(1.0, max(map(abs, objective)) / (100000.0 if relax else 1000000.0))
+        objective = np.asarray(self.cost if relax else self.mip_cost, float)[cols]
+        sc = max(1.0, np.max(np.abs(objective)) / (100000.0 if relax else 1000000.0))
         if hasattr(self, "upper"):
-            ub = np.asarray(self.upper, dtype=float)
+            ub = np.asarray(self.upper, dtype=float)[cols]
         else:
-            ub = np.ones(n) if keep is None else np.array(keep, dtype=float)
+            ub = np.ones(size)
+        def expand(v, fill=0.0):
+            if keep is None:
+                return v
+            out = np.full(n, fill)
+            out[cols] = v
+            return out.tolist()
+
         code = h.passModel(
-            n,
+            size,
             m,
-            len(self.index),
+            len(index),
             2,
             1,
             0.0,
-            np.asarray(objective, dtype=float) / sc,
-            np.zeros(n),
+            objective / sc,
+            np.zeros(size),
             ub,
-            np.asarray(self.lo, float),
-            np.asarray(self.hi, float),
-            np.asarray(self.begin, np.int32),
-            np.asarray(self.index, np.int32),
-            np.asarray(self.values, float),
-            np.zeros(n, np.int32) if relax else np.asarray(self.integer, np.int32),
+            lower,
+            upper,
+            begin,
+            index,
+            values,
+            np.zeros(size, np.int32) if relax else integer,
         )
         if code == hp.HighsStatus.kError:
             return False, None
@@ -1704,19 +1880,19 @@ class Model:
             # A new day mask can exclude the old policy. HiGHS rejects
             # a starting point with even one nonzero on a fixed column.
             if keep is None or all(k or x < 0.5 for k, x in zip(keep, hint)):
-                h.setSolution(n, np.arange(n, dtype=np.int32), np.asarray(hint, float))
+                h.setSolution(size, np.arange(size, dtype=np.int32), np.asarray(hint, float)[cols])
 
             def incumbent(event):
                 if now() + 0.15 < deadline:
                     try:
-                        self.a.save(*self.decode(event.data_out.mip_solution))
+                        self.a.save(*self.decode(expand(event.data_out.mip_solution)))
                     except EndSearch:
                         pass
 
             h.cbMipImprovingSolution.subscribe(incumbent)
         check_time(0.25)
         reserve = 0.85 if n > 10000 or hasattr(self, "upper") else 0.54
-        until = min(now() + (15.0 if relax else 12.0), start + limit, deadline - reserve)
+        until = min(until, deadline - reserve)
         remaining = until - now()
         if remaining <= 0:
             return False, None
@@ -1734,7 +1910,7 @@ class Model:
         sol = h.getSolution()
         if not sol.value_valid or (not relax and info.primal_solution_status != hp.SolutionStatus.kSolutionStatusFeasible):
             return False, None
-        x = sol.col_value
+        x = expand(sol.col_value)
         if not relax:
             reg, exp = self.decode(x)
             cost = replay(self.a.data, reg, exp)
@@ -1744,7 +1920,148 @@ class Model:
             total = self.offset + sum(c * round(v) for c, v in zip(self.cost, x) if v > 0.5)
             return info.mip_gap <= 1e-9 and total == cost, (x, None, cost)
         opt = h.getModelStatus() == hp.HighsModelStatus.kOptimal
-        return opt, (x, [d * sc for d in sol.col_dual], self.offset + sc * info.objective_function_value)
+        return opt, (x, expand([float(d * sc) for d in sol.col_dual], 1.e60),
+                     self.offset + float(sc * info.objective_function_value))
+
+
+class ReceiptModel(Model):
+    """Link a supplier choice directly to each possible day of receipt.
+
+    Instead of carrying a vector of pending orders through every state,
+    a flow only remembers closing lots. At each history the marginal for
+    receiving q packs equals the *same* indicator at the release ancestor.
+    The fractional relaxation can mix histories more freely. For integer
+    orders the incoming stock, delivery and transition are unique by
+    induction. Use this version for large unrestricted trees.
+    """
+
+    on_receipt = True
+
+    def flow(self, j):
+        a = self.a
+        p = a.items[j]
+        # Carrying the pipeline gives a tighter relaxation and can itself
+        # prune future receipts. Switch only if the lead spans several
+        # selling opportunities compared with the product's life.
+        if p.lead < 2 or p.lead < p.h or p.lead >= a.T:
+            return super().flow(j)
+        self.shift[j] = p.lead
+        layers = self.layers[j] = []
+        floor = {}
+        if p.h > 1:
+            for b in reversed(self.nodes):
+                if b & 127 == 0:
+                    check_time()
+                l = 2*b
+                r = self.rep[l+1] if l < a.end else l+1
+                d, f = a.dem[l][j], a.dem[l+1][j]
+                floor[b] = [0]+[min(d+x, f+y) for x,y in
+                                zip(floor.get(l,(0,))[:p.h-1],floor.get(r,(0,)))]
+        empty = ((), (0,))
+        states = {1: {empty: []}}
+        warm = {1: empty}
+        for b in self.nodes:
+            check_time()
+            self.factor = self.mult[b]
+            incoming = states.pop(b)
+            l = 2*b
+            last = l >= a.end
+            children = () if last else tuple(c for c in (l,l+1) if self.rep[c] == c)
+            for c in children:
+                states[c] = {}
+            source = b >> p.lead
+            releases = self.rcv.get((source,j), {})
+            received = {q: [] for q in releases}
+            express = {e: [] for e in self.E[b][j] if e} if b in self.y else {}
+            if not received and not express and len(incoming) == 1 and empty in incoming:
+                for c in children:
+                    states[c][empty] = []
+                    warm[c] = empty
+                continue
+            arcs = []
+            layers.append((b,arcs))
+            w = a.w[b]
+            bill = p.hold + (p.expire if last else 0)
+            fresh = min(p.h,a.T-a.day[b])
+            old_q, old_e = a.reg[source][j], a.exp[b][j]
+            qset = (0, *received)
+            eset = (0, *express)
+            if len(qset)*len(eset) > 20000:
+                raise TooBig
+            amounts = sorted({q+e for q in qset for e in eset})
+            for state, cols in incoming.items():
+                check_time()
+                lots, (extra,) = state
+                vol0 = sum(x for k,x in lots)*p.volume + extra*p.pv
+                src = b, state
+                active = state == warm.get(b)
+                # The two delivery modes enter the same lot. Compute
+                # both child states only once per combined quantity.
+                values = {}
+                for n in amounts:
+                    v = vol0+n*p.pv
+                    if v > self.room[b]:
+                        break
+                    dest = [None,None]
+                    cost = 0
+                    for c in (l,l+1):
+                        d = a.dem[c][j]
+                        u,h,z,miss = after(lots,(n+extra)*p.pack,d,p.h)
+                        cost += p.lost*(miss-d) + bill*h + p.expire*z
+                        if c in children:
+                            child = empty
+                            if u:
+                                rem,qty = canonical_lots(u,floor[c],fresh,p.pack)
+                                child = rem,(qty,)
+                            dest[c-l] = (c,child)
+                    values[n] = v, cost*(w//2), dest
+                benefit = None
+                if express and (lots or extra or received):
+                    benefit = gross(a,j,b,lots,(),[n+extra for n in amounts])
+                for q in qset:
+                    check_time()
+                    best = -INF
+                    for e in eset:
+                        if q+e not in values:
+                            break
+                        start = active and q == old_q and e == old_e
+                        if benefit:
+                            gain = benefit[q+e+extra] - w*p.express*e
+                            if gain <= best and not start:
+                                continue
+                            best = max(best,gain)
+                        v,cost,dest = values[q+e]
+                        i = self.var(cost + w*e*p.express, False, start)
+                        cols.append((i,1))
+                        if v:
+                            self.cold[b].append((i,v))
+                        if q:
+                            received[q].append((i,1))
+                        if e:
+                            express[e].append((i,1))
+                        for target in dest:
+                            if target:
+                                c,child = target
+                                states[c].setdefault(child,[]).append((i,-1))
+                                if start:
+                                    warm[c] = child
+                        arcs.append((i,src,*dest,q,e))
+                if len(incoming) == 1:
+                    self.row([(i,1) for i,k in cols if k>0],1,1)
+                else:
+                    self.row(cols,0,0)
+            for q,cols in received.items():
+                self.row(cols+[(i,-1) for i in releases[q]],0,0)
+            used = []
+            for e,cols in express.items():
+                if cols:
+                    i = self.var(0,True,old_e==e)
+                    self.edec.append((i,b,j,e))
+                    self.row(cols+[(i,-1)],0,0)
+                    used.append((i,1))
+                    self.urgent[b].append((i,e*p.pv))
+            if used:
+                self.row(used+[(self.y[b],-1)],-INF,0)
 
 
 class DeltaModel(Model):
@@ -1922,7 +2239,7 @@ class QuantityModel(Model):
 
     def __init__(self, a, nodes):
         self.a = a
-        self.cap = 85000
+        self.cap = MIP_COLS
         self.factor = 1
         self.cost, self.integer, self.start, self.upper = [], [], [], []
         self.lo, self.hi, self.begin, self.index, self.values = [], [], [0], [], []
@@ -2435,6 +2752,231 @@ def round_orders(m, x, stop):
     a.save(h.r, h.e)
 
 
+def encode_policy(m):
+    """Recover all selected inventory transitions for a fresh MIP start."""
+    import numpy as np
+
+    a = m.a
+    z = [0] * len(m.cost)
+    for b, i in m.y.items():
+        z[i] = int(any(a.exp[b]))
+    for i,b,g,qs in m.rdec:
+        z[i] = int(all(a.reg[b][j] == q for j,q in zip(g,qs)))
+    for i,b,j,e in m.edec:
+        z[i] = int(a.exp[b][j] == e)
+    for j,layers in m.layers.items():
+        check_time()
+        state = {}
+        for b,arcs in layers:
+            src = state.pop(b, None)
+            source = b >> m.shift[j]
+            q0, e0 = a.reg[source][j], a.exp[b][j]
+            for i,u,l,r,q,e in arcs:
+                if q0 == q and e0 == e and (src is None or u == src):
+                    z[i] = 1
+                    if l:
+                        state[2*b] = l
+                    if r:
+                        state[2*b+1] = r
+                    break
+            else:
+                return None
+    # Split supplier indicators and a changed pack grid can prevent a
+    # complete encoding. In that case do not offer the start to HiGHS.
+    if m.offset + sum(c for c,v in zip(m.cost,z) if v) != a.best:
+        return None
+    ptr,idx,val,lo,hi,_ = m._matrix
+    sums = np.empty(len(idx)+1)
+    sums[0] = 0.
+    np.cumsum(np.asarray(z)[idx]*val, out=sums[1:])
+    activity = np.diff(sums[ptr])
+    return z if np.all((lo <= activity) & (activity <= hi)) else None
+
+
+def restrict_flow(m, keep, openings):
+    """Remove inventory states unreachable after the date and order fixings."""
+    for b,i in m.y.items():
+        if b not in openings:
+            keep[i] = False
+    exp = {}
+    for i,b,j,e in m.edec:
+        if not keep[m.y[b]]:
+            keep[i] = False
+        if keep[i]:
+            exp[b,j,e] = i
+    regular = set()
+    for i,b,g,qs in m.rdec:
+        if keep[i]:
+            regular.update((b,j,q) for j,q in zip(g,qs) if q)
+    used_r = set()
+    used_e = set()
+    for j,layers in m.layers.items():
+        reach = {}
+        # A choice must have a continuation in BOTH demand branches.
+        # Closing a date can remove every exit from an inventory state.
+        # Trace that loss back to the releases before computing forward
+        # reachability. An omitted propagation layer is unconstrained.
+        viable = {}
+        for b,arcs in reversed(layers):
+            check_time()
+            source = b >> m.shift[j]
+            for i,u,l,r,q,e in arcs:
+                ok = (keep[i] and (not e or (b,j,e) in exp)
+                      and (not q or (source,j,q) in regular)
+                      and viable.get(l,True) and viable.get(r,True))
+                keep[i] = ok
+                viable[u] = ok or viable.get(u,False)
+        for b,arcs in layers:
+            check_time()
+            source = b >> m.shift[j]
+            for i,u,l,r,q,e in arcs:
+                ok = keep[i] and reach.get(u, True)
+                keep[i] = ok
+                if ok:
+                    if q:
+                        used_r.add((source,j,q))
+                    if e:
+                        used_e.add((b,j,e))
+                if l:
+                    reach[l] = ok or reach.get(l, False)
+                if r:
+                    reach[r] = ok or reach.get(r, False)
+    for key,i in exp.items():
+        if key not in used_e:
+            keep[i] = False
+    for i,b,g,qs in m.rdec:
+        if keep[i] and any(q and (b,j,q) not in used_r for j,q in zip(g,qs)):
+            keep[i] = False
+    return keep
+
+
+def schedule_lns(m, lp, margin, weight, unit, eps, stop):
+    """Adaptive fix-and-optimize around the fractional and incumbent schedules.
+
+    First price the network conditional on one feasible express calendar.
+    Reopen competing dates in connected subtrees, allowing all upstream
+    suppliers to reschedule their deliveries. Alternate with unrestricted
+    dates and adapt the reduced-cost radius to progress and solve effort.
+    """
+    a = m.a
+    x, _, lb = lp
+    n = len(x)
+    rng = random.Random(8723)
+    all_days = set(m.y)
+    dates = m.express_schedule(x)
+    seed = encode_policy(m)
+    stalls = 0
+    # Scale each cutoff by the number of paths affected by the order.
+    # Keep the incumbent and LP support even outside that neighborhood.
+    def repair(opened, point, prices, radius, bound, budget, ranks=None):
+        nonlocal seed, stalls
+        check_time(0.6)
+        if stop - now() < 0.25:
+            return False, False
+        start = a.best
+        compatible = seed is not None and all(not seed[i] or b in opened for b,i in m.y.items())
+        gap = max(0., start-bound)+eps
+        mask = [
+            v > 1.e-6 or (compatible and seed[i] > 0.5) or
+            d <= min(gap, radius*unit*w+eps)
+            for i,(v,d,w) in enumerate(zip(point,prices,weight))
+        ]
+        if ranks is not None:
+            # A high-weight release may also determine the dispositions
+            # of many much lower-weight arrivals. Protect whole chains.
+            mask = [k or (r <= radius*unit+eps and d <= gap)
+                    for k,r,d in zip(mask,ranks,prices)]
+        exact = (ranks is None and opened == all_days and
+                 all(k or d > gap for k,d in zip(mask,prices)))
+        restrict_flow(m,mask,opened)
+        size = sum(mask)
+        if size > MIP_COLS or sum(k and z for k,z in zip(mask,m.integer)) > MIP_INTS:
+            return False, False
+        solved, sol = m.solve(min(budget, stop-now()), keep=mask, seed=seed if compatible else None)
+        if sol and sol[2] == a.best:
+            seed = sol[0]
+        elif a.best < start:
+            seed = encode_policy(m)
+        stalls = 0 if a.best < start else stalls + 1
+        return solved, (exact and solved) or a.best-lb+eps < 1
+
+    priced_dive = False
+    if dates and dates != all_days and stop-now() > 0.6:
+        # Closing unsupported dates can make downstream states unreachable.
+        # Recalculate opportunity costs in this smaller LP.
+        live = restrict_flow(m,[True]*n,dates)
+        ok, result = m.solve(min(2.6, 0.24*(stop-now())), relax=True, keep=live)
+        if ok and result:
+            y, prices, fixed_lb = result
+            if all(not i or abs(v-round(v)) < 1.e-6 for i,v in zip(m.integer,y)):
+                if a.save(*m.decode(y)):
+                    seed = y
+                if a.best-lb+eps < 1:
+                    return True
+            else:
+                conditional = m.margins(prices)
+                ranks = None
+                # Price the two inventory flows of a supplier jointly on
+                # the projected calendar. These conditional prices never
+                # enter the stopping bound or constrain later calendars.
+                if (not m.on_receipt and stop-now() > 0.9 and
+                        a.best > fixed_lb + 1-eps and sum(live) <= 28000):
+                    until = now()+min(.52,.17*(stop-now()))
+                    conditional, _, ranks = paired_prices(
+                        m, prices, conditional, min(4*unit*a.end,a.best-fixed_lb)+eps,
+                        until, dates)
+                for radius in ((0.20,0.48,1.0) if ranks else (0.16,0.52,1.12)):
+                    if stop-now() < 0.45 or a.best-fixed_lb+eps < 1:
+                        break
+                    done, proven = repair(dates,y,conditional,radius,fixed_lb,0.85+radius,ranks)
+                    if proven:
+                        return True
+                    if done and ranks and 0 <= a.best-fixed_lb <= .55*unit*a.end+eps:
+                        priced_dive = True
+                        break
+                    if not done or stalls >= 2:
+                        break
+    # Relax the calendar at points where its LP and discrete policies
+    # disagree. Roots at different depths give overlapping repairs.
+    priority = [0.0]*a.end
+    for b,i in m.y.items():
+        priority[b] = a.w[b]*m.mult[b]*(0.04+abs(x[i]-bool(any(a.exp[b]))))
+    for b in reversed(m.nodes):
+        priority[b>>1] += priority[b]
+    roots = [b for b in m.nodes if b > 1 and 2*b < a.end and priority[b] > 0]
+    roots.sort(key=lambda b: -priority[b]*(0.8+0.4*rng.random()))
+    radius = 0.225 if priced_dive else 0.18
+    stalls = 0
+    trials = 0
+    for trial in range(10):
+        if stop-now() < 0.48:
+            break
+        check_time(0.6)
+        opened = all_days
+        local = roots and trial % 3 != 0
+        if local:
+            root = roots.pop(0)
+            opened = {b for b in m.y if any(a.exp[b]) or
+                      (a.day[b]>=a.day[root] and b >> (a.day[b]-a.day[root]) == root)}
+        old = a.best
+        done, proven = repair(opened,x,margin,radius,lb,1.25 if local else 1.8)
+        trials += 1
+        if proven:
+            return True
+        if done:
+            radius = min(1.5, radius*(1.8 if old == a.best else 1.25))
+        else:
+            radius = max(0.025, radius*0.6)
+        # The unrestricted LP supplies a global gap even though a dive
+        # by itself only optimizes a restricted set of supplier paths.
+        if (stalls >= 3 or (priced_dive and not local and done and stalls)) and a.near_bound():
+            m.converged = True
+            break
+        if (stalls >= 5 or (trials >= 3 and radius <= 0.04)) and old == a.best:
+            break
+    return False
+
+
 def joint_repair(m, x, dual, margin, seed, weight, unit, lb, eps, stop):
     """Repair the LP date pattern with both products of a supplier free.
 
@@ -2542,13 +3084,15 @@ def solve_model(m, stop, global_model):
         # Coarse budgets keep millisecond variation in construction
         # from changing the order alternatives in the LP.
         allowance = 2000 * round((fixed + 10100 * math.sqrt(left))/2000)
-        limit = min(74000, max(20000, allowance))
-        screen = not global_model or n > max(95000, 2 * limit) or n > 6500 * left
+        # Big unconditioned networks have very degenerate LP bases. Reserve
+        # time for pricing with the rounded schedule and for tree repairs.
+        limit = min(30000, max(16000, allowance))
+        screen = not global_model or n > 32000 or n > 6500 * left
         m.reprice(limit if screen and n > limit else None)
         n = len(m.cost)
     if n < 3600 and sum(m.integer) < 360:
         seed = None
-        if not m.partial and not m.restricted and len(m.nodes) < a.B and left > 1.5:
+        if not m.on_receipt and not m.partial and not m.restricted and len(m.nodes) < a.B and left > 1.5:
             # Repeated scenarios give many tied plans. Find a starting
             # solution on low-regret supplier paths, then expose the
             # (implicitly integral) state transitions to MIP branching.
@@ -2570,6 +3114,8 @@ def solve_model(m, stop, global_model):
                     if sol:
                         seed = sol[0]
             m.integer = [1]*n
+            if hasattr(m, "_matrix"):
+                del m._matrix
         return m.solve(min(stop - now(), 12.0), seed=seed)[0]
     # On a restricted neighborhood do not spend most of the available
     # time on a relaxation which might be larger than the next one.
@@ -2588,9 +3134,20 @@ def solve_model(m, stop, global_model):
         a.save(*m.decode(x))
         if a.best - lb < eps:
             return True
-    if (not m.partial and n >= 22000 and a.best - lb > 0.004*abs(a.best)
+    if (not m.partial and n >= 3200 and a.best - lb > 0.001*abs(a.best)
             and now() + 0.5 < stop):
+        before_round = a.best
         round_orders(m, x, min(stop - 0.3, now() + min(1.4, 0.21*(stop-now()))))
+        # The rounded incumbent can use inventory transitions which were
+        # screened out of the first LP. Rebuild around the new calendar
+        # so those policies can compete on all histories simultaneously.
+        if (global_model and m.restricted and a.best < before_round and
+                0 < a.quota < a.T and stop-now() > 2.2 and
+                sum(any(a.exp[b]) for b in m.nodes) < .8*len(m.y)):
+            cap = min(m.cap, max(2*n, int(14000*(stop-now()))))
+            until = now()+min(4.5, .48*(stop-now()))
+            if price_calendar(a,type(m),m.nodes,cap,until):
+                return False
         if a.best - lb + eps < 1:
             return True
     margin = m.margins(dual)
@@ -2610,9 +3167,16 @@ def solve_model(m, stop, global_model):
     seed = m.start
     last = -1
     stale = 0
+    if not m.partial and n >= 3200 and stop-now() > 0.65:
+        until = min(stop, now()+min(10.,0.66*(stop-now())))
+        if schedule_lns(m,lp,margin,weight,unit,eps,until):
+            return True
+        if m.converged:
+            return False
+        seed = encode_policy(m) or seed
     # A small positive reduced cost is a heuristic cutoff. The entire gap
     # to the incumbent is a safe cutoff for the final branch and bound.
-    pair_search = not m.partial and stop - now() >= 1.3 and n >= 7000
+    pair_search = not m.on_receipt and not m.partial and stop - now() >= 1.3 and n >= 7000
     if pair_search and abs(a.best - lb) > 0.1 * unit:
         seed = joint_repair(m, x, dual, margin, seed, weight, unit, lb, eps, stop)
         if a.best - lb + eps < 1:
@@ -2693,7 +3257,43 @@ def refine_grid(a):
             break
 
 
-def tree_repair(a, stop, rng, iteration, tight, retime=False):
+def terminal_regions(a, target):
+    """Partition the tree at a frontier with manageable continuation MIPs.
+
+    Once the prefix is fixed, these subtrees share no capacities, even
+    when the quota is binding. Include all suppliers and opening dates
+    together in each region. Split a difficult branch independently of
+    its sibling, according to the number of remaining release choices.
+    """
+    work = [0] * (2*a.end)
+    for b in range(a.B, 0, -1):
+        check_time()
+        own = sum(len(menu)-1 for _, menu, _ in a.menus[b])
+        own += sum(len(options)-1 for options in a.E[b])
+        work[b] = own + work[2*b] + work[2*b+1]
+    frontier = [1]
+    roots = []
+    while frontier:
+        check_time()
+        b = frontier.pop()
+        if not work[b]:
+            continue
+        if (work[b] > target or b == 1) and 2*b < a.end:
+            frontier.extend((2*b, 2*b+1))
+        else:
+            roots.append(b)
+    # First explore high-probability regions where some, but not all,
+    # express days are still available. They offer the most date swaps.
+    def priority(b):
+        depth = a.T - a.day[b]
+        used = sum(any(a.exp[b >> k]) for k in range(1, a.day[b]+1))
+        flexible = 0 < a.quota-used < depth
+        return (flexible, a.w[b], work[b])
+    roots.sort(key=priority, reverse=True)
+    return roots
+
+
+def tree_repair(a, stop, rng, iteration, tight, retime=False, partition=False):
     """Destroy connected decision sets, retaining the rest of the policy.
 
     Near the root, concentrate on switching a date with its children.
@@ -2703,7 +3303,10 @@ def tree_repair(a, stop, rng, iteration, tight, retime=False):
     history = Search(a)
     roots = [b for b in range(1, a.end // 2)
              if a.rep[b] == b and (a.menus[b] or any(a.exp[b]))]
-    if retime:
+    target = 700 if tight else 950
+    if partition:
+        roots = terminal_regions(a, target * (1 + iteration % 3))
+    elif retime:
         # Focus on moving the last express opportunity one day either
         # way. The alternative children can allocate it independently.
         roots = [b for b in roots if bool(any(a.exp[b])) != bool(any(a.exp[b*2]) or any(a.exp[b*2+1]))]
@@ -2713,14 +3316,13 @@ def tree_repair(a, stop, rng, iteration, tight, retime=False):
         roots.sort(key=lambda b: -(a.w[b] ** 0.55) * (0.25 + rng.random()))
     else:
         roots.sort(key=lambda b: (not any(a.exp[b]), -a.w[b]))
-    target = 700 if tight else 950
     quiet = 0
     for root in roots:
         if now() + 0.48 >= stop:
             break
         check_time(0.6)
         mask = None
-        if iteration % 3 == 1:
+        if not partition and iteration % 3 == 1:
             mask = {b for b in range(1, a.end) if any(a.exp[b])}
         region = set()
         actions = 0
@@ -2730,17 +3332,17 @@ def tree_repair(a, stop, rng, iteration, tight, retime=False):
             band = range(root << t, (root + 1) << t)
             count = sum(len(opts) - 1 for b in band for _, opts, _ in a.menus[b])
             count += sum(len(v) - 1 for b in band if mask is None or b in mask for v in a.E[b])
-            if t >= 2 and actions + count > target:
+            if not partition and t >= 2 and actions + count > target:
                 break
             actions += count
             region.update(band)
-        if not actions or actions > 7000:
+        if not actions or actions > 7000 or now() + .32 >= stop:
             continue
         # Avoid a repeat of the unrestricted model at the root.
         if len(region) == a.B and mask is None and a.T > 2:
             region = {b for b in region if b * 2 < a.end}
         try:
-            m = Model(a, expmask=mask, maxcols=28000, window=(history, root, region))
+            m = Model(a, expmask=mask, maxcols=18000, window=(history, root, region))
         except TooBig:
             target = max(180, int(target * 0.6))
             continue
@@ -2750,7 +3352,8 @@ def tree_repair(a, stop, rng, iteration, tight, retime=False):
         elif size < 4000:
             target = min(2500, int(target * 1.3))
         old = a.best
-        solved = solve_model(m, min(stop, now() + min(4., 0.65 + size / 4000)), False)
+        batch = min(2.0 if partition else 3.5, 0.65 + size / 4000)
+        solved = solve_model(m, min(stop, now() + batch), False)
         if solved and mask is None and len(region) == a.B and a.complete:
             return True
         del m
@@ -2898,6 +3501,46 @@ def cross_repair(a, mask, stop, rng, sweep=0):
             history.synchronize(region, old)
 
 
+def price_calendar(a, network, nodes, limit, stop):
+    """Rebalance all suppliers on the constructed express calendar.
+
+    This smaller LP gives the upstream releases a look at competing
+    replenishments across the entire tree, before the local repairs.
+    The objective is only a guide once the calendar has been fixed.
+    """
+    dates = {b for b in nodes if any(a.exp[b])}
+    if not dates or len(dates) == len(nodes):
+        return False
+    fixed = sum(len(v)-1 for b in dates for v in a.E[b])
+    for b in nodes:
+        check_time()
+        fixed += sum(len(opts)-1 for _,opts,_ in a.menus[b])
+    if fixed >= LP_COLS * .60 or now()+.7 >= stop:
+        return False
+    try:
+        m = network(a, expmask=dates, maxcols=limit)
+        check_time(.7)
+        if now()+.45 >= stop:
+            return False
+        # Conditioning on a path-feasible schedule eliminates the quota
+        # conflicts. Even fairly wide networks usually presolve well.
+        target = min(46000, int(.87*LP_ROWS*len(m.cost)/max(1,len(m.hi))))
+        m.reprice(target if len(m.cost) > target else None)
+        if now()+.40 >= stop:
+            return False
+        ok, lp = m.solve(min(3.4,.73*(stop-now())),relax=True)
+        if not ok or not lp:
+            return False
+        start = a.best
+        if all(not flag or abs(x-round(x))<1.e-6 for flag,x in zip(m.integer,lp[0])):
+            a.save(*m.decode(lp[0]))
+        elif lp[2] < start:
+            round_orders(m,lp[0],stop)
+        return a.best < start
+    except TooBig:
+        return False
+
+
 def improve(a):
     cells = a.B * a.N
     if cells > min(320000, 11200 * (deadline - now())):
@@ -2922,6 +3565,11 @@ def improve(a):
     tight = avg_load > statistics.median(a.room[b] for b in nodes)
     wide = count * (1 + density) > 3500
     construct(a, wide)
+    # With no carry and no ordinary orders the quota recursion is exact
+    # when one DP layer fits without any thinning of the frontier.
+    if (a.complete and not any(a.menus) and (a.T == 1 or all(p.h == 1 for p in a.items))
+            and max(a.ec) < 2000 and all(p.pv > 0 for p in a.items)):
+        return
     check_time(0.5)
     left = deadline - now()
     sizes = (len(opts) for b in nodes for mode in (a.R, a.E) for opts in mode[b])
@@ -2939,41 +3587,60 @@ def improve(a):
             pass
         check_time(0.6)
         left = deadline - now()
-    limit = min(310000, int(41500 * math.sqrt(max(1.0, left))))
+    limit = min(140000, int(32500 * math.sqrt(max(1.0, left))))
     tried_full = False
     rng = random.Random(923)
     alternatives = None
-    if wide and 0 < a.quota < a.T and slots < 60000 and count < limit and left > 2.5:
-        alternatives = Search(a, a.reg, a.empty).express_plan(alternatives=True)
     # Reserve a first repair for state spaces likely to overflow. A
     # long pipeline can multiply the number of reachable inventories
     # without increasing the number of individual release options.
     lag = sum(min(a.T, p.lead) for p in a.items) / a.N
     projected = count * (2. + lag) * (2.0 + density)
-    if wide and left > 2. and (projected > 0.6*limit or slots >= 60000):
+    network = Model
+    if (projected > LP_COLS or lag >= 3) and any(
+            max(2,p.h) <= p.lead < a.T for p in a.items):
+        network = ReceiptModel
+    guided = False
+    # A fixed-date relaxation often fits when a branching pipeline with
+    # all dates would reach the native budget even after screening.
+    if (wide and 0 < a.quota < a.T and projected > 1.5*LP_COLS and
+            slots < LP_ROWS and left > 3.2):
+        guided = price_calendar(a,network,nodes, min(140000, int(20000*left)),
+                                now()+min(7.2,0.54*left))
+        left = deadline - now()
+    if wide and a.quota and projected > LP_COLS and left > 2.5:
+        stop = now()+min(2.8,0.10*left)
+        for k in range(min(3,a.quota)):
+            calendar_repair(a,stop,k)
+        left = deadline - now()
+    if (wide and projected > 1.35*LP_COLS and 0 < a.quota < a.T
+            and slots < LP_ROWS and count < limit and left > 2.5):
+        alternatives = Search(a, a.reg, a.empty).express_plan(alternatives=True)
+        left = deadline - now()
+    if (wide and not guided and left > 2. and
+            (projected > limit or slots >= LP_ROWS)):
         cross_repair(a, alternatives, now()+min(3.5, 0.2*left), rng)
         left = deadline - now()
     # Search the best quota schedules together, allowing every supplier
     # to adjust its pipeline when a date changes. This avoids generating
     # large numbers of perishable states for unlikely openings.
-    if alternatives and left > 2.5:
+    if alternatives and left > 2.5 and (not guided or left > 8):
         mask = alternatives
         if mask and len(mask) < 0.75 * len(nodes):
             try:
-                m = Model(a, expmask=mask, maxcols=limit)
+                m = network(a, expmask=mask, maxcols=limit)
                 before = a.best
-                stop = min(deadline - 0.5, now() + 0.48 * (deadline - now()))
+                stop = min(deadline - 0.5, now() + min(9.0,0.48 * (deadline - now())))
                 solve_model(m, stop, False)
-                if m.converged and a.best < before:
-                    return
                 tried_full = a.best < before
                 del m
             except TooBig:
                 pass
     check_time(0.5)
-    if count * 2 < limit and slots < 60000:
+    if (count * 2 < limit and slots < LP_ROWS and count < LP_COLS
+            and (not guided or projected < limit or deadline-now() > 12.)):
         try:
-            m = Model(a, maxcols=limit)
+            m = network(a, maxcols=limit)
             if len(m.cost) < 15000 or deadline - now() < 21.0:
                 stop = deadline - 0.42
             else:
@@ -2989,6 +3656,13 @@ def improve(a):
         except TooBig:
             pass
 
+    # On wide trees a cut at a frontier yields independent continuations.
+    # Let each continuation revise the calendar before locking any dates.
+    large = projected > limit or slots > LP_ROWS // 2
+    if wide and large and a.T > 2 and slots < 180000 and now() + 1.6 < deadline:
+        stop = now() + min(7.5, 0.38*(deadline-now()))
+        tree_repair(a, stop, rng, 0, tight, partition=True)
+
     # When the unrestricted network is too wide, keeping only the
     # incumbent express days can substantially reduce its state space.
     if wide and not a.near_bound() and now() + 2.0 < deadline:
@@ -3002,7 +3676,7 @@ def improve(a):
         mask = {b for b in range(1, a.end) if any(a.exp[b])}
         if mask and len(mask) < a.B:
             try:
-                m = Model(a, expmask=mask, maxcols=limit)
+                m = network(a, expmask=mask, maxcols=limit)
                 solve_model(m, now() + 0.55 * (deadline - now()), False)
                 del m
             except TooBig:
@@ -3019,13 +3693,15 @@ def improve(a):
         rng.shuffle(groups)
         index = 0
         progress = a.best
+        if wide and not a.near_bound():
+            calendar_repair(a, now()+min(2.8,0.13*(deadline-now())), iterations)
         if wide and iterations and not a.near_bound():
             mask = alternatives if iterations % 2 else None
             cross_repair(a, mask, now()+min(3., 0.15*(deadline-now())), rng, iterations+1)
         if a.T > 1 and len(groups) > 1 and slots < 180000:
             portion_time = 0.23 if a.near_bound() else 0.42
             stop = min(deadline - 0.5, now() + portion_time * (deadline - now()))
-            if tree_repair(a, stop, rng, iterations, tight):
+            if tree_repair(a, stop, rng, iterations, tight, partition=large and iterations%2 == 1):
                 return
             if a.near_bound() and a.best == progress:
                 break
@@ -3054,13 +3730,129 @@ def improve(a):
         iterations += 1
         if a.best == progress and a.near_bound():
             break
-        if a.best == progress and iterations >= 3 and len(groups) == 1:
+        if a.best == progress and iterations >= 3 and (len(groups) == 1 or not wide):
             break
         if a.best == progress and now() + 1.0 < deadline:
             h = Search(a)
             if a.quota and iterations % 2 == 0:
                 h.express_plan()
             h.sweep(rev=iterations % 2 == 0, exp_first=True)
+
+
+def enumerate_small(a):
+    """Exact backward induction when even the unpruned action tree is tiny."""
+    effort = 0
+    paths = 1
+    domains = []
+    for t in range(a.T):
+        check_time()
+        choices = []
+        for p in a.items:
+            if not p.pv:
+                return False
+            r = min(a.rc[t], a.data["cold_capacity"]) // p.pv if t+p.lead < a.T else 0
+            e = min(a.ec[t], a.data["cold_capacity"]) // p.pv if a.quota else 0
+            paths *= (1+max(0, r+1-p.minimum))*(1+e)
+            if paths * (1 << t) * a.N > 16000:
+                return False
+            choices.append([(q, f) for q in itertools.chain([0], range(p.minimum, r+1))
+                            for f in range(e+1)])
+        effort += paths * (1 << t) * a.N
+        if effort > 16000:
+            return False
+        domains.append(choices)
+    orders = []
+    for t, choices in enumerate(domains):
+        level = []
+        for actions in itertools.product(*choices):
+            check_time()
+            r, e = map(list, zip(*actions))
+            if sum(q*p.pv for q, p in zip(r, a.items)) > a.rc[t]:
+                continue
+            if sum(q*p.pv for q, p in zip(e, a.items)) > a.ec[t]:
+                continue
+            fee = a.ef * any(e)
+            fee += sum(p.regular*q+p.express*f for (q,f),p in zip(actions,a.items))
+            for g in a.groups:
+                fee -= discount(a.sups[a.items[g[0]].supplier], sum(r[j] for j in g))
+            level.append((r,e,int(any(e)),fee))
+        orders.append(level)
+    releases = a.empty[:]
+
+    def visit(b, state, quota):
+        check_time()
+        t, w = a.day[b], a.w[b]
+        best, plan = INF, []
+        received = [releases[b >> p.lead][j] for j,p in enumerate(a.items)]
+        old = sum(p.volume*sum(x for _,x in s) for p,s in zip(a.items,state))
+        for r,e,used,fee in orders[t]:
+            if used > quota:
+                continue
+            fresh = [(f+q)*p.pack for f,q,p in zip(e,received,a.items)]
+            if old + sum(q*p.volume for q,p in zip(fresh,a.items)) > a.room[b]:
+                continue
+            cost = fee*w
+            releases[b] = r
+            proposal = [(b,r,e)]
+            for c in (2*b,2*b+1):
+                nxt = []
+                for p,s,q,d in zip(a.items,state,fresh,a.dem[c]):
+                    u,h,z,l = after(s,q,d,p.h)
+                    cost += (w//2)*((l-d)*p.lost+h*p.hold+(z+(h if c>=a.end else 0))*p.expire)
+                    nxt.append(u)
+                if c < a.end:
+                    value, part = visit(c,nxt,quota-used)
+                    cost += value
+                    proposal.extend(part)
+                if cost == INF:
+                    break
+            if cost < best:
+                best, plan = cost, proposal
+        return best, plan
+
+    cost, plan = visit(1,[()]*a.N,a.quota)
+    r, e = a.empty[:], a.empty[:]
+    for b,row,exp in plan:
+        r[b], e[b] = row,exp
+    a.save(r,e)
+    return a.best == cost + a.base
+
+
+def worker(a, origin, stop):
+    global t0, deadline
+    t0, deadline = origin, stop
+    try:
+        check_time()
+        improve(a)
+    except (EndSearch, MemoryError, TooBig):
+        pass
+    except Exception as error:
+        print(type(error).__name__, str(error)[:240], flush=True)
+
+
+def supervise(a):
+    # The parent has already published the zero policy and armed the
+    # watchdog. It never calls the native solver, even for the first LP.
+    import multiprocessing
+
+    span = deadline - t0
+    hard_stop = deadline - min(1.15, max(0.35, 0.021*span))
+    worker_stop = hard_stop - min(0.9, 0.025*span)
+    if now() + 0.4 >= worker_stop:
+        return
+    proc = multiprocessing.get_context("spawn").Process(
+        target=worker, args=(a, t0, worker_stop), daemon=True
+    )
+    proc.start()
+    try:
+        proc.join(max(0., hard_stop - now()))
+    finally:
+        if proc.is_alive():
+            proc.kill()
+            proc.join(0.15)
+            if proc.is_alive():
+                os._exit(0)
+        proc.close()
 
 
 def main():
@@ -3087,8 +3879,8 @@ def main():
     a = Problem(data, args.output)
     try:
         check_time()
-        if a.T and a.N:
-            improve(a)
+        if a.T and a.N and not enumerate_small(a):
+            supervise(a)
     except (EndSearch, MemoryError):
         pass
     except Exception as error:  # noqa: BLE001
