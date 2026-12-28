@@ -1,0 +1,62 @@
+{
+  "checks": [
+    "Confirmed feat/forlab-v4-harness. Reviewed Turn 7, the board, schedule contract, scoped diff and seven untracked harness files.",
+    "Offline uv run pytest passed 143 targeted tests. Independent scheduling rerun passed all 68 cases.",
+    "Offline uv run ruff check --no-cache forlab tests and scoped git diff --check passed.",
+    "Compared allocation policies on 40 matched synthetic traces per worker count, followed by 40 fresh traces testing an alternative.",
+    "Tested malformed public manifests, changing inputs and interrupted accounting with an in-memory filesystem and mocked evaluation.",
+    "No repository edits, solves, benchmarks, live workspace access, external calls, signals or commits. Full-suite and physical resource verification remain deferred."
+  ],
+  "critique": [
+    "Pooled allocation clears the aggregate improvement threshold but fails the predeclared diminishing-return criterion.",
+    "Checkpoint identity is calculated before evaluation. An input change during evaluation can associate a successful result with the wrong packet.",
+    "An unavailable attempt directory can silently erase charge history while a valid completion remains reusable.",
+    "The public manifest and downloaded-packet parser accept empty names, parent-directory names, Boolean limits and truncated fractional limits.",
+    "Round recovery now fingerprints nested checker assets, while reference and paired-incumbent caches still fingerprint only sibling Python helpers.",
+    "Synthetic deadline compliance was imposed by fixed slot durations. Physical throughput, autonomous recovery and deadline enforcement remain unproven."
+  ],
+  "evidence": [
+    "tests/test_round_schedule.py:62\u201386 covers scale invariance across five objective units, both directions and failed or zero baselines.",
+    "tests/test_round_schedule.py:185\u2013215 confirms durable charges after caught failures and interruption. My injected final charge-write failure correctly retained one unresolved attempt.",
+    "forlab/orchestrator.py:386\u2013430 computes packet identity before dispatch and checkpoints without rechecking it.",
+    "In-memory public packet A changed to B during mocked evaluation. Restoring A produced a cache hit returning B's 0.4 score instead of A's 1.0.",
+    "round_state.py:143\u2013157 returned zero charged seconds and zero unresolved attempts when the attempt entries became unavailable, despite a reusable completion.",
+    "round_state.packet_digest and orchestrator._downloaded_problem jointly accepted Boolean true as one second and 10.9 as ten seconds.",
+    "Declared checker asset changes invalidated the packet digest. reference.py:35\u201340 still excludes nested assets from helper identity.",
+    "Allocation traces used seeds 20270104\u201320270113, ten rotated roles, steady, diminishing, delayed and noisy gains, and identical starting incumbents.",
+    "Each policy received 20 charged improvement hours. Five roles suffered first-attempt failures and one permanently blocked new improvements. Retry reserves remained unused.",
+    "Median aggregate utility lift was 0.165983 equal, 0.184378 legacy median and 0.184756 pooled for both worker counts.",
+    "Pooled allocation gained 11.31% overall and won 29 of 40 paired traces at each concurrency level.",
+    "Pooled family changes were +18.49% steady, -4.37% diminishing, +46.63% serial delayed or +38.91% parallel delayed, and +10.53% noisy.",
+    "With identical batch feedback and repeat caps, the median-rate estimator gained 10.70% overall. Pooling alone explains only a small part of the aggregate advantage.",
+    "Fresh seeds 20270208\u201320270217 tested equal Wednesday followed by pooled Thursday. Aggregate lift improved 15.40%, but diminishing returns regressed 4.07% serial and 4.80% parallel."
+  ],
+  "findings": [
+    "Observed. Turn 7 corrected the previous unit-scaling, empty-suite, declared-asset and basic admission counterexamples.",
+    "Observed. Both adaptive allocation variants fail the family-level acceptance gate. Retain equal allocation as default.",
+    "Observed. Existing incumbents remained available throughout the synthetic traces. Pooled scheduling sometimes omitted improvement probes for one role across both days.",
+    "Hypothesis. Rewarding expected marginal gains after repeated successful probes can reduce diminishing-return losses.",
+    "Monday EST targets 10/10 validated baselines in 12 serial or six balanced hours, including two retry hours. Retry distinct transient failures once.",
+    "Tuesday EST repairs coverage before probing all validated incumbents within the same budget. Preserve prior winners after failed probes.",
+    "Wednesday and Thursday EST each retain 10/10 coverage with equal allocation, 12 serial or six balanced hours and two retry hours.",
+    "Friday EST replays all ten incumbents in six serial or three balanced hours, including one retry hour. Freeze by 18:00 EST and preserve the last validated set.",
+    "The projected weekly budget remains 54 worker-hours including nine retry hours. All time estimates remain assumptions."
+  ],
+  "upgrades": [
+    "Evaluate immutable public packet snapshots. Recheck packet and dependency digests before publishing completion, rejecting any identity drift.",
+    "Bind completions to durable attempt identifiers and verified accounting history. Missing or unreadable charges must disable adaptive scheduling.",
+    "Use one strict public-index validator across recovery, round evaluation and the starter adapter. Require safe unique names and positive integer limits.",
+    "Share the approved public checker dependency manifest across recovery, frozen references, incumbent comparisons and checker staging.",
+    "Retain the prior validated incumbent whenever semantic verification is unavailable. Keep schema-only outcomes explicitly unverified.",
+    "Add zero-intervention tests for malformed limits, changed dependencies during evaluation, interrupted accounting, missing checkers and incorrect objective reconstruction.",
+    "Freeze framework and adapter source, dependency lock, prompts, notes, runtime versions, model settings, seeds, public manifests, resource limits, recovery keys and expected verdicts."
+  ],
+  "next_action": [
+    "A should add a packet-drift regression using the mocked A-to-B-to-A sequence. Reject any completion or cache hit associated with different evaluated bytes.",
+    "A should simulate missing attempt history after a valid completion. Require an unresolved accounting state and prohibit adaptive allocation.",
+    "B proposes testing marginal-gain decay estimated from consecutive successful probes, with equal allocation whenever evidence is insufficient.",
+    "Predeclare 80 new matched synthetic traces across the same four return families, including independent demand shifts and variable charged durations.",
+    "Require at least 5% higher median aggregate lift at both worker counts, no family regression, unchanged recoverable coverage and no extra missed deadlines or repeated validated completions.",
+    "Reject the experimental policy if any criterion fails. Preserve equal allocation and the Wave 5b freeze pending separate host-confirmed authorization."
+  ]
+}

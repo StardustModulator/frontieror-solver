@@ -15,6 +15,7 @@ from pathlib import Path
 from forlab.agent import loop
 from forlab.agent.synthesis import SynthesisError
 from forlab.pack import SLUG_RE
+from forlab.public_packet import public_visibility, stage_checker, validate_index
 
 
 def _excluded(path: Path) -> bool:
@@ -23,58 +24,48 @@ def _excluded(path: Path) -> bool:
             or any(part.lower().startswith("gurobi_solution") for part in path.parts))
 
 
-def _public_packet(problem, root: Path) -> int:
+def _public_packet(problem, root: Path) -> int | None:
     """Stage a fresh public packet without exposing the original task directory."""
+    # Validate the entire visibility declaration before inspecting even the first path.
+    public = [inst for inst in problem.instances if public_visibility(inst)]
     folder = root / "instances"
     folder.mkdir(parents=True)
     meta = {key: getattr(problem, key, "") for key in (
         "objective", "description", "instance_schema", "solution_schema", "solution_json_schema")}
     (root / "problem.json").write_text(json.dumps(meta))
     index = []
-    for inst in problem.instances:
-        # Starter instances are public by definition. Also support explicitly marked local packets.
-        if not getattr(inst, "public", getattr(inst, "is_public", True)):
-            continue
+    sources = []
+    for inst in public:
         src = Path(inst.path)
         if _excluded(src):
             continue
         name = getattr(inst, "name", src.stem)
-        target = folder / src.name
-        if target.exists() or src.name == "index.json" or name != Path(name).name or name in {"", ".."}:
-            raise ValueError(f"invalid public instance name {name!r}")
-        shutil.copyfile(src, target)
-        index.append({"name": name, "file": src.name, "time_limit_s": int(getattr(inst, "time_limit_s", None) or 60)})
-    if not index:
-        raise ValueError("the starter provided no public instances")
+        limit = getattr(inst, "time_limit_s", None)
+        index.append({"name": name, "file": src.name, "time_limit_s": 60 if limit is None else limit})
+        sources.append(src)
+    validate_index(index)
+    for src in sources:
+        shutil.copyfile(src, folder / src.name)
     (folder / "index.json").write_text(json.dumps(index))
 
-    if problem.checker is not None:
+    if getattr(problem, "checker", None) is not None:
         src = Path(problem.checker)
         if _excluded(src):
             raise ValueError("expected a published checker")
-        directory = src if src.is_dir() else src.parent
-        checker = root / "checker"
-        checker.mkdir()
-        # A starter checker archive can contain local models and other non-Python assets.
-        # A standalone checker beside a benchmark packet shares its folder with private files.
-        if src.is_dir() or directory.name == "checker":
-            shutil.copytree(directory, checker, dirs_exist_ok=True,
-                            ignore=lambda base, names: [n for n in names if _excluded(Path(base) / n)])
-        else:
-            for file in directory.glob("*.py"):
-                if file.is_file() and not _excluded(file):
-                    shutil.copyfile(file, checker / file.name)
-        if src.is_file() and src.name != "feasibility_check.py":
-            shutil.copyfile(src, checker / "feasibility_check.py")
-        if not (checker / "feasibility_check.py").is_file():
-            raise ValueError("missing published feasibility_check.py")
-    return min(row["time_limit_s"] for row in index)
+        stage_checker(src, root / "checker", filter_links=True)
+    # None keeps the individual limits from the index through loop.run_agent.
+    limits = {row["time_limit_s"] for row in index}
+    return limits.pop() if len(limits) == 1 else None
 
 
-def _config(settings: dict, tasks: Path, runs: Path, limit: int) -> loop.AgentConfig:
+def _config(settings: dict, tasks: Path, runs: Path, limit: int | None) -> loop.AgentConfig:
+    override = settings.get("time_limit")
+    limit = override if override is not None else limit
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise ValueError("Expected positive time limit")
     cfg = loop.AgentConfig(tasks_dir=tasks, runs_root=runs / "agent", out_root=runs / "winners",
                            backend=settings.get("backend", "failover"), evolutionary=settings.get("evolutionary", True),
-                           time_limit=int(settings.get("time_limit", limit)),
+                           time_limit=limit,
                            agent_timeout_s=int(settings.get("agent_timeout_s", settings.get("timeout_s", 2400))))
     for key in ("jobs", "held_out", "held_out_size", "quick_limit", "max_budget_usd", "min_mem_mb", "split_seed",
                 "iterations", "population_size", "formulation"):

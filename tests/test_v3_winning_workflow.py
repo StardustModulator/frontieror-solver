@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from forlab.agent import loop, prompts, reference, synthesis
-from forlab.agent.backends import Backend, BackendResult, MockBackend
+from forlab.agent.backends import MOCK_WATCHDOG, Backend, BackendResult, MockBackend
 from forlab.agent.loop import AgentConfig, evaluate_promotion_gates, run_agent
 from forlab.cli import main
 from forlab.evaluate import InstanceEval, evaluate_problem
@@ -138,7 +138,7 @@ def test_loop_never_silently_swallows_synthesis_error(tmp_path, monkeypatch):
 
         def run(self, prompt, workdir, **kwargs):
             (workdir / "candidate" / "solve.py").write_text(
-                """import argparse, json
+                MOCK_WATCHDOG + """import argparse, json
 p = argparse.ArgumentParser()
 for f in ("--problem", "--instance", "--output", "--time-limit"):
     p.add_argument(f, required=True)
@@ -155,7 +155,8 @@ json.dump({"picked": [0], "objective_value": d["costs"][0] + d["fee"]}, open(a.o
         tasks_dir=tmp_path / "tasks", runs_root=tmp_path / "runs", out_root=tmp_path / "algos",
         use_frozen_references=False,
     )
-    res = run_agent(prob.slug, cfg, SimpleBackend())
+    with pytest.warns(UserWarning, match="forced synthesis failure"):
+        res = run_agent(prob.slug, cfg, SimpleBackend())
     assert res["synthesis_status"]["error"] == "forced synthesis failure"
     assert res["synthesis_status"]["mode"] == "schema_fallback"
     assert res["synthesis_status"]["ood_held_out_count"] == 5
@@ -175,7 +176,7 @@ def _ev(name: str, *, public: bool = False, status: str = "feasible", score: flo
 def _valid_solver_dir(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     (path / "solve.py").write_text(
-        """import argparse, json
+        MOCK_WATCHDOG + """import argparse, json
 p = argparse.ArgumentParser()
 for f in ("--problem", "--instance", "--output", "--time-limit"):
     p.add_argument(f, required=True)
@@ -233,10 +234,14 @@ def test_five_hard_promotion_gates(tmp_path):
     assert not g3["passed"] and "generalization_gap" in g3["failed_gates"]
 
     # Gate 4: incumbent not improved fails; tie + time_share cut >= 0.05 passes
+    incumbent = _valid_solver_dir(out_root / "p")
+    pair = {"incumbent_sha256": loop.sha256_file(incumbent / "solve.py"), "held_suite_sha256": "suite",
+            "rows": [_ev("h1", ts=0.60).to_dict()]}
     _write_json(out_root / "p" / "provenance.json", {
-        "held_out_score": 1.0, "eval": [{"time_share": 0.60}],
+        "held_out_score": 0.1, "eval": [{"time_share": 0.95}],
     })
     g4_fail = evaluate_promotion_gates(
+        paired_incumbent=pair,
         slug="p", snapshot=snap, out_root=out_root, public_ok=True,
         dev_rows=[_ev("tiny", public=True, ts=0.58)],
         held_rows=[_ev("h1", score=1.0, ts=0.58)],
@@ -246,6 +251,7 @@ def test_five_hard_promotion_gates(tmp_path):
     assert not g4_fail["passed"] and "incumbent_improvement" in g4_fail["failed_gates"]
 
     g4_ts_pass = evaluate_promotion_gates(
+        paired_incumbent=pair,
         slug="p", snapshot=snap, out_root=out_root, public_ok=True,
         dev_rows=[_ev("tiny", public=True, ts=0.30)],
         held_rows=[_ev("h1", score=1.0, ts=0.30)],
@@ -405,13 +411,13 @@ def test_formulation_auto_wired_from_problem_json(tmp_path):
     prob = _make_unseen_packet(tmp_path / "tasks", "stoch_auto")
     seen_prompts = []
 
-    class CapBackend(Backend):
+    class CapBackend(MockBackend):
         name = "cap"
 
         def run(self, prompt, workdir, **kwargs):
             seen_prompts.append(prompt)
             (workdir / "candidate" / "solve.py").write_text(
-                """import argparse, json
+                MOCK_WATCHDOG + """import argparse, json
 p = argparse.ArgumentParser()
 for f in ("--problem", "--instance", "--output", "--time-limit"):
     p.add_argument(f, required=True)
@@ -429,7 +435,7 @@ json.dump({"picked": [0], "objective_value": d["costs"][0] + d["fee"]}, open(a.o
         runs_root=tmp_path / "runs", out_root=tmp_path / "algos",
         use_frozen_references=False, ood_fallback=False,
     )
-    res = run_agent(prob.slug, cfg, CapBackend())
+    res = run_agent(prob.slug, cfg, CapBackend(prob.slug))
     assert res["promoted"] is True
     prov = json.loads((Path(res["best"]["path"]) / "provenance.json").read_text())
     assert prov["config"]["formulation"] == "stochastic"
@@ -548,7 +554,7 @@ def test_incumbent_metrics_read_legacy_provenance():
         assert score is not None and score > 0
         assert ts is not None
         scores[slug] = score
-    assert scores["nagy2015"] == pytest.approx(1.1000164827823133)
+    assert scores["nagy2015"] == pytest.approx(1.0046480649875265)
 
 
 def test_gate4_blocks_worse_candidate_against_legacy_incumbent(tmp_path):
@@ -558,17 +564,20 @@ def test_gate4_blocks_worse_candidate_against_legacy_incumbent(tmp_path):
     snap = _valid_solver_dir(tmp_path / "snap")
     out_root = tmp_path / "algos"
     dest = out_root / "nagy2015"
-    dest.mkdir(parents=True)
+    _valid_solver_dir(dest)
     (dest / "provenance.json").write_text((paths.ALGORITHMS / "nagy2015" / "provenance.json").read_text())
     inc, _ = _load_incumbent_metrics(out_root, "nagy2015")
     verdict = evaluate_promotion_gates(
+        paired_incumbent={"incumbent_sha256": loop.sha256_file(dest / "solve.py"), "held_suite_sha256": "suite",
+                          "rows": [_ev("ood_scale_up_heldout_s1", score=0.7).to_dict()]},
         slug="nagy2015", snapshot=snap, out_root=out_root, public_ok=True,
         dev_rows=[_ev("tiny", public=True, score=0.5)],
         held_rows=[_ev("ood_scale_up_heldout_s1", score=0.5)],
         dev_score=0.5, dev_scores={"official": 0.5},
         held_score=0.5, held_scores={"official": 0.5}, cfg=AgentConfig(),
     )
-    assert inc == pytest.approx(1.1000164827823133)
+    assert inc == pytest.approx(1.0046480649875265)
+    assert verdict["gates"]["incumbent_improvement"]["incumbent_score"] == 0.7
     assert not verdict["passed"]
     assert "incumbent_improvement" in verdict["failed_gates"]
 
@@ -699,12 +708,11 @@ json.dump({"picked": [0], "objective_value": d["costs"][0] + d["fee"]}, open(a.o
     assert summary["failed_problems"] == 0
 
 
-def test_fischetti_unavailable_buckets_are_not_relabelled(tmp_path):
+def test_fischetti_all_buckets_are_available_without_relabelling(tmp_path):
     prob = load_problem("fischetti1998")
     suite = synthesis.synthesize_ood_suite(prob, tmp_path / "ood", seed=42)
-    assert "scale_up" not in suite.unavailable_buckets
-    assert set(suite.unavailable_buckets) == {"degenerate", "density_extreme", "tight_cliff", "numeric_scale"}
-    assert all(not suite.buckets[b] for b in suite.unavailable_buckets)
+    assert not suite.unavailable_buckets
+    assert all(len(names) == 2 for names in suite.buckets.values())
     assert not any("feasibility-preserving fallback for degenerate" in w for w in suite.warnings)
     assert not any("fallback for numeric_scale" in w or "fallback for density_extreme" in w for w in suite.warnings)
 
@@ -719,7 +727,7 @@ def test_no_safe_tight_cliff_relabel_on_nagy_and_cordeau(tmp_path):
             assert suite.buckets[bucket] == []
 
 
-def test_gate2_passes_when_only_available_buckets_are_feasible(tmp_path):
+def test_gate2_fails_when_only_available_buckets_are_feasible(tmp_path):
     snap = _valid_solver_dir(tmp_path / "snap")
     verdict = evaluate_promotion_gates(
         slug="fischetti1998", snapshot=snap, out_root=tmp_path / "algos", public_ok=True,
@@ -730,7 +738,7 @@ def test_gate2_passes_when_only_available_buckets_are_feasible(tmp_path):
         ood_required=True,
         unavailable_buckets=["degenerate", "density_extreme", "tight_cliff", "numeric_scale"],
     )
-    assert verdict["gates"]["ood_zero_tolerance"]["passed"]
+    assert not verdict["gates"]["ood_zero_tolerance"]["passed"]
     assert verdict["gates"]["ood_zero_tolerance"]["unavailable_buckets"] == [
         "degenerate", "density_extreme", "tight_cliff", "numeric_scale"
     ]
@@ -748,7 +756,8 @@ def test_gate3_float_tolerance_exact_boundary(tmp_path):
     assert verdict["gates"]["generalization_gap"]["passed"]
 
 
-def test_kept_incumbent_reports_incumbent_score(tmp_path, monkeypatch):
+@pytest.mark.parametrize("paired", [False, True])
+def test_kept_incumbent_reports_incumbent_score(tmp_path, monkeypatch, paired):
     _make_unseen_packet(tmp_path / "round", "mixed_prob")
     algo_root = tmp_path / "algos"
     incumbent = algo_root / "mixed_prob"
@@ -770,10 +779,11 @@ json.dump({"picked": [0], "objective_value": d["costs"][0] + d["fee"]}, open(a.o
     }))
 
     def fake_agent(slug, cfg):
+        gates = {"incumbent_improvement": {"paired": True, "incumbent_score": 1.1}} if paired else {}
         return {
             "best": None,
             "blocked_candidate": {"failed_gates": ["incumbent_improvement"], "held_out_score": 0.9},
-            "promotion_gates": {"failed_gates": ["incumbent_improvement"]},
+            "promotion_gates": {"failed_gates": ["incumbent_improvement"], "gates": gates},
         }
 
     monkeypatch.setattr(loop, "run_agent", fake_agent)
@@ -782,7 +792,9 @@ json.dump({"picked": [0], "objective_value": d["costs"][0] + d["fee"]}, open(a.o
         solve=True, backend="mock",
     )
     assert summary["problems"]["mixed_prob"]["status"] == "kept_incumbent"
-    assert summary["problems"]["mixed_prob"]["held_out_score"] == pytest.approx(1.2345)
+    row = summary["problems"]["mixed_prob"]
+    assert row["held_out_score"] == pytest.approx(1.1 if paired else 1.2345)
+    assert row["held_out_score_source"] == ("paired_incumbent" if paired else "incumbent_provenance")
 
 
 def test_regime_ignoring_generator_falls_back_per_bucket(tmp_path):

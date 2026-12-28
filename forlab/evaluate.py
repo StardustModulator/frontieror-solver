@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import errno
 import json
+import math
 import os
+import shutil
 import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from forlab import paths
 from forlab.agent.synthesis import synthesize_self_checker
 from forlab.problems import Instance, Problem, generated_instances, load_problem
-from forlab.sandbox import rmtree, run_algorithm, run_checker, solver_budget
+from forlab.sandbox import inside_lease, memory_lease, rmtree, round_memory, run_algorithm, run_checker, solver_budget
 from forlab.scoring import instance_score, mean
 
 # Which benchmark instances stand in for the site's public instances. The site lists 1-2 "test instances" per
@@ -24,6 +28,76 @@ from forlab.scoring import instance_score, mean
 DEFAULT_PUBLIC = ["tiny_instance"]
 
 MAX_PARALLEL = 3
+_private_root = ContextVar("private_evaluation_root", default=None)
+
+
+@contextmanager
+def private_evaluation(root: Path):
+    """Reserve an opaque per-call evidence tree outside search and published solver files."""
+    root.mkdir(mode=0o700, parents=True, exist_ok=False)
+    token = _private_root.set(root)
+    try:
+        yield
+    finally:
+        _private_root.reset(token)
+
+
+def _move_work(src: Path, dst: Path) -> None:
+    """Move a sandbox work tree, tolerating cross-device moves of read-only files."""
+    try:
+        os.rename(src, dst)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        # Publish only a complete tree. The staging location shares dst's filesystem.
+        staging = Path(tempfile.mkdtemp(prefix=".work-partial-", dir=dst.parent))
+        stage = staging / "work"
+        try:
+            shutil.copytree(src, stage, symlinks=True)
+            os.replace(stage, dst)
+        finally:
+            rmtree(staging)
+        rmtree(src)
+
+
+@contextmanager
+def _capture(directory: Path | None):
+    """Never pass the archive location or any previous work path to a solver."""
+    if directory is None:
+        yield {}
+        return
+    directory.mkdir(mode=0o700)
+    # A TemporaryDirectory finalizer would erase the only intact copy on ENOSPC.
+    tmp = Path(tempfile.mkdtemp(prefix="forlab-measure-"))
+    work = tmp / "work"
+    try:
+        yield {"evidence_dir": directory, "work_root": tmp}
+    finally:
+        if work.exists():
+            try:
+                _move_work(work, directory / "work")
+            except BaseException as exc:
+                exc.add_note(f"Capture failed. Recover the source from {work}")
+                raise
+        rmtree(tmp)
+
+
+_private_details: dict[int, tuple[object, str, list[str]]] = {}
+
+
+def _remember(row: InstanceEval, message: str, violations: list[str]) -> InstanceEval:
+    """Keep full diagnostics for provenance without exposing them on the sanitized row."""
+    _private_details[id(row)] = (row, message, violations)
+    return row
+
+
+def restore_private_details(row: InstanceEval) -> dict:
+    """Provenance copy of a held-out row with its retained diagnostics."""
+    data = row.to_dict()
+    kept = _private_details.get(id(row))
+    if kept is not None and kept[0] is row:
+        data["message"], data["violations"] = kept[1], list(kept[2])
+    return data
 
 
 @dataclass
@@ -45,6 +119,23 @@ class InstanceEval:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    @property
+    def margin_fraction(self) -> float | None:
+        """Use the row's own time limit. A skipped row has no measured margin."""
+        if self.status == "timeout":
+            return 0.0
+        if self.status == "feasible" and 0 <= self.time_share <= 1:
+            return round(1 - self.time_share, 6)
+        return None
+
+
+def deadline_profile(rows: list[InstanceEval]) -> dict:
+    """Anonymous scheduling signal only. A 10% margin is a review threshold, not a pass criterion."""
+    margins = [r.margin_fraction for r in rows if r.status == "feasible" and r.margin_fraction is not None]
+    return {"near_limit": sum(m <= 0.10 for m in margins),
+            "timeouts": sum(r.status == "timeout" for r in rows),
+            "min_feasible_margin": min(margins, default=None)}
 
 
 class CpuSlots:
@@ -71,28 +162,88 @@ class CpuSlots:
             self._lock.notify()
 
 
+def practice_profile(work: Path, limit: int) -> str:
+    """Optional, untrusted diagnostics. Emit only a fixed vocabulary and bounded numbers."""
+    path = work / "tmp" / "practice_profile.json"
+    try:
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_size > 1024:
+            return ""
+        data = json.loads(path.read_bytes())
+        if not isinstance(data, dict):
+            return ""
+        branch = data.get("branch")
+        facts = [branch] if branch in ("exact", "relaxation", "decomposition", "repair", "fallback") else []
+        for name in ("first_s", "model_s", "search_s", "last_gain_s", "replay_s", "write_s", "shutdown_s", "gap_pct"):
+            value = data.get(name)
+            ceiling = 100 if name == "gap_pct" else limit
+            if type(value) in (int, float) and 0 <= value <= ceiling and math.isfinite(value):
+                facts.append(f"{name}={value:.3g}")
+        return "self-report " + " ".join(facts) if facts else ""
+    except (OSError, ValueError, RecursionError):
+        return ""
+
+
 def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_limit: int, public: bool,
                       work_root: Path | None = None, cpus=None, keep_work: bool = False,
                       mem_mode: str = "both", python: str | None = None, reserve_seconds: int = 0,
-                      checker: Path | None = None) -> InstanceEval:
+                      checker: Path | None = None, evidence_dir: Path | None = None,
+                      profile: bool = False) -> InstanceEval:
     safe = inst.name.replace(":", "_")
     work = (work_root or paths.RUNS / "eval") / problem.slug / f"{safe}-{os.getpid()}-{time.time_ns()}"
-    run = run_algorithm(algo_dir, problem.slug, inst.path, time_limit=time_limit, workdir=work, cpus=cpus,
-                        mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds)
+    if evidence_dir is not None:
+        work = work_root / "work"
+        keep_work = True
+    start = time.monotonic()
+    run = None
+    try:
+        run = run_algorithm(algo_dir, problem.slug, inst.path, time_limit=time_limit, workdir=work, cpus=cpus,
+                            mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds)
+    finally:
+        if evidence_dir is not None:
+            # The original log stays in the private work directory. Never duplicate it into feedback.
+            record = {"limit_s": time_limit, "wall_s": run.wall_s if run else time.monotonic() - start,
+                      "peak_rss_mb": run.peak_rss_mb if run else None,
+                      "termination": run.status if run else "harness_error",
+                      "returncode": run.returncode if run else None,
+                      "output_present": (work / "out" / "solution.json").is_file(),
+                      "log_tail": {"file": "work/log.txt", "last_bytes": 4000}}
+            (evidence_dir / "termination.json").write_text(json.dumps(record, indent=2))
     base = dict(problem=problem.slug, instance=inst.name, public=public, reference=inst.reference,
                 reference_status=inst.reference_status, runtime_s=round(run.wall_s, 3),
                 peak_rss_mb=round(run.peak_rss_mb, 1))
     try:
         if run.status != "ok":
+            if evidence_dir is not None:
+                (evidence_dir / "details.json").write_text(json.dumps(
+                    {"instance": inst.name, "message": run.message, "violations": []}, indent=2))
+                return _remember(InstanceEval(status=run.status, score=0.0, objective=None, time_share=1.0,
+                                              message=run.status, **base), run.message, [])
             return InstanceEval(status=run.status, score=0.0, objective=None, time_share=1.0,
                                 message=run.message, **base)
         checker = checker or synthesize_self_checker(problem, work)
-        chk = run_checker(checker, inst.path, Path(run.solution_path), python=python)
+        check_start = time.monotonic()
+        chk = None
+        try:
+            chk = run_checker(checker, inst.path, Path(run.solution_path), python=python)
+        finally:
+            if evidence_dir is not None:
+                record = {"wall_s": time.monotonic() - check_start,
+                          "status": chk.status if chk else "harness_error",
+                          "violation_count": len(chk.violations) if chk else None}
+                (evidence_dir / "checker.json").write_text(json.dumps(record, indent=2))
         if not chk.feasible:
+            if evidence_dir is not None:
+                (evidence_dir / "details.json").write_text(json.dumps(
+                    {"instance": inst.name, "message": chk.message,
+                     "violations": list(chk.violations[:20])}, indent=2, default=str))
+                return _remember(InstanceEval(status=chk.status, score=0.0, objective=chk.objective, time_share=1.0,
+                                              message=chk.status, **base), chk.message, list(chk.violations[:20]))
             return InstanceEval(status=chk.status, score=0.0, objective=chk.objective, time_share=1.0,
                                 message=chk.message, violations=chk.violations[:20], **base)
         score = instance_score(chk.objective, inst.reference, problem.direction) if inst.reference is not None else None
         note = "Local self-check only, feasibility unconfirmed" if not problem.checker.is_file() else ""
+        if profile and not public and evidence_dir is None:
+            note = (note + " " + practice_profile(work, time_limit)).strip()
         return InstanceEval(status="feasible", score=score, message=note,
                             objective=chk.objective, time_share=min(1.0, run.wall_s / time_limit), **base)
     finally:
@@ -104,7 +255,7 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
                      time_limit: int | None = None, public: list[str] | None = None, jobs: int = 1,
                      skip_after_public_failure: bool = True, keep_work: bool = False, mem_mode: str = "both",
                      progress=None, slots: CpuSlots | None = None, python: str | None = None,
-                     reserve_seconds: int = 0, checker: Path | None = None) -> list[InstanceEval]:
+                     reserve_seconds: int = 0, checker: Path | None = None, profile: bool = False) -> list[InstanceEval]:
     """Evaluate one algorithm folder on a problem. Public instances run first; if one fails, the remaining
     instances are skipped and score 0 (the official rule) unless skip_after_public_failure is False."""
     instances = instances if instances is not None else problem.instances
@@ -118,13 +269,21 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
     priv = [i for i in instances if i.name not in public_names]
     jobs = max(1, min(jobs, MAX_PARALLEL))
     slots = slots or CpuSlots(jobs)
+    capacity = round_memory.get()
+    private_root = _private_root.get()
+    positions = {inst.name: index for index, inst in enumerate(instances)}
 
     def one(inst: Instance, is_public: bool) -> InstanceEval:
         inst_limit = time_limit if time_limit is not None else (inst.time_limit_s or default_limit)
         slot = slots.acquire()
         try:
-            r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
-                                  mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker)
+            directory = private_root / f"case-{positions[inst.name]:04d}" if private_root else None
+            with memory_lease(capacity), _capture(directory) as options:
+                if profile and not is_public and directory is None:
+                    options["profile"] = True
+                r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
+                                      mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker,
+                                      **options)
         finally:
             slots.release(slot)
         if progress:
@@ -136,8 +295,9 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
         if instances and checker is None and not problem.checker.is_file():
             temp = stack.enter_context(tempfile.TemporaryDirectory(prefix="forlab-check-"))
             checker = synthesize_self_checker(problem, Path(temp))
-        ex = stack.enter_context(ThreadPoolExecutor(max_workers=jobs))
-        results += list(ex.map(lambda i: one(i, True), pub))
+        # An inherited lease covers one synchronous operation. Do not fan it out to new threads.
+        dispatch = map if inside_lease() else stack.enter_context(ThreadPoolExecutor(max_workers=jobs)).map
+        results += list(dispatch(lambda i: one(i, True), pub))
         failed = next((r for r in results if r.status != "feasible"), None)
         if failed and skip_after_public_failure:
             for inst in priv:
@@ -147,7 +307,7 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
                     runtime_s=0.0, time_share=1.0, peak_rss_mb=0.0,
                     message=f"Not run: the algorithm failed on public instance {failed.instance}"))
         else:
-            results += list(ex.map(lambda i: one(i, False), priv))
+            results += list(dispatch(lambda i: one(i, False), priv))
     return results
 
 

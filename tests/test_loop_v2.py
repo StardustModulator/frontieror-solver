@@ -12,9 +12,10 @@ from forlab.agent.backends import Backend, BackendResult, ClaudeBackend, CodexBa
 from forlab.agent.evolution import PARADIGMS, EvolutionaryArchive
 from forlab.agent.loop import AgentConfig, run_agent
 from forlab.agent.synthesis import assert_no_leakage, split_dev_held_out
+from forlab.audit import audit_watchdog
 from forlab.cli import main
 from forlab.evaluate import InstanceEval
-from forlab.problems import load_problem
+from forlab.problems import Instance, load_problem
 
 SLUG = "barnhart2000"
 
@@ -55,11 +56,92 @@ class RecordingMock(MockBackend):
         return result
 
 
+@pytest.mark.parametrize("evolutionary", [False, True])
+def test_configured_mock_warm_start_uses_the_right_initial_candidate(tmp_path, evolutionary):
+    """Check the exact bytes sent for evaluation without executing any solver."""
+    cfg = config(tmp_path, iterations=1, evolutionary=evolutionary)
+    provider = cfg.build_backend(SLUG)
+    work, snapshots = tmp_path / "workspace", tmp_path / "snapshots"
+    (work / "candidate").mkdir(parents=True)
+    (work / "seed").mkdir()
+    snapshots.mkdir()
+    seed = work / "seed/solve.py"
+    seed.write_text("# previous placeholder")
+    original = seed.read_bytes()
+    fallback = (paths.ROOT / "fallbacks" / SLUG / "solve.py").read_bytes()
+    sample = Instance("sample", tmp_path / "sample.json", is_public=True)
+    sample.path.write_text("{}")
+    observed = []
+
+    def measure(snapshot, batch):
+        observed.append((snapshot / "solve.py").read_bytes())
+        return [InstanceEval(SLUG, i.name, True, "feasible", 1, 10, 10, None, 1, 0.1, 10) for i in batch]
+
+    history, _, stopped = loop._search(
+        cfg, loop._CheckedBackend(provider, []), work, snapshots, "Practice", "min", measure, [sample])
+    assert stopped is None and seed.read_bytes() == original
+    assert [e["warm_started"] for e in history] == ([True, False, False] if evolutionary else [True])
+    if evolutionary:
+        assert observed[0] == original
+        assert observed[1] == observed[2]
+    for source in observed[1:] if evolutionary else observed:
+        assert source.endswith(fallback)
+        assert audit_watchdog(source)["passed"]
+
+
+def test_single_session_mock_preserves_resumed_candidate(tmp_path):
+    provider = config(tmp_path).build_backend(SLUG)
+    first = provider.run("initial", tmp_path)
+    target = tmp_path / "candidate/solve.py"
+    target.write_text("# session edit")
+    provider.run("continue", tmp_path, session_id=first.session_id)
+    assert target.read_text() == "# session edit"
+
+
+@pytest.mark.parametrize("seeded", [False, True])
+def test_mock_fills_each_fresh_island_and_preserves_local_parent(tmp_path, seeded):
+    """Exercise the actual archive and workspace copies with synthetic measurements only."""
+    backend = RecordingMock()
+    work, snapshots = tmp_path / "workspace", tmp_path / "snapshots"
+    (work / "candidate").mkdir(parents=True)
+    snapshots.mkdir()
+    if seeded:
+        (work / "seed").mkdir()
+        (work / "seed/solve.py").write_text("# fixture seed")
+    cfg = config(tmp_path, evolutionary=True, population_size=3, formulation="quadratic")
+    practice = Instance("practice", tmp_path / "practice.json")
+    practice.path.write_text("{}")
+
+    def measure(snapshot, batch):
+        assert (snapshot / "solve.py").is_file()
+        assert (snapshot / "parent.txt").read_text() == snapshot.name
+        return [InstanceEval(SLUG, i.name, False, "feasible", 1, 10, 10, None, 1, 0.1, 10) for i in batch]
+
+    history, candidates, stopped = loop._search(
+        cfg, loop._CheckedBackend(backend, []), work, snapshots, "Practice", "min", measure, [practice])
+    assert stopped is None
+    assert backend.parents == [None, None, None, "iter-1", "iter-2", "iter-3"]
+    assert list(candidates) == [f"iter-{i}" for i in range(1, 7)]
+    assert [step["paradigm"] for step in history[:3]] == [step["paradigm"] for step in history[3:]]
+    assert [step["identical_solve_py_inputs"] for step in history[3:]] == [
+        ["iter-1"], ["iter-2"], ["iter-3"]]
+    assert history[0]["identical_solve_py_inputs"] == (["seed"] if seeded else [])
+    if not seeded:
+        _assert_unseeded_lineage(work, history, backend)
+
+
 def test_evolutionary_archive_and_elite_lineage(tmp_path):
     backend = RecordingMock()
     cfg = config(tmp_path, evolutionary=True, population_size=3, eval_instances=["tiny_instance"], formulation="quadratic")
     result = run_agent(SLUG, cfg, backend)
     work, history, prov = artifacts(result)
+    _assert_unseeded_lineage(work, history, backend)
+    assert prov["paradigm"] == history[prov["iteration"] - 1]["paradigm"]
+    assert prov["held_out_score"] is not None
+    assert all(name.startswith("ood_") for name in prov["held_out_instances"])
+
+
+def _assert_unseeded_lineage(work, history, backend):
     archive = EvolutionaryArchive.from_dict(read(work / "archive.json"))
     assert len(history) == 6
     assert [step["generation"] for step in history] == [1, 1, 1, 2, 2, 2]
@@ -67,13 +149,12 @@ def test_evolutionary_archive_and_elite_lineage(tmp_path):
     assert backend.sessions == [None] * len(history)
     assert "Seed this island" in backend.prompts[0]
     assert all("QUBO" in prompt for prompt in backend.prompts)
-    assert "iter-1/solve.py" in backend.prompts[1]
-    assert "targeted mutation" in backend.prompts[1]
-    assert "Perform crossover" in backend.prompts[2]
-    assert "Timeout margin" in backend.prompts[2]
-    assert prov["paradigm"] == history[prov["iteration"] - 1]["paradigm"]
-    assert prov["held_out_score"] is not None
-    assert all(name.startswith("ood_") for name in prov["held_out_instances"])
+    assert all("Seed this island" in prompt and "iter-1/solve.py" not in prompt
+               for prompt in backend.prompts[:3])
+    assert "iter-1/solve.py" in backend.prompts[3]
+    assert "targeted mutation" in backend.prompts[3]
+    assert "Timeout margin" in backend.prompts[3]
+    assert backend.parents == [None, None, None, "iter-1", "iter-2", "iter-3"]
     for paradigm, island in archive.islands.items():
         assert len(island.candidates) == 2
         for record in island.candidates:

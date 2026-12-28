@@ -57,7 +57,8 @@ class CandidateRecord:
 
     def rank(self, use_held_out: bool = False) -> tuple:
         """Rank by dev score. The legacy use_held_out argument has no effect."""
-        return dev_rank(self.dev_score, self.public_ok, self.feasible_rate, self.max_wall_ratio, self.iteration)
+        quality = self.metadata.get("dev_utility", self.metadata.get("raw_dev_score", self.dev_score))
+        return dev_rank(quality, self.public_ok, self.feasible_rate, self.max_wall_ratio, self.iteration)
 
 
 @dataclass

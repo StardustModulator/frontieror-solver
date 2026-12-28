@@ -1,0 +1,12 @@
+{
+  "id": "f320a2c0-db03-4fad-a849-608b3f394e63",
+  "status": "pending",
+  "missing_problems": [],
+  "docker_image": "python-3.12",
+  "progress": {
+    "ahead": 1,
+    "instances_done": null,
+    "instances_total": null,
+    "results_in_minutes": 3
+  }
+}

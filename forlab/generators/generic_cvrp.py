@@ -8,14 +8,28 @@ import random
 
 from forlab.generators._common import dist_matrix, n_for, points
 
+_DEMAND_RANGES = {"light": (4, 8), "moderate": (12, 20), "heavy": (35, 49)}
+DEV_AXES = {"load": tuple(_DEMAND_RANGES)}
 
-def generate(seed: int, size: str = "medium") -> dict:
+
+def dev_features(data):
+    mean_load = sum(data["demand"][1:]) / (data["n"] * data["capacity"])
+    return {"load": "light" if mean_load < 0.1 else "heavy" if mean_load >= 0.3 else "moderate"}
+
+
+def generate(seed: int, size: str = "medium", *, development=None) -> dict:
     rng = random.Random(seed)
     n = n_for(size, 200, 5)
     pts = [[50, 50]] + points(rng, n)
-    dem = [0] + [rng.randint(1, 30) for _ in range(n)]
+    load = (development or {}).get("load")
+    bounds = _DEMAND_RANGES[load] if load is not None else (1, 30)
+    dem = [0] + [rng.randint(*bounds) for _ in range(n)]
     cap = 100
     k = -(-sum(dem) // cap) + 2
+    if load is not None:
+        # Aggregate demand alone can underestimate fleet size for indivisible loads.
+        per_route = cap // max(dem)
+        k = max(k, -(-n // per_route))
     return {"name": f"cvrp_s{seed}_{size}", "n": n, "capacity": cap, "num_vehicles": k, "coords": pts,
             "demand": dem, "dist": dist_matrix(pts), "objective": "minimize"}
 

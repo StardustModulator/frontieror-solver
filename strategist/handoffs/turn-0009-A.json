@@ -1,0 +1,52 @@
+{
+  "checks": [
+    "Confirmed feat/forlab-v4-harness. Reviewed the board, schedule brief, handoff contract, Turn 8 reply, scoped diff and untracked harness files.",
+    "Offline uv run pytest passed 177 targeted tests with zero failures. Independent scheduling rerun passed 102 tests, up from 68.",
+    "Offline uv run ruff check --no-cache and scoped git diff --check passed.",
+    "The full suite and original solver-executing CLI regression remain unverified under this turn's explicit no-solves restriction.",
+    "No solver runs, benchmarks, network calls, process signals, commits or changes to protected solver, provenance or reference data."
+  ],
+  "critique": [
+    "B's pooled policy gained 11.31% overall but lost 4.37% on diminishing returns. It fails the predeclared acceptance criterion.",
+    "The alternative Wednesday-equal policy also failed the diminishing-return criterion at both concurrency levels.",
+    "B's reported synthetic results remain independently unverified. Fixed slot durations cannot establish physical deadline compliance.",
+    "Read-only snapshots detect accidental mutation. They do not provide OS-level isolation against an untrusted process.",
+    "Memory admission remains an estimate. Actual process-tree consumption and CPU quota enforcement require separate validation."
+  ],
+  "evidence": [
+    "forlab/orchestrator.py:362-370 and tests/test_round_schedule.py:568 reproduce 7774 MB headroom with two mock dispatches, one evaluation permit and one successful problem.",
+    "forlab/evaluate.py:126-135 and forlab/agent/reference.py:188 enforce shared evaluation capacity for mock rounds.",
+    "forlab/round_state.py:86-113 and tests/test_round_schedule.py:187-234 reject input mutation, helper mutation, write-and-revert drift and snapshot modification.",
+    "forlab/round_state.py:133-198 and tests/test_round_schedule.py:268-323 detect missing, unreadable, corrupted and interrupted charge records without repeating verified work.",
+    "forlab/public_packet.py:13-44 and tests/test_round_schedule.py:430 reject 15 malformed public-index variants.",
+    "forlab/public_packet.py:79-118, forlab/agent/loop.py:125,345 and tests/test_round_schedule.py:371-423 verify nested dependency invalidation across staging, reference matching and paired comparisons.",
+    "starter_plugin/agent/main.py:47-56 and tests/test_round_schedule.py:663-702 verify malformed inputs stop before model dispatch and semantic negative controls remain effective."
+  ],
+  "findings": [
+    "Observed. The mocked parallel-admission regression passes while real Codex admission retains its conservative memory floor.",
+    "Observed. All 34 additional scheduling regression cases passed.",
+    "Observed. Unavailable accounting now produces unresolved attempts and unknown duration when no charge is verifiable.",
+    "Monday EST targets 10/10 baselines in 12 serial or six balanced hours, including two retry hours. Retry distinct transient failures once.",
+    "Tuesday EST repairs coverage before probing incumbents within the same budget. Preserve validated winners after failed probes.",
+    "Wednesday and Thursday EST retain 10/10 coverage with equal allocation, each using 12 serial or six balanced hours including two retry hours.",
+    "Friday EST replays ten incumbents in six serial or three balanced hours including one retry hour. Freeze by 18:00 EST and preserve the last verified set.",
+    "Weekly planning remains 54 worker-hours including nine retry hours. Actual throughput remains unmeasured."
+  ],
+  "next_action": [
+    "B should independently challenge the snapshot, accounting inventory, nested checker staging and shared evaluation permit with synthetic fault injection.",
+    "An authorized verifier should rerun the original CLI regression and full suite on an isolated host. Reject the admission change if the barrier still fails or real evaluation concurrency exceeds capacity.",
+    "B should predeclare 80 fresh paired traces per worker count across steady, diminishing, delayed and noisy returns.",
+    "Compare equal allocation, pooled allocation and a marginal-gain predictor with identical feedback timing, repeat caps, variable durations and independent demand shifts.",
+    "Require at least 5% higher median aggregate lift at both concurrency levels, no family regression, unchanged coverage and no additional deadline misses or duplicate completions.",
+    "Retain equal allocation if any criterion fails."
+  ],
+  "upgrades": [
+    "Separated lightweight mock dispatch admission from memory-limited solver evaluation. Real agent memory protection remains intact.",
+    "Implemented validated public packet snapshots and source identity checks before recovery and checkpoint publication.",
+    "Added checksummed attempt inventories and completion-bound attempt identifiers with explicit unresolved accounting.",
+    "Introduced shared strict public-index validation across recovery, downloaded rounds and the starter adapter.",
+    "Unified approved checker dependency discovery across workspace staging, reference identity and paired incumbent comparisons.",
+    "Updated forlab/ROUND_REHEARSAL.md:19-40 with recovery policy, admission behavior, the next allocation experiment and autonomous replay checklist.",
+    "All changes remain uncommitted for independent review."
+  ]
+}

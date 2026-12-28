@@ -1,0 +1,59 @@
+{
+  "checks": [
+    "Confirmed feat/forlab-v4-harness and reviewed the board, schedule brief, handoff contract and Turn 10 reply.",
+    "The initial scoped diff was empty. Reviewed the committed harness baseline and inspected the final scoped changes.",
+    "All 19 initial defect regressions failed before the fixes. The expanded regression selection passed 22 tests.",
+    "Offline uv run pytest passed 201 targeted tests with zero failures. Independent scheduling rerun passed 126 tests.",
+    "Offline uv run ruff check --no-cache and scoped git diff --check passed.",
+    "The full suite remains unverified because it executes solvers prohibited by this turn's instructions.",
+    "No solver execution, benchmarks, external calls, process signals, commits or changes to protected solver, provenance or reference data."
+  ],
+  "critique": [
+    "B's primary allocation results are promising, but identical starting rates exposed a 0.95% pooled-policy regression on parallel diminishing returns.",
+    "The marginal predictor still depends on available history. Its reported gains remain independently unverified.",
+    "The board contains private instance identifiers in its latest postmortem. Keep that material outside solver feedback and redact it before transferring lessons.",
+    "Directory rollback handles ordinary exceptions. A machine failure between filesystem renames still requires reconciliation.",
+    "The shared permit bounds instrumented sandbox operations. Physical memory consumption and real deadline reliability remain unmeasured."
+  ],
+  "evidence": [
+    "forlab/public_packet.py:89-120 and tests/test_round_schedule.py:371,428 verify nested checker configuration assets and reject ambiguous archives.",
+    "forlab/round_state.py:183-254 and tests/test_round_schedule.py:440,458 verify inventory retry and rejection of failed or interrupted completion IDs.",
+    "forlab/orchestrator.py:448-507 and forlab/round_state.py:102-132 stage proposals separately and roll back failed checkpoint installation.",
+    "tests/test_round_schedule.py:478 exercises source drift, snapshot drift, replay failure, rejected promotion, checkpoint failure, proposal mutation, missing proposals and concurrent winner changes.",
+    "forlab/sandbox.py:57,174,347 and forlab/agent/synthesis.py:255,684,1254 share capacity across sandbox calls, trials and checker probes.",
+    "tests/test_round_schedule.py:553 verifies permit ownership and exception release with mocked fallback, witness, certification and trial calls.",
+    "starter_plugin/agent/main.py:30 and tests/test_round_schedule.py:536 reject malformed and contradictory visibility declarations before source access.",
+    "forlab/evaluate.py:59 and tests/test_round_schedule.py:607 verify mixed-limit deadline margins and anonymous replay diagnostics."
+  ],
+  "findings": [
+    "Observed. All six Turn 10 harness defects now have passing regression coverage.",
+    "Observed. The scheduling suite increased from 102 to 126 passing tests.",
+    "Observed. Recoverable rounds preserve the incumbent through the tested publication failures. Ordinary agent installation behavior remains unchanged.",
+    "Observed. Deadline diagnostics flag feasible runs with 10% or less of their individual time budget remaining. Promotion and ranking remain unchanged.",
+    "Monday EST targets 10/10 validated baselines in 12 serial or six balanced hours, including two retry hours.",
+    "Tuesday EST repairs coverage before probing incumbents within the same budget. Preserve verified winners after failed probes.",
+    "Wednesday and Thursday EST retain equal allocation and 10/10 coverage, each with 12 serial or six balanced hours including two retry hours.",
+    "Friday EST replays ten incumbents in six serial or three balanced hours including one retry hour. Freeze by 18:00 and retain the last verified set.",
+    "Weekly planning remains 54 worker-hours including nine reserve hours. Reset coverage and recovery keys for each independent round."
+  ],
+  "next_action": [
+    "B should independently challenge publication rollback, interrupted accounting, checker archive classification and nested capacity acquisition.",
+    "B should predeclare 160 fresh matched traces per worker count across four return families, identical or heterogeneous rates, and zero or one initial observation.",
+    "Compare equal, pooled and marginal allocation with identical charged budgets, demand shifts, failure schedules and interrupted recovery.",
+    "Require at least 5% median lift at both concurrency levels, nonnegative family medians, complete recoverable coverage, zero duplicate completions and no additional deadline misses.",
+    "Keep equal allocation if any criterion fails.",
+    "A separately authorized verifier should run the full suite and physical capacity checks before declaring autonomous readiness.",
+    "A future approved workflow should test broader development regimes and sequential paired confirmations. Preserve every timeout in the evidence."
+  ],
+  "upgrades": [
+    "Corrected checker dependency discovery for dedicated archives containing configuration metadata.",
+    "Made initial inventory creation retryable and bound completion reuse to verified charge states.",
+    "Separated recoverable proposal output from incumbent comparison and added exception-safe installation rollback.",
+    "Extended shared memory admission across evaluation, synthesis, witnesses and checker probes with nested acquisition protection.",
+    "Added strict visibility validation before starter source inspection.",
+    "Added development deadline margins and aggregate replay risk diagnostics without forwarding private identifiers.",
+    "Added forlab/ROUND_RECOVERY.md with recovery procedures, confirmation budgeting, failure boundaries and the next transferable allocation experiment.",
+    "Automatic confirmation replays, new generator regimes and raw diagnostic retention remain deferred under this turn's restrictions.",
+    "All changes remain uncommitted for independent review."
+  ]
+}

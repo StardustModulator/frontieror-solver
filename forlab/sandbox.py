@@ -11,7 +11,9 @@ Limits (see docs/refs/docs_main_submission-format.md, "Sandbox limits"):
   over-counts reserved-but-untouched memory (thread stacks, allocator arenas), so this is a conservative
   approximation of the sandbox's 4 GB RSS cgroup limit; disable it with mem_mode="rss" if a solver trips it while
   its RSS is small. (2) The RSS of the whole process tree is polled every 50 ms; above the limit the group is killed
-  -> status "memory".
+  -> status "memory". On Linux also check the child's exit high-water mark when it exceeds the
+  launcher's RSS at fork. Smaller peaks may be inherited. Neither measure can reconstruct the
+  whole tree's simultaneous peak between samples.
 - CPU: pinned to 2 cores with taskset/sched_setaffinity when possible; OMP_NUM_THREADS=2 etc.
 - Files: RLIMIT_NOFILE 1024, no core dumps. The process/thread limit (256) is not enforced: RLIMIT_NPROC is per
   user and would break other work on a shared box.
@@ -31,7 +33,10 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -45,6 +50,85 @@ SOLUTION_MAX_BYTES = 16 * 1024 * 1024
 TMP_MAX_BYTES = 64 * 1024 * 1024
 NOFILE = 1024
 POLL_S = 0.05
+
+# Per-round capacity is shared by the agent, probe and evaluation paths. A nested
+# checker in a trial already owns its caller's permit, including with a one-slot pool.
+round_memory = ContextVar("round_memory", default=None)
+_lease_owner = ContextVar("lease_owner", default=None)
+
+
+class RoundCapacity:
+    """A round may reserve all its evaluation slots for an isolated comparison."""
+
+    def __init__(self, slots: int):
+        self.slots = slots
+        self._pool = threading.BoundedSemaphore(slots)
+        self._entry = threading.Lock()
+
+    def acquire(self, blocking=True):
+        if not self._entry.acquire(blocking):
+            return False
+        try:
+            return self._pool.acquire(blocking)
+        finally:
+            self._entry.release()
+
+    def release(self):
+        self._pool.release()
+
+    def __enter__(self):
+        self.acquire()
+        return self
+
+    def __exit__(self, *_):
+        self.release()
+
+    @contextmanager
+    def exclusive(self):
+        with self._entry:
+            held = 0
+            try:
+                for _ in range(self.slots):
+                    self._pool.acquire()
+                    held += 1
+                yield
+            finally:
+                for _ in range(held):
+                    self._pool.release()
+
+
+def inside_lease():
+    return _lease_owner.get() is not None
+
+
+@contextmanager
+def exclusive_evaluations():
+    pool = round_memory.get()
+    if inside_lease():
+        raise RuntimeError("Cannot upgrade an active evaluation lease")
+    if pool is None:
+        yield
+        return
+    with pool.exclusive() if isinstance(pool, RoundCapacity) else pool:
+        token = _lease_owner.set(pool)
+        try:
+            yield
+        finally:
+            _lease_owner.reset(token)
+
+
+@contextmanager
+def memory_lease(capacity=None):
+    pool = round_memory.get() if capacity is None else capacity
+    if pool is None or pool is _lease_owner.get():
+        yield
+        return
+    with pool:
+        token = _lease_owner.set(pool)
+        try:
+            yield
+        finally:
+            _lease_owner.reset(token)
 
 
 @dataclass
@@ -76,6 +160,8 @@ def _make_writable(path: Path) -> None:
         return
     for p in [path, *path.rglob("*")]:
         try:
+            if p.is_symlink():
+                continue
             p.chmod(p.stat().st_mode | stat.S_IWUSR | stat.S_IRUSR | (stat.S_IXUSR if p.is_dir() else 0))
         except OSError:
             pass
@@ -91,9 +177,13 @@ def _tree_rss_mb(pid: int) -> float:
         return 0.0
     try:
         proc = psutil.Process(pid)
-        procs = [proc, *proc.children(recursive=True)]
     except psutil.Error:
         return 0.0
+    procs = [proc]
+    try:
+        procs.extend(proc.children(recursive=True))
+    except psutil.Error:
+        pass  # A vanished descendant must not erase the parent's observation.
     total = 0
     for p in procs:
         try:
@@ -101,6 +191,31 @@ def _tree_rss_mb(pid: int) -> float:
         except psutil.Error:
             pass
     return total / (1024 * 1024)
+
+
+def _launcher_rss_mb() -> float:
+    """Estimate the pre-exec RSS that Linux can include in a child's wait4 result."""
+    if psutil is not None:
+        try:
+            return psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024)
+        except psutil.Error:
+            pass
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+
+
+def _poll_memory(proc: subprocess.Popen, monitor: bool, launcher_mb: float) -> tuple[int | None, float]:
+    """Reap only this Popen child. Linux wait4 reports KiB even after the last live poll."""
+    if not monitor or not sys.platform.startswith("linux") or not hasattr(os, "wait4"):
+        return proc.poll(), 0.0
+    # This loop exclusively owns the child. Polling first would discard its rusage.
+    pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
+    if not pid:
+        return None, 0.0
+    proc.returncode = os.waitstatus_to_exitcode(status)
+    peak = usage.ru_maxrss / 1024
+    # This is a maximum across exec, not a sum. Never subtract the parent
+    # footprint or discount a live post-exec observation.
+    return proc.returncode, peak if peak > launcher_mb else 0.0
 
 
 def _kill_group(pgid: int) -> None:
@@ -151,6 +266,7 @@ def sandbox_env(slug: str, time_limit: int, home: Path, python: str) -> dict[str
     return env
 
 
+@memory_lease()
 def run_algorithm(
     algo_dir: Path,
     slug: str,
@@ -208,7 +324,9 @@ def run_algorithm(
     tmp_bytes = 0
     status, message = "ok", ""
     start = time.monotonic()
+    check_rss = mem_mode in ("both", "rss")
     with open(log_path, "wb") as logf:
+        launcher_mb = _launcher_rss_mb() if check_rss and sys.platform.startswith("linux") else 0.0
         try:
             proc = subprocess.Popen(cmd, cwd=alg, env=env, stdin=subprocess.DEVNULL, stdout=logf,
                                     stderr=subprocess.STDOUT, preexec_fn=preexec)
@@ -216,10 +334,12 @@ def run_algorithm(
             return RunResult("start_error", f"Could not start the command: {e}", 0.0, 0.0, None, "", None)
         pgid = proc.pid
         deadline = start + time_limit
-        check_rss = mem_mode in ("both", "rss") and psutil is not None
         while True:
-            rc = proc.poll()
+            rc, exit_peak = _poll_memory(proc, check_rss, launcher_mb)
             if rc is not None:
+                peak = max(peak, exit_peak)
+                if exit_peak > memory_mb:
+                    status, message = "memory", f"Exit peak exceeded the memory limit ({memory_mb} MB)"
                 break
             tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
             if tmp_bytes > TMP_MAX_BYTES:
@@ -236,7 +356,7 @@ def run_algorithm(
                     proc.wait()
                     break
             if now >= deadline:
-                status, message = "timeout", f"Time limit exceeded ({int(time_limit)} s)"
+                status = "timeout"
                 _kill_group(pgid)
                 proc.wait()
                 break
@@ -249,7 +369,11 @@ def run_algorithm(
 
     # A fast solver can finish between polls, even with a valid solution already written.
     tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
-    if tmp_bytes > TMP_MAX_BYTES:
+    # The first poll after the deadline may already have reaped a successful child.
+    # Judge the same wall time we report, against the official (unreserved) limit.
+    if status == "timeout" or wall > time_limit:
+        status, message = "timeout", f"Time limit exceeded ({int(time_limit)} s)"
+    elif tmp_bytes > TMP_MAX_BYTES:
         status, message = "tmp_limit", f"/tmp usage of {tmp_bytes} bytes exceeded the 64 MiB limit"
     if status == "ok":
         if rc != 0:
@@ -323,6 +447,7 @@ def _read_verdict(raw: str, objective: float) -> CheckResult:
     return CheckResult("feasible", True, [], float(computed), "")
 
 
+@memory_lease()
 def run_checker(checker: Path, instance_path: Path, solution_path: Path, python: str | None = None,
                 timeout: float = 600, result_path: Path | None = None) -> CheckResult:
     """Run feasibility_check.py. An explicit result_path must be new, never an old verdict."""

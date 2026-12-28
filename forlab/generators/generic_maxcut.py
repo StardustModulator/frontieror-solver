@@ -7,18 +7,34 @@ import random
 
 from forlab.generators._common import n_for
 
+DEV_AXES = {"edges_per_node": (2, 4, 8), "weight_bias": ("negative", "balanced", "positive")}
 
-def generate(seed: int, size: str = "medium") -> dict:
+
+def dev_features(data):
+    edges = data["edges"]
+    positive = sum(w > 0 for _, _, w in edges) / len(edges)
+    return {"edges_per_node": len(edges) // data["n"],
+            "weight_bias": "negative" if positive < 0.35 else "positive" if positive > 0.65 else "balanced"}
+
+
+def generate(seed: int, size: str = "medium", *, development=None) -> dict:
     rng = random.Random(seed)
     n = n_for(size, 800, 6)
-    m = n * 4
+    degree = (development or {}).get("edges_per_node", 4)
+    if degree not in DEV_AXES["edges_per_node"] or degree * 2 >= n:
+        raise ValueError("Invalid edge count for graph size")
+    m = n * degree
     edges = set()
     while len(edges) < m:
         u, v = rng.sample(range(n), 2)
         edges.add((min(u, v), max(u, v)))
-    return {"name": f"maxcut_s{seed}_{size}", "n": n,
-            "edges": [[u, v, rng.choice([-1, 1]) * rng.randint(1, 10)] for u, v in sorted(edges)],
-            "objective": "maximize"}
+    weighted = [[u, v, rng.choice([-1, 1]) * rng.randint(1, 10)] for u, v in sorted(edges)]
+    if development and "weight_bias" in development:
+        fraction = {"negative": 0.2, "balanced": 0.5, "positive": 0.8}[development["weight_bias"]]
+        positive = set(rng.sample(range(m), round(fraction * m)))
+        for i, edge in enumerate(weighted):
+            edge[2] = abs(edge[2]) * (1 if i in positive else -1)
+    return {"name": f"maxcut_s{seed}_{size}", "n": n, "edges": weighted, "objective": "maximize"}
 
 
 def evaluate(inst, sol):

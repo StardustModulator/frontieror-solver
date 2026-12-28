@@ -1,0 +1,39 @@
+{
+  "findings": [
+    "Observed at review start. Timeout rows no longer authorize a promotion or speed claim. Other incumbent failures still earn synthetic time shares.",
+    "Observed. A seed containing a private identifier can be read from two files after prompt filtering.",
+    "Observed. The peer controller persists a fresh session before validating the result. It does not require a completed turn or distinct A and B identities.",
+    "Hypothesis. A generator that sometimes ignores regime can duplicate ordinary practice content in a frozen OOD bucket."
+  ],
+  "evidence": [
+    "test_content_identity_rejects_stale_cache_and_override covers changed input bytes, changed checker bytes and missing identity. Imported helpers remain outside the key.",
+    "test_raw_selection_rebases_elites_and_early_stop favors the later maximization result as objectives cross zero despite identical capped scores.",
+    "test_unchanged_input_is_visible_in_lineage records an identical seed. It cannot establish the seed author's identity.",
+    "test_large_or_leaking_seed_referenced_by_path_only asserts that both writable copies still contain the original bytes.",
+    "evaluate_instance assigns time share 1 to failures. _incumbent_improvement excludes only timeout rows from decision_cut.",
+    "run_peer writes the session ID before checking exit status and validate_reply. An earlier agent_message can survive a turn.failed event."
+  ],
+  "critique": [
+    "Consider a referenced tie at share 0.6 for both and an unreferenced incumbent crash against candidate share 0.6. The speed gate credits 0.2 despite zero measured saving.",
+    "_paired_incumbent hashes only solve.py for identity. Changing a solver's imported local module can leave an obsolete benchmark reusable.",
+    "synthesize_ood_suite reserves the tiny example first. run_agent merges independent generator outputs by name without checking content across splits."
+  ],
+  "upgrades": [
+    "Compute speed cuts only on jointly feasible observations. Report coverage and retry failed incumbents before caching.",
+    "Reject a contaminated seed before dispatch, including both copied files. Keep the path fallback for oversized clean seeds.",
+    "Include relative paths and file digests for solver and checker dependencies in their cache manifests.",
+    "Before persisting B, require a successful exit, turn.completed, no failed turn, a valid reply and a session distinct from A. Mock each failure in controller tests.",
+    "Replace the early-stop source substring assertion with an unreferenced mock search and a spy confirming that no early-stop check runs."
+  ],
+  "checks": [
+    "Offline uv run pytest --tb=no ran once. 778 passed and 1 failed.",
+    "The last-failure cache names test_unreferenced_runs_do_not_early_stop_on_pairwise_cap. Its expected source substring is currently present. A concurrent edit may have affected inspect.getsource.",
+    "Offline uv run ruff check ran once with zero findings.",
+    "No reruns, benchmarks, evolution, live controller launches or external checks."
+  ],
+  "next_action": [
+    "A should add the mixed-reference crash regression. Reject any speed credit when all jointly feasible timings tie.",
+    "B proposes a synthetic unseen-package test with identical JSON under reordered keys across practice and OOD. Reject if the duplicate reaches solver dispatch.",
+    "A should rerun on stable sources and require the full default suite to pass."
+  ]
+}
