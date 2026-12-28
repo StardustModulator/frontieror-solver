@@ -21,7 +21,7 @@ import warnings
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-from forlab import generators, paths
+from forlab import generators, paths, timing
 from forlab.agent import confirmation, difficulty, prompts, reference, regimes, synthesis
 from forlab.agent.backends import (
     CLAUDE_EFFORT,
@@ -44,6 +44,7 @@ from forlab.evaluate import (
     private_evaluation,
     restore_private_details,
 )
+from forlab.generators import inventory_tree
 from forlab.pack import SKIP_NAMES, SKIP_SUFFIXES, SLUG_RE, collect
 from forlab.problems import Instance, Problem, load_problem
 from forlab.public_packet import stage_checker
@@ -217,7 +218,10 @@ def _previous_case_digests(runs_root: Path, slug: str) -> tuple[set[bytes], set[
     private = runs_root / ".evaluation-private" / slug
     indexed = set()
     try:
-        for record in private.glob("*/case-digests.json"):
+        retired = runs_root / ".timing-private" / slug
+        for record in (*private.glob("*/case-digests.json"), *retired.glob("*/case-digests.json")):
+            if record.is_symlink() or record.parent.is_symlink():
+                raise ValueError
             data = json.loads(record.read_bytes())
             for key, target in (("practice", practice), ("held", held)):
                 if not isinstance(data[key], list):
@@ -228,6 +232,12 @@ def _previous_case_digests(runs_root: Path, slug: str) -> tuple[set[bytes], set[
                         raise ValueError
                     target.add(digest)
             indexed.add(record.parent.name)
+        if slug == "stocksim2026":
+            # Only sealed digest manifests are authorized for this suite.
+            if any(run.is_dir() and run.name not in indexed for folder in (private, runs_root / slug)
+                   for run in folder.glob("*")):
+                raise ValueError("Missing case digest manifest")
+            return practice, held
         for run in (runs_root / slug).glob("*"):
             if run.name not in indexed:
                 practice.update(_case_digest(p) for p in (run / "practice").glob("*.json") if not p.is_symlink())
@@ -836,7 +846,7 @@ def _write_archive(candidates: dict[str, _Candidate], cfg: AgentConfig, workdir:
     return archive
 
 
-SEED_NOTE = "- `seed/solve.py`: the original incumbent for this run\n"
+SEED_NOTE = "- `seed/solve.py`: the primary seed for this run\n"
 
 
 def _task(problem: Problem, cfg: AgentConfig, workdir: Path, public: list[Instance]) -> str:
@@ -1003,12 +1013,16 @@ def _fresh_island(backend, prompt, workdir, log_path, *, sources=None, **kwargs)
             for key, snapshot in sources.items():
                 _copy_solver(snapshot, clean / key)
             _copy_solver(clean / next(iter(sources)), clean / "candidate")
-            if "donor2" in sources:
+            if "donor2" in sources or "partner" in sources:
                 for key in sources:
                     _make_readonly(clean / key)
         else:
             (clean / "candidate").mkdir()
         result = _run_solver(backend, prompt, clean, log_path, sources=sources, **kwargs)
+        if sources and "partner" in sources:
+            for key, original in sources.items():
+                if _package_sha256(clean / key) != _package_sha256(original):
+                    raise ValueError("Parent changed during paired generation")
         if result.ok and (clean / "candidate" / "solve.py").is_file():
             _copy_solver(clean / "candidate", clean / "export")
             shutil.copytree(clean / "export", workdir / "candidate", dirs_exist_ok=True)
@@ -1017,7 +1031,8 @@ def _fresh_island(backend, prompt, workdir, log_path, *, sources=None, **kwargs)
 
 def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts: Path, task: str, direction: str,
             evaluate, dev: list[Instance], *, panel=None, bounds=None,
-            timeout_root: Path | None = None) -> tuple[list[dict], dict[str, _Candidate], str | None]:
+            timeout_root: Path | None = None, explicit_pair: bool | None = None,
+            incumbent_hash: str | None = None) -> tuple[list[dict], dict[str, _Candidate], str | None]:
     history: list[dict] = []
     candidates: dict[str, _Candidate] = {}
     stopped = None
@@ -1062,12 +1077,27 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
                 c.entry["paired_dev"] = panel.comparison(c.dev)
         return score_only
 
+    if explicit_pair is None:
+        explicit_pair = bool(cfg.evolutionary and cfg.seed_from and cfg.partner_from and not cfg.donor_from)
+    if explicit_pair and seed is None:
+        raise ValueError("Explicit paired search requires a clean seed")
     if cfg.donor_from is not None and seed is None:
         raise ValueError("--donor-from requires a clean incumbent seed")
+    partner_hash = None
     for name, folder in (("partner", cfg.partner_from), ("donor2", cfg.donor_from)):
         if folder is None:
             continue
         partner = _stage_partner(Path(folder), artifacts, backend.held_out_names, name=name)
+        if explicit_pair:
+            seed_hash = _package_sha256(frozen_seed)
+            if seed_hash != _package_sha256(Path(cfg.seed_from)):
+                raise ValueError("Incomplete or changed seed package")
+            partner_hash = _package_sha256(partner)
+            if partner_hash != _package_sha256(Path(folder)):
+                raise ValueError("Incomplete or changed partner package")
+            if incumbent_hash and incumbent_hash not in (partner_hash, seed_hash):
+                raise ValueError("Neither explicit parent matches the measured incumbent")
+            explicit_pair = partner_hash != seed_hash
         entry = {"iteration": 0, "generation": 0, "paradigm": PARADIGMS[0], "backend": "external",
                  "parent_ids": [], "solve_py_sha256": sha256_file(partner / "solve.py"),
                  "helper_sha256": _helper_hashes(partner)}
@@ -1084,6 +1114,8 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         cooperation = ()
         if hybrid:
             cooperation = ("seed", "partner", "donor2")
+        elif it == 1 and explicit_pair:
+            cooperation = ("seed", "partner")
         elif cfg.evolutionary and panel:
             if it == 1 and cfg.partner_from is not None:
                 match = panel.complement(candidates, seed_digest)
@@ -1128,7 +1160,11 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
                 if measured:
                     reflection = reflection + "\n" + measured if parents else measured
             base = task.replace(SEED_NOTE, "") if fresh else task
+            if explicit_pair and not (it == 1 and cooperation):
+                base = base.partition("## Additional development guidance")[0].replace(SEED_NOTE, "")
             prompt = prompts.build_evolution_prompt(parents, reflection, paradigm, formulation=cfg.formulation,
+                                                    partner_is_incumbent=bool(it == 1 and explicit_pair and incumbent_hash
+                                                                              and partner_hash == incumbent_hash),
                                                     base_prompt=base, warm_start=seeded, cooperative=bool(cooperation))
             entry.update(paradigm=paradigm, parent_ids=[p.id for p in parents], fresh_start=fresh)
             # Start from the selected elite, never from an unrelated island's last edit or session.
@@ -1152,6 +1188,8 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         t0 = time.monotonic()
         log_path = workdir / f"agent-{it}.log"
         sources = {k: frozen_seed if k == "seed" else candidates[k].snapshot for k in entry["parent_ids"]}
+        if it == 1 and explicit_pair:
+            entry["parent_package_sha256"] = {k: _package_sha256(v) for k, v in sources.items()}
         timeout_dir = timeout_root / f"iter-{it}"
         call = _fresh_island if cooperation or (fresh and it > 1) else _run_solver
         res = call(backend, request, workdir, log_path, sources=sources, entry=entry,
@@ -1292,6 +1330,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     target_root = cfg.out_root or paths.ALGORITHMS
     incumbent_root = cfg.incumbent_root or target_root
     incumbent = incumbent_root / slug
+    explicit_pair = bool(cfg.evolutionary and cfg.seed_from and cfg.partner_from and not cfg.donor_from)
     seed_from = cfg.seed_from
     if seed_from is None and cfg.warm_start and (incumbent / "solve.py").is_file():
         seed_from = str(incumbent)
@@ -1318,6 +1357,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
     if temp_root.is_relative_to(paths.ROOT.resolve()):
         temp_root = Path("/tmp")
     with (
+        timing.private_timing(runs_root / ".timing-private" / slug / stamp) as measurements,
         tempfile.TemporaryDirectory(prefix=f"forlab-work-{slug}-", dir=temp_root) as workspace,
         tempfile.TemporaryDirectory(prefix="forlab-frozen-", dir=temp_root) as tmp,
     ):
@@ -1364,6 +1404,13 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             # Always supplement with the 5-bucket adversarial OOD suite, including when
             # the ordinary generator succeeded and for all built-in problems.
             if cfg.ood_fallback:
+                inventory_options = {}
+                if slug == "stocksim2026":
+                    large_names = {case.name for case in practice if case.size == "large"}
+                    sizes = [inventory_tree.ORDINARY] + [
+                        inventory_tree.shape(json.loads(c.path.read_bytes())) for c in extra_dev if c.name in large_names]
+                    inventory_options["inventory_baseline"] = inventory_tree.Shape(
+                        max(s.days for s in sizes), max(s.items for s in sizes))
                 suite = synthesis.synthesize_ood_suite(
                     problem,
                     private / "ood_synthesis",
@@ -1376,7 +1423,14 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                     reserved_digests=generated_digests,
                     previous_digests=previous,
                     expand_development=nagy_stress,
+                    **inventory_options,
                 )
+                if slug == "stocksim2026":
+                    names = suite.buckets.get("scale_up", [])
+                    if ("scale_up" in suite.unavailable_buckets or len(set(names)) != 2
+                            or any(sum(c.name in names for c in group) != 1 for group in (suite.dev, suite.held_out))):
+                        raise synthesis.SynthesisError("Missing certified inventory scale_up pair")
+                    _save_case_digests(measurements.root, dev + extra_dev + suite.dev, held + extra_held + suite.held_out)
                 if nagy_stress:
                     suite_names = expanded_names + [i.name for i in suite.dev + suite.held_out]
                     if len(set(suite_names)) != len(suite_names):
@@ -1433,6 +1487,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             frozen_refs = {}
         else:
             panel = None
+            incumbent_hash = None
 
             def evaluate(snapshot: Path, instances: list[Instance], *, serial=False) -> list[InstanceEval]:
                 practice_rows = [i for i in instances if not i.public] if panel and not serial else []
@@ -1441,10 +1496,15 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 bound = reference.matching_overrides(frozen_refs, instances, checker)
                 if len(bound) != sum(i.name in frozen_refs for i in instances):
                     raise ValueError("Frozen reference inputs changed during search")
-                rows = evaluate_problem(snapshot, problem, instances, time_limit=requested_time_limit,
-                                        public=[i.name for i in public], jobs=1 if serial else cfg.jobs,
-                                        skip_after_public_failure=False, checker=checker,
-                                        **({"profile": True} if practice_rows else {}))
+                labels = {} if timing.tags() else {
+                    "phase": "calibration" if serial else "development",
+                    "side": {"comparison": "incumbent", "partner": "partner", "donor2": "donor2"}.get(
+                        snapshot.name, "candidate")}
+                with timing.label(**labels):
+                    rows = evaluate_problem(snapshot, problem, instances, time_limit=requested_time_limit,
+                                            public=[i.name for i in public], jobs=1 if serial else cfg.jobs,
+                                            skip_after_public_failure=False, checker=checker,
+                                            **({"profile": True} if practice_rows else {}))
                 if practice_rows:
                     panel.verify(practice_rows)
                 if bound:
@@ -1467,6 +1527,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                         large_examples, stress=cfg.ood_fallback):
                     if case.name in checked.held_out_names or case.name in families:
                         raise ValueError("Development expansion name collision")
+                    if slug == "stocksim2026" and family == "stress/scale_up":
+                        family = "stress/width"  # Fixed-depth calibration is a separate control.
                     families[case.name] = family
                     dev.append(case)
                 initial, offers = difficulty.calibration_plan(
@@ -1478,10 +1540,16 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 incumbent_helpers = {}
                 comparison = incumbent
                 if cfg.partner_from is not None and not (incumbent / "solve.py").is_file():
+                    if explicit_pair and slug == "stocksim2026":
+                        raise ValueError("Cannot verify the inventory incumbent partner")
                     comparison = workdir / "seed"
                 if (comparison / "solve.py").is_file():
                     fixed = private / "comparison"
                     _copy_solver(comparison, fixed)
+                    if explicit_pair and comparison == incumbent:
+                        incumbent_hash = _package_sha256(fixed)
+                        if slug == "stocksim2026" and _package_sha256(Path(cfg.partner_from)) != incumbent_hash:
+                            raise ValueError("Explicit inventory partner differs from the incumbent")
                     # Require the exact measured package, including any seed helpers.
                     if ((workdir / "seed/solve.py").is_file()
                             and _package_sha256(fixed) == _package_sha256(workdir / "seed")):
@@ -1498,7 +1566,8 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
             search_cases = public + dev
             history, candidates, stopped = _search(cfg, checked, workdir, artifacts, task, problem.direction,
                                                    evaluate, search_cases, panel=panel, bounds=frozen_refs,
-                                                   timeout_root=timeout_root)
+                                                   timeout_root=timeout_root, explicit_pair=explicit_pair,
+                                                   incumbent_hash=incumbent_hash)
             dev = search_cases[len(public):]
 
         # A development donor is never eligible for confirmation, even if every model call failed.
@@ -1529,11 +1598,11 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         suite_hash = held_suite_sha256(held, cfg.split_seed)
         calls = 0
 
-        def measure(snapshot, instances):
+        def measure(snapshot, instances, kind="initial"):
             nonlocal calls
             calls += 1
             side = "candidate" if snapshot == best.snapshot else "incumbent"
-            with private_evaluation(evidence / f"{calls:04d}-{side}"):
+            with timing.label(phase=kind, side=side, batch=calls), private_evaluation(evidence / f"{calls:04d}-{side}"):
                 return evaluate(snapshot, instances, serial=True)
 
         held_rows = measure(best.snapshot, held) if held else []
@@ -1543,7 +1612,7 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
         initial = _paired_rows(paired, held_rows) if paired else None
         held_rows, confirmed, review = confirmation.confirm(
             held, held_rows, initial, problem.direction, policy,
-            lambda side, case: measure(best.snapshot if side == "candidate" else incumbent, [case]),
+            lambda side, case: measure(best.snapshot if side == "candidate" else incumbent, [case], "confirmation"),
             evidence, variable=confirmation.unstable(history, winner, near_limit=policy.near_limit))
         if paired and confirmed:
             paired = {**paired, "rows": [r.to_dict() for r in confirmed]}

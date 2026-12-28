@@ -317,7 +317,8 @@ def main(argv=None):
         sp.add_argument("--agent-timeout", type=int, default=2400, help="seconds per agent call")
         sp.add_argument("--seed-from", help="folder whose solve.py takes priority over the incumbent")
         sp.add_argument("--partner-from", metavar="PATH",
-                        help="solver folder to evaluate on development cases for evolutionary cooperation")
+                        help="development partner. With an explicit --seed-from, supply both distinct packages "
+                             "on the first evolutionary call")
         sp.add_argument("--donor-from", metavar="PATH",
                         help="second development solver for a first evolutionary island with the seed and --partner-from")
         sp.add_argument("--guidance-file", type=Path, metavar="PATH",

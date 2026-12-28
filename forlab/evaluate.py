@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import json
 import math
 import os
@@ -16,7 +17,7 @@ from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from forlab import paths
+from forlab import paths, timing
 from forlab.agent.synthesis import synthesize_self_checker
 from forlab.problems import Instance, Problem, generated_instances, load_problem
 from forlab.sandbox import inside_lease, memory_lease, rmtree, round_memory, run_algorithm, run_checker, solver_budget
@@ -37,7 +38,10 @@ def private_evaluation(root: Path):
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     token = _private_root.set(root)
     try:
-        yield
+        with ExitStack() as stack:
+            if timing.current_session() is None:
+                stack.enter_context(timing.private_timing(root / ".timing-private"))
+            yield
     finally:
         _private_root.reset(token)
 
@@ -75,7 +79,8 @@ def _capture(directory: Path | None):
     finally:
         if work.exists():
             try:
-                _move_work(work, directory / "work")
+                with timing.phase("capture"):
+                    _move_work(work, directory / "work")
             except BaseException as exc:
                 exc.add_note(f"Capture failed. Recover the source from {work}")
                 raise
@@ -183,6 +188,61 @@ def practice_profile(work: Path, limit: int) -> str:
         return ""
 
 
+
+def first_legal_write(run, checker: Path | None, instance_path: Path, evidence_dir: Path | None,
+                      python: str | None = None) -> dict:
+    """Time from launch to the first written solution that the official checker accepts.
+
+    Every observed write is checked in order, so a later rewrite cannot hide an earlier legal
+    solution, and an early illegal write is not counted. The result is stored only in private
+    evidence; solver feedback never receives it.
+    """
+    record = {"observed": bool(getattr(run, "writes_observed", False)),
+              "truncated": bool(getattr(run, "writes_truncated", False)),
+              "writes": 0, "first_write_s": None, "first_legal_s": None, "first_legal_objective": None,
+              "checked": 0}
+    record["complete"] = record["observed"] and not record["truncated"]
+    cutoff = time.monotonic() + timing.POLICY["first_legal_budget_s"]
+    start = getattr(run, "writes_started", None)
+    writes = list(getattr(run, "writes", []) or [])
+    record["writes"] = len(writes)
+    if writes and start is not None:
+        record["first_write_s"] = round(writes[0][0] - start, 4)
+    if checker is not None and Path(checker).is_file() and start is not None:
+        seen: dict[bytes, tuple[bool, float | None]] = {}
+        with tempfile.TemporaryDirectory(prefix="forlab-first-legal-") as tmp:
+            snap = Path(tmp) / "snapshot.json"
+            for t, data in writes:
+                if time.monotonic() >= cutoff:
+                    record.update(complete=False, budget_exhausted=True)
+                    break
+                key = hashlib.sha256(data).digest()
+                if key not in seen:
+                    snap.write_bytes(data)
+                    try:
+                        remaining = cutoff - time.monotonic()
+                        if remaining <= 0:
+                            record.update(complete=False, budget_exhausted=True)
+                            break
+                        verdict = run_checker(Path(checker), instance_path, snap, python=python, timeout=remaining)
+                        if getattr(verdict, "status", None) in ("checker_error", "timeout"):
+                            record["complete"] = False
+                        seen[key] = (bool(verdict.feasible), verdict.objective)
+                    except Exception:
+                        record["complete"] = False
+                        seen[key] = (False, None)
+                    record["checked"] += 1
+                ok, obj = seen[key]
+                if ok:
+                    record["first_legal_s"] = round(t - start, 4)
+                    record["first_legal_objective"] = obj
+                    break
+    else:
+        record["complete"] = False
+    if evidence_dir is not None:
+        (evidence_dir / "first_legal.json").write_text(json.dumps(record, indent=2))
+    return record
+
 def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_limit: int, public: bool,
                       work_root: Path | None = None, cpus=None, keep_work: bool = False,
                       mem_mode: str = "both", python: str | None = None, reserve_seconds: int = 0,
@@ -199,6 +259,18 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
         run = run_algorithm(algo_dir, problem.slug, inst.path, time_limit=time_limit, workdir=work, cpus=cpus,
                             mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds)
     finally:
+        trial = timing.current()
+        if trial and run is not None:
+            with timing.phase("solver_record"):
+                trial.solver(run)
+        if run is not None and (trial or evidence_dir is not None):
+            try:
+                with timing.phase("first_legal_replay"):
+                    first = first_legal_write(run, checker or problem.checker, inst.path, evidence_dir, python)
+            except Exception:
+                first = {"complete": False}
+            if trial:
+                trial.data["first_legal"] = first
         if evidence_dir is not None:
             # The original log stays in the private work directory. Never duplicate it into feedback.
             record = {"limit_s": time_limit, "wall_s": run.wall_s if run else time.monotonic() - start,
@@ -207,7 +279,8 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
                       "returncode": run.returncode if run else None,
                       "output_present": (work / "out" / "solution.json").is_file(),
                       "log_tail": {"file": "work/log.txt", "last_bytes": 4000}}
-            (evidence_dir / "termination.json").write_text(json.dumps(record, indent=2))
+            with timing.phase("termination_record"):
+                (evidence_dir / "termination.json").write_text(json.dumps(record, indent=2))
     base = dict(problem=problem.slug, instance=inst.name, public=public, reference=inst.reference,
                 reference_status=inst.reference_status, runtime_s=round(run.wall_s, 3),
                 peak_rss_mb=round(run.peak_rss_mb, 1))
@@ -224,7 +297,11 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
         check_start = time.monotonic()
         chk = None
         try:
-            chk = run_checker(checker, inst.path, Path(run.solution_path), python=python)
+            with timing.phase("checking"):
+                chk = run_checker(checker, inst.path, Path(run.solution_path), python=python)
+            if trial:
+                trial.data["checker_status"] = chk.status
+                trial.sample("checked")
         finally:
             if evidence_dir is not None:
                 record = {"wall_s": time.monotonic() - check_start,
@@ -248,7 +325,8 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
                             objective=chk.objective, time_share=min(1.0, run.wall_s / time_limit), **base)
     finally:
         if not keep_work:
-            rmtree(work)
+            with timing.phase("cleanup"):
+                rmtree(work)
 
 
 def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance] | None = None,
@@ -273,19 +351,33 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
     private_root = _private_root.get()
     positions = {inst.name: index for index, inst in enumerate(instances)}
 
-    def one(inst: Instance, is_public: bool) -> InstanceEval:
+    session, labels = timing.current_session(), timing.tags()
+    serial = jobs == 1 or inside_lease()
+
+    def one(queued_instance, is_public: bool) -> InstanceEval:
+        inst, queued = queued_instance
         inst_limit = time_limit if time_limit is not None else (inst.time_limit_s or default_limit)
-        slot = slots.acquire()
-        try:
-            directory = private_root / f"case-{positions[inst.name]:04d}" if private_root else None
-            with memory_lease(capacity), _capture(directory) as options:
-                if profile and not is_public and directory is None:
-                    options["profile"] = True
-                r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
-                                      mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds, checker=checker,
-                                      **options)
-        finally:
-            slots.release(slot)
+        tags = {"case_ordinal": positions[inst.name], **labels}
+        if session:
+            tags["case_id"] = session.case_id(problem.slug, inst.name)
+        with timing.trial(session, inst_limit, tags, queued, serial) as trial:
+            with timing.phase("cpu_slot_wait"):
+                slot = slots.acquire()
+            try:
+                directory = private_root / f"case-{positions[inst.name]:04d}" if private_root else None
+                with memory_lease(capacity), _capture(directory) as options:
+                    if profile and not is_public and directory is None:
+                        options["profile"] = True
+                    r = evaluate_instance(algo_dir, problem, inst, inst_limit, is_public, cpus=slot, keep_work=keep_work,
+                                          mem_mode=mem_mode, python=python, reserve_seconds=reserve_seconds,
+                                          checker=checker, **options)
+                    if trial:
+                        trial.data.update(status=r.status, objective=r.objective, score=r.score)
+                if trial:
+                    trial.sample("captured")
+            finally:
+                with timing.phase("cpu_slot_release"):
+                    slots.release(slot)
         if progress:
             progress(r)
         return r
@@ -297,7 +389,7 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
             checker = synthesize_self_checker(problem, Path(temp))
         # An inherited lease covers one synchronous operation. Do not fan it out to new threads.
         dispatch = map if inside_lease() else stack.enter_context(ThreadPoolExecutor(max_workers=jobs)).map
-        results += list(dispatch(lambda i: one(i, True), pub))
+        results += list(dispatch(lambda i: one(i, True), ((i, time.monotonic_ns()) for i in pub)))
         failed = next((r for r in results if r.status != "feasible"), None)
         if failed and skip_after_public_failure:
             for inst in priv:
@@ -307,7 +399,7 @@ def evaluate_problem(algo_dir: Path, problem: Problem, instances: list[Instance]
                     runtime_s=0.0, time_share=1.0, peak_rss_mb=0.0,
                     message=f"Not run: the algorithm failed on public instance {failed.instance}"))
         else:
-            results += list(dispatch(lambda i: one(i, False), priv))
+            results += list(dispatch(lambda i: one(i, False), ((i, time.monotonic_ns()) for i in priv)))
     return results
 
 

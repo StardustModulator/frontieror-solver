@@ -25,7 +25,7 @@ from pathlib import Path
 from forlab import generators, paths
 from forlab.agent.backends import Backend
 from forlab.agent.prompts import CAPACITY_CONTROL
-from forlab.generators import nagy2015
+from forlab.generators import inventory_tree, nagy2015, perishable
 from forlab.problems import Instance, Problem
 from forlab.sandbox import SOLUTION_MAX_BYTES, memory_lease, run_algorithm, run_checker
 
@@ -1520,6 +1520,36 @@ def _nagy_ood_suite(problem, dev_root, held_root, seed, reserved, previous, *, e
     return suite
 
 
+def _inventory_pair(problem, source, schema, tiny, seeds, forbidden, timeout, baseline):
+    """Certify both independent draws in memory before publishing either one."""
+    if not source or not problem.checker.is_file():
+        raise SynthesisError("Inventory scale_up requires a large generator and checker")
+    pair = []
+    for seed in seeds:
+        for attempt in range(4):
+            draw = seed + 17 * attempt
+            try:
+                base = _call_generate(source, draw, "large", timeout, regime="scale_up")
+                data = inventory_tree.expand_tree(base, random.Random(f"inventory-v1/{draw}"), baseline)
+                _validate(data, schema)
+                _validate_relations(tiny, data)
+                actual = inventory_tree.shape(data)
+                inventory_tree.require_growth(actual, baseline)
+                if problem.slug == "stocksim2026":
+                    inventory_tree.require_growth(actual)
+                digest = _digest(data)
+                if digest in forbidden or not _checker_accepts(problem, data, perishable.witness(data), timeout):
+                    continue
+            except _SYNTHESIS_ERRORS:
+                continue
+            forbidden.add(digest)
+            pair.append((draw, data, digest))
+            break
+        else:
+            raise SynthesisError("Inventory scale_up missing fresh certified growth on both axes")
+    return pair
+
+
 def synthesize_ood_suite(
     problem: Problem,
     out_dir: Path,
@@ -1534,6 +1564,7 @@ def synthesize_ood_suite(
     reserved_digests: set[bytes] | None = None,
     previous_digests: set[bytes] | None = None,
     expand_development: bool = False,
+    inventory_baseline: inventory_tree.Shape | None = None,
 ) -> OodSuite:
     """Build a 5-bucket adversarial OOD stress suite split into disjoint dev + frozen held-out sets.
 
@@ -1629,7 +1660,31 @@ def synthesize_ood_suite(
     rng = random.Random(f"ood/{problem.slug}/{seed}")
     held_seed = rng.randrange(90_000_000, 99_000_000)
     dev_seed = rng.randrange(1_000_000, 9_000_000)
+    inventory = perishable.supports(tiny_data)
+    if problem.slug == "stocksim2026" and not inventory:
+        raise SynthesisError("Missing inventory scale_up contract")
     for b_idx, bucket in enumerate(OOD_BUCKETS):
+        if inventory and bucket == "scale_up":
+            baseline = inventory_baseline
+            if baseline is None:
+                if problem.slug == "stocksim2026":
+                    baseline = inventory_tree.ORDINARY
+                elif gen_source:
+                    baseline = inventory_tree.shape(_call_generate(gen_source, dev_seed + 991, "large", timeout))
+                else:
+                    raise SynthesisError("Cannot establish ordinary inventory scale")
+            seeds = (held_seed + b_idx * 100, dev_seed + b_idx * 100)
+            pair = _inventory_pair(problem, gen_source, schema, tiny_data, seeds, reserved | previous, timeout, baseline)
+            for (draw, data, digest), (split, root, group) in zip(
+                    pair, (("heldout", held_root, suite.held_out), ("dev", dev_root, suite.dev)), strict=True):
+                name = f"ood_{bucket}_{split}_s{draw}"
+                dest = root / f"{name}.json"
+                with dest.open("x") as stream:
+                    json.dump(data, stream, sort_keys=True, allow_nan=False)
+                group.append(Instance(name=name, path=dest, is_public=False))
+                suite.buckets[bucket].append(name)
+                reserved.add(digest)
+            continue
         for split, root, group, base_seed in (
             ("heldout", held_root, suite.held_out, held_seed + b_idx * 100),
             ("dev", dev_root, suite.dev, dev_seed + b_idx * 100),

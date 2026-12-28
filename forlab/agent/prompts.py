@@ -248,13 +248,16 @@ def build_paradigm_prompt(paradigm: str, formulation: str | None = None, *, base
 
 def build_evolution_prompt(parents: list[CandidateRecord], bottleneck_reflection: str, paradigm: str,
                            formulation: str | None = None, *, base_prompt: str = "", warm_start: bool = False,
-                           cooperative: bool = False) -> str:
+                           cooperative: bool = False, partner_is_incumbent: bool = False) -> str:
     """Expose parent snapshots and development feedback without revealing held-out scores or metadata."""
     sections = [build_paradigm_prompt(paradigm, formulation, base_prompt=base_prompt)]
     hybrid = cooperative and [p.id for p in parents] == ["partner", "donor2"]
     if parents:
         sections.append("## Read-only parent snapshots")
-        if cooperative and (len(parents) == 1 or hybrid):
+        if partner_is_incumbent:
+            sections.append("- Start from the complete primary package at `seed/solve.py` with all helpers. "
+                            "The incumbent at `partner/solve.py` supplies the measured comparison target.")
+        elif cooperative and (len(parents) == 1 or hybrid):
             sections.append("- Frozen incumbent at `seed/solve.py`. Its measured practice objectives appear below.")
         for p in parents:
             solver = Path(p.solver_path)

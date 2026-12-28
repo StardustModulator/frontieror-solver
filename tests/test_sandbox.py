@@ -130,12 +130,13 @@ def test_rss_exit_sample_between_polls(tmp_path, monkeypatch, parent_mb, exit_ki
         return proc
 
     def wait4(pid, flags):
-        assert pid == proc.pid and flags == os.WNOHANG
+        assert pid == proc.pid and flags == 0
         return pid, 0, SimpleNamespace(ru_maxrss=exit_kib)
 
     monkeypatch.setattr(sandbox.subprocess, "Popen", spawn)
     launcher = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=parent_mb * 1024**2))
     monkeypatch.setattr(sandbox.psutil, "Process", lambda pid: launcher)
+    monkeypatch.setattr(sandbox.os, "waitid", lambda *args: object())
     monkeypatch.setattr(sandbox.os, "wait4", wait4, raising=False)
     monkeypatch.setattr(sandbox, "_kill_group", lambda pid: None)
     src = tmp_path / "mock"
@@ -154,14 +155,15 @@ def test_rss_live_tree_over_limit_triggers_intervention(tmp_path, monkeypatch):
     monkeypatch.setattr(sandbox.sys, "platform", "linux")
     actions = []
 
-    def wait():
-        assert actions == [123]
+    def wait(pid, flags):
+        assert actions == [123] and pid == 123 and flags == 0
         actions.append("reaped")
-        proc.returncode = -9
+        return pid, 9, SimpleNamespace(ru_maxrss=0)
 
     proc = SimpleNamespace(pid=123, returncode=None, wait=wait)
     monkeypatch.setattr(sandbox.subprocess, "Popen", lambda *a, **kw: proc)
-    monkeypatch.setattr(sandbox.os, "wait4", lambda pid, flags: (0, 0, None), raising=False)
+    monkeypatch.setattr(sandbox.os, "waitid", lambda *args: None)
+    monkeypatch.setattr(sandbox.os, "wait4", wait)
     launcher = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=350 * 1024**2))
     monkeypatch.setattr(sandbox.psutil, "Process", lambda pid: launcher)
     monkeypatch.setattr(sandbox, "_tree_rss_mb", lambda pid: 301)
@@ -173,7 +175,7 @@ def test_rss_live_tree_over_limit_triggers_intervention(tmp_path, monkeypatch):
     instance.write_text("{}")
     result = run_algorithm(src, "example", instance, workdir=tmp_path / "work",
                            memory_mb=300, mem_mode="rss", keep=False)
-    assert actions[:2] == [123, "reaped"]
+    assert actions == [123, "reaped"]
     assert result.status == "memory" and result.peak_rss_mb == 301
 
 

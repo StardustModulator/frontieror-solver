@@ -23,22 +23,28 @@ Limits (see docs/refs/docs_main_submission-format.md, "Sandbox limits"):
 
 from __future__ import annotations
 
+import ctypes
 import json
 import math
 import os
 import resource
+import select
 import shutil
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+import time as _clock
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from forlab import timing
 
 try:
     import psutil
@@ -109,10 +115,13 @@ def exclusive_evaluations():
     if pool is None:
         yield
         return
-    with pool.exclusive() if isinstance(pool, RoundCapacity) else pool:
+    with ExitStack() as stack:
+        with timing.phase("exclusive_wait"):
+            stack.enter_context(pool.exclusive() if isinstance(pool, RoundCapacity) else pool)
         token = _lease_owner.set(pool)
         try:
-            yield
+            with timing.phase("exclusive_hold"):
+                yield
         finally:
             _lease_owner.reset(token)
 
@@ -123,12 +132,116 @@ def memory_lease(capacity=None):
     if pool is None or pool is _lease_owner.get():
         yield
         return
-    with pool:
+    with ExitStack() as stack:
+        with timing.phase("memory_lock"):
+            stack.enter_context(pool)
         token = _lease_owner.set(pool)
         try:
             yield
         finally:
             _lease_owner.reset(token)
+            with timing.phase("memory_release"):
+                stack.close()
+
+
+class SolutionWatcher:
+    """Record each completed write of out/solution.json with its time since launch.
+
+    Uses inotify (close-after-write, rename-into-place, hard-link creation). Snapshots are kept in memory
+    so the evaluator can check which write was the first legal solution. Observation only:
+    it never touches the solver or its files beyond reading them.
+    """
+
+    _CLOSE_WRITE, _MOVED_TO, _CREATE = 0x8, 0x80, 0x100
+    MAX_SNAPSHOTS = 4000
+    MAX_BYTES = 512 << 20
+
+    def __init__(self, outdir: Path):
+        self.outdir = Path(outdir)
+        self.events: list[tuple[float, bytes]] = []
+        self.truncated = False
+        self.ok = False
+        self._bytes = 0
+        self._stop = threading.Event()
+        self._thread = None
+        self._fd = -1
+        try:
+            self._libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            self._fd = self._libc.inotify_init1(os.O_NONBLOCK)
+            if self._fd < 0:
+                return
+            rc = self._libc.inotify_add_watch(self._fd, str(self.outdir).encode(),
+                                              self._CLOSE_WRITE | self._MOVED_TO | self._CREATE)
+            self.ok = rc >= 0
+        except (OSError, AttributeError):
+            self.ok = False
+
+    def start(self):
+        if self.ok:
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+        return self
+
+    def _drain(self):
+        while True:
+            try:
+                buf = os.read(self._fd, 65536)
+            except (BlockingIOError, OSError):
+                return
+            if not buf:
+                return
+            i = 0
+            while i < len(buf):
+                _wd, _mask, _cookie, ln = struct.unpack_from("iIII", buf, i)
+                name = buf[i + 16:i + 16 + ln].split(b"\0", 1)[0].decode(errors="replace")
+                i += 16 + ln
+                if _mask & 0x4000:  # IN_Q_OVERFLOW
+                    self.truncated = True
+                if name != "solution.json":
+                    continue
+                t = _clock.monotonic()
+                try:
+                    if self.truncated:
+                        continue
+                    path = self.outdir / "solution.json"
+                    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+                    with os.fdopen(fd, "rb") as stream:
+                        info = os.fstat(fd)
+                        if not stat.S_ISREG(info.st_mode):
+                            self.truncated = True
+                            continue
+                        # CREATE precedes the first write. A newly linked complete file
+                        # can have no CLOSE_WRITE in this directory, so keep that case.
+                        if _mask & self._CREATE and info.st_nlink == 1:
+                            continue
+                        data = stream.read(SOLUTION_MAX_BYTES + 1)
+                        if len(data) > SOLUTION_MAX_BYTES:
+                            continue
+                except OSError:
+                    continue
+                if len(self.events) >= self.MAX_SNAPSHOTS or self._bytes + len(data) > self.MAX_BYTES:
+                    self.truncated = True
+                    continue
+                self._bytes += len(data)
+                self.events.append((t, data))
+
+    def _run(self):
+        poll = select.poll()
+        poll.register(self._fd, select.POLLIN)
+        while not self._stop.is_set():
+            poll.poll(5)
+            self._drain()
+        self._drain()
+
+    def stop(self):
+        if self._thread is not None and self._thread.ident is not None:
+            self._stop.set()
+            self._thread.join()
+        if self._fd >= 0:
+            try:
+                os.close(self._fd)
+            except OSError:
+                pass
 
 
 @dataclass
@@ -141,9 +254,16 @@ class RunResult:
     log_tail: str
     solution_path: str | None
     tmp_bytes: int = 0  # peak sampled size of HOME/TMPDIR
+    writes: list = field(default_factory=list)  # [(monotonic time, solution bytes)] of observed writes
+    writes_started: float | None = None  # monotonic time just before the solver was launched
+    writes_observed: bool = False  # False when inotify was unavailable
+    writes_truncated: bool = False
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        for key in ("writes", "writes_started", "writes_observed", "writes_truncated"):
+            data.pop(key, None)
+        return data
 
 
 def _make_readonly(path: Path) -> None:
@@ -203,26 +323,91 @@ def _launcher_rss_mb() -> float:
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
 
 
-def _poll_memory(proc: subprocess.Popen, monitor: bool, launcher_mb: float) -> tuple[int | None, float]:
-    """Reap only this Popen child. Linux wait4 reports KiB even after the last live poll."""
-    if not monitor or not sys.platform.startswith("linux") or not hasattr(os, "wait4"):
-        return proc.poll(), 0.0
-    # This loop exclusively owns the child. Polling first would discard its rusage.
-    pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
-    if not pid:
-        return None, 0.0
-    proc.returncode = os.waitstatus_to_exitcode(status)
-    peak = usage.ru_maxrss / 1024
-    # This is a maximum across exec, not a sum. Never subtract the parent
-    # footprint or discount a live post-exec observation.
-    return proc.returncode, peak if peak > launcher_mb else 0.0
-
-
-def _kill_group(pgid: int) -> None:
+def _kill_group(pgid: int) -> str:
     try:
         os.killpg(pgid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
+        return "accepted"
+    except ProcessLookupError:
+        return "missing"
+    except PermissionError:
+        return "denied"
+
+
+class _DeadlineGuard:
+    """Own the deadline independently of sampling. Only the caller reaps, after join.
+
+    Popen started a new session. WNOWAIT keeps its leader (and hence the group
+    ID) reserved through the last group action, including descendant cleanup.
+    """
+
+    def __init__(self, proc, deadline_ns):
+        self.proc = proc
+        self.stop = threading.Event()
+        self.deadline_ns = deadline_ns
+        self.info = dict(deadline_ns=deadline_ns, trigger=False, late_by_ns=None,
+                         alive_at_deadline_check=None, outcome=None, armed_ns=_clock.monotonic_ns())
+        self.thread = threading.Thread(target=self._watch, name="forlab-deadline", daemon=True)
+
+    def exited(self):
+        if self.proc.returncode is not None:
+            return True
+        return os.waitid(os.P_PID, self.proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+
+    def _watch(self):
+        while (left := self.deadline_ns - _clock.monotonic_ns()) > 0:
+            if self.stop.wait(left / timing.NS):
+                return
+        try:
+            self._deadline()
+        except OSError:
+            self.info["outcome"] = "ownership_error"
+
+    def _deadline(self):
+        now = _clock.monotonic_ns()
+        self.info.update(wake_ns=now, late_by_ns=max(0, now - self.deadline_ns))
+        alive = not self.exited()
+        self.info["alive_at_deadline_check"] = alive
+        if alive:
+            sent = _clock.monotonic_ns()
+            self.info.update(trigger=True, sent_ns=sent, late_by_ns=sent - self.deadline_ns)
+            self.info["outcome"] = _kill_group(self.proc.pid)
+
+    def finish(self, reason, launcher_mb, check_rss):
+        # No probe holds a lock needed by the watchdog. No callback can outlive the child ID.
+        self.stop.set()
+        if self.thread.ident is not None:
+            self.thread.join()
+        d = self.info
+        if self.proc.returncode is not None:
+            return 0.0
+        if "wake_ns" not in d and _clock.monotonic_ns() >= self.deadline_ns:
+            self._deadline()
+        exited = self.exited()
+        if exited:
+            d["exit_observed_ns"] = _clock.monotonic_ns()
+        if not d["trigger"] or d["outcome"] != "accepted":
+            d["cleanup_only"] = exited
+            d["intervention"] = None if exited else reason
+            d["cleanup_ns"] = _clock.monotonic_ns()
+            d["cleanup_outcome"] = _kill_group(self.proc.pid)
+        if d.get("cleanup_outcome") == "denied":
+            raise RuntimeError("Unable to stop trial group")
+        pid, status, usage = os.wait4(self.proc.pid, 0)
+        if pid != self.proc.pid:
+            raise ChildProcessError("Lost ownership of trial leader")
+        self.proc.returncode = os.waitstatus_to_exitcode(status)
+        d["reaped_ns"] = _clock.monotonic_ns()
+        if trial := timing.current():
+            user, system = usage.ru_utime, usage.ru_stime
+            own = self.proc.returncode >= 0
+            if own and (d["trigger"] or not exited or d.get("alive_at_deadline_check") is False
+                        or d["exit_observed_ns"] >= self.deadline_ns):
+                own = None
+            trial.data.update(user_cpu_s=user, system_cpu_s=system, tree_cpu_s=user + system,
+                              exited_on_own=own, guard=d)
+            trial.sample("reaped")
+        peak = usage.ru_maxrss / 1024
+        return peak if check_rss and sys.platform.startswith("linux") and peak > launcher_mb else 0.0
 
 
 def _dir_bytes(path: Path) -> int:
@@ -288,20 +473,21 @@ def run_algorithm(
     if not (algo_dir / "solve.py").exists():
         return RunResult("start_error", f"No algorithm for {slug}: {algo_dir}/solve.py missing", 0.0, 0.0, None, "", None)
 
-    work = Path(workdir).absolute() if workdir else Path(tempfile.mkdtemp(prefix=f"forlab-{slug}-"))
-    if work.exists():
-        rmtree(work)
-    (work / "in").mkdir(parents=True)
-    (work / "out").mkdir()
-    (work / "tmp").mkdir()
-    alg = work / "algorithm"
-    shutil.copytree(algo_dir, alg, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "provenance.json"))
-    inst = work / "in" / "instance.json"
-    shutil.copyfile(instance_path, inst)
-    _make_readonly(alg)
-    inst.chmod(stat.S_IRUSR | stat.S_IRGRP)
-    out = work / "out" / "solution.json"
-    log_path = work / "log.txt"
+    with timing.phase("staging"):
+        work = Path(workdir).absolute() if workdir else Path(tempfile.mkdtemp(prefix=f"forlab-{slug}-"))
+        if work.exists():
+            rmtree(work)
+        (work / "in").mkdir(parents=True)
+        (work / "out").mkdir()
+        (work / "tmp").mkdir()
+        alg = work / "algorithm"
+        shutil.copytree(algo_dir, alg, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "provenance.json"))
+        inst = work / "in" / "instance.json"
+        shutil.copyfile(instance_path, inst)
+        _make_readonly(alg)
+        inst.chmod(stat.S_IRUSR | stat.S_IRGRP)
+        out = work / "out" / "solution.json"
+        log_path = work / "log.txt"
 
     cmd = [python, "solve.py", "--problem", slug, "--instance", str(inst), "--output", str(out),
            "--time-limit", str(int(solver_limit))]
@@ -309,7 +495,6 @@ def run_algorithm(
     as_bytes = memory_mb * 1024 * 1024 if mem_mode in ("both", "as") else None
 
     def preexec():  # runs in the child between fork and exec
-        os.setsid()
         if as_bytes:
             resource.setrlimit(resource.RLIMIT_AS, (as_bytes, as_bytes))
         resource.setrlimit(resource.RLIMIT_NOFILE, (NOFILE, NOFILE))
@@ -323,52 +508,81 @@ def run_algorithm(
     peak = 0.0
     tmp_bytes = 0
     status, message = "ok", ""
-    start = time.monotonic()
+    # Inotify queues events from construction, so no watcher thread needs to run before fork.
+    watcher = SolutionWatcher(work / "out")
+    trial = timing.current()
     check_rss = mem_mode in ("both", "rss")
-    with open(log_path, "wb") as logf:
-        launcher_mb = _launcher_rss_mb() if check_rss and sys.platform.startswith("linux") else 0.0
-        try:
-            proc = subprocess.Popen(cmd, cwd=alg, env=env, stdin=subprocess.DEVNULL, stdout=logf,
-                                    stderr=subprocess.STDOUT, preexec_fn=preexec)
-        except OSError as e:
-            return RunResult("start_error", f"Could not start the command: {e}", 0.0, 0.0, None, "", None)
-        pgid = proc.pid
-        deadline = start + time_limit
-        while True:
-            rc, exit_peak = _poll_memory(proc, check_rss, launcher_mb)
-            if rc is not None:
-                peak = max(peak, exit_peak)
-                if exit_peak > memory_mb:
-                    status, message = "memory", f"Exit peak exceeded the memory limit ({memory_mb} MB)"
-                break
-            tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
-            if tmp_bytes > TMP_MAX_BYTES:
-                _kill_group(pgid)
-                proc.wait()
-                break
-            now = time.monotonic()
-            if check_rss:
-                rss = _tree_rss_mb(proc.pid)
-                peak = max(peak, rss)
-                if rss > memory_mb:
-                    status, message = "memory", f"Process was killed for exceeding the memory limit ({memory_mb} MB)"
-                    _kill_group(pgid)
-                    proc.wait()
-                    break
-            if now >= deadline:
+    deadline = _clock.monotonic_ns() + int(time_limit * timing.NS)
+    start = time.monotonic()
+    if trial:
+        trial.sample("solver_start")
+    try:
+        with open(log_path, "wb") as logf:
+            with timing.phase("launcher_rss", probe=True):
+                launcher_mb = _launcher_rss_mb() if check_rss and sys.platform.startswith("linux") else 0.0
+            if _clock.monotonic_ns() >= deadline:
+                return RunResult("timeout", "Limit reached before launch", time.monotonic() - start, 0, None, "", None)
+            try:
+                with timing.phase("spawn"):
+                    proc = subprocess.Popen(cmd, cwd=alg, env=env, stdin=subprocess.DEVNULL, stdout=logf,
+                                            stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=preexec)
+            except (OSError, subprocess.SubprocessError) as e:
+                wall = time.monotonic() - start
+                return RunResult("timeout" if wall > time_limit else "start_error",
+                                 f"Could not start the command: {e}", wall, 0.0, None, "", None)
+            guard = _DeadlineGuard(proc, deadline)
+            reason = "exception"
+            try:
+                guard.thread.start()
+                watcher.start()
+                if trial:
+                    trial.sample("spawned")
+                while True:
+                    if trial:
+                        trial.poll()
+                    if guard.exited():
+                        reason = "exit"
+                        break
+                    if _clock.monotonic_ns() >= deadline:
+                        reason = "timeout"
+                        break
+                    with timing.phase("tmp_scan", probe=True):
+                        tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
+                    if tmp_bytes > TMP_MAX_BYTES:
+                        reason = "tmp_limit"
+                        break
+                    if check_rss and _clock.monotonic_ns() < deadline and not guard.exited():
+                        with timing.phase("tree_rss", probe=True):
+                            rss = _tree_rss_mb(proc.pid)
+                        peak = max(peak, rss)
+                        if rss > memory_mb:
+                            reason = status = "memory"
+                            message = f"Process exceeded the memory limit ({memory_mb} MB)"
+                            break
+                    if guard.exited():
+                        reason = "exit"
+                        break
+                    left = (deadline - _clock.monotonic_ns()) / timing.NS
+                    if left > 0:
+                        _clock.sleep(min(POLL_S, left))
+            finally:
+                with timing.phase("group_cleanup_and_reap"):
+                    exit_peak = guard.finish(reason, launcher_mb, check_rss)
+            peak = max(peak, exit_peak)
+            if guard.info["trigger"] or reason == "timeout":
                 status = "timeout"
-                _kill_group(pgid)
-                proc.wait()
-                break
-            time.sleep(POLL_S)
-        # Leftover children (the sandbox tears the whole container down).
-        _kill_group(pgid)
-    wall = time.monotonic() - start
+            elif exit_peak > memory_mb:
+                status, message = "memory", f"Exit peak exceeded the memory limit ({memory_mb} MB)"
+        wall = time.monotonic() - start
+        if trial:
+            trial.poll(terminal=True)
+    finally:
+        with timing.phase("watcher_shutdown"):
+            watcher.stop()
     rc = proc.returncode
+    with timing.phase("final_tmp_scan", probe=True):
+        tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
     log_tail = _tail(log_path)
-
-    # A fast solver can finish between polls, even with a valid solution already written.
-    tmp_bytes = max(tmp_bytes, _dir_bytes(work / "tmp"))
     # The first poll after the deadline may already have reaped a successful child.
     # Judge the same wall time we report, against the official (unreserved) limit.
     if status == "timeout" or wall > time_limit:
@@ -392,7 +606,9 @@ def run_algorithm(
             status, message = "no_solution", "The algorithm wrote no /work/out/solution.json"
         elif out.stat().st_size > SOLUTION_MAX_BYTES:
             status, message = "too_large", "The solution file is too large"
-    result = RunResult(status, message, wall, peak, rc, log_tail, str(out) if out.exists() else None, tmp_bytes)
+    result = RunResult(status, message, wall, peak, rc, log_tail, str(out) if out.exists() else None, tmp_bytes,
+                       writes=list(watcher.events), writes_started=start, writes_observed=watcher.ok,
+                       writes_truncated=watcher.truncated)
     if not keep:
         rmtree(work)
         result.solution_path = None
