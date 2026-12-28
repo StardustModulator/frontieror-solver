@@ -49,7 +49,14 @@ def _move_work(src: Path, dst: Path) -> None:
     except OSError as exc:
         if exc.errno != errno.EXDEV:
             raise
-        shutil.copytree(src, dst, symlinks=True)
+        # Publish only a complete tree. The staging location shares dst's filesystem.
+        staging = Path(tempfile.mkdtemp(prefix=".work-partial-", dir=dst.parent))
+        stage = staging / "work"
+        try:
+            shutil.copytree(src, stage, symlinks=True)
+            os.replace(stage, dst)
+        finally:
+            rmtree(staging)
         rmtree(src)
 
 
@@ -60,17 +67,19 @@ def _capture(directory: Path | None):
         yield {}
         return
     directory.mkdir(mode=0o700)
-    with tempfile.TemporaryDirectory(prefix="forlab-measure-") as tmp:
-        work = Path(tmp) / "work"
-        try:
-            yield {"evidence_dir": directory, "work_root": Path(tmp)}
-        finally:
-            if work.exists():
-                try:
-                    _move_work(work, directory / "work")
-                finally:
-                    if work.exists():
-                        rmtree(work)
+    # A TemporaryDirectory finalizer would erase the only intact copy on ENOSPC.
+    tmp = Path(tempfile.mkdtemp(prefix="forlab-measure-"))
+    work = tmp / "work"
+    try:
+        yield {"evidence_dir": directory, "work_root": tmp}
+    finally:
+        if work.exists():
+            try:
+                _move_work(work, directory / "work")
+            except BaseException as exc:
+                exc.add_note(f"Capture failed. Recover the source from {work}")
+                raise
+        rmtree(tmp)
 
 
 _private_details: dict[int, tuple[object, str, list[str]]] = {}
@@ -164,7 +173,7 @@ def practice_profile(work: Path, limit: int) -> str:
             return ""
         branch = data.get("branch")
         facts = [branch] if branch in ("exact", "relaxation", "decomposition", "repair", "fallback") else []
-        for name in ("first_s", "model_s", "search_s", "last_gain_s", "replay_s", "gap_pct"):
+        for name in ("first_s", "model_s", "search_s", "last_gain_s", "replay_s", "write_s", "shutdown_s", "gap_pct"):
             value = data.get(name)
             ceiling = 100 if name == "gap_pct" else limit
             if type(value) in (int, float) and 0 <= value <= ceiling and math.isfinite(value):
@@ -193,6 +202,7 @@ def evaluate_instance(algo_dir: Path, problem: Problem, inst: Instance, time_lim
         if evidence_dir is not None:
             # The original log stays in the private work directory. Never duplicate it into feedback.
             record = {"limit_s": time_limit, "wall_s": run.wall_s if run else time.monotonic() - start,
+                      "peak_rss_mb": run.peak_rss_mb if run else None,
                       "termination": run.status if run else "harness_error",
                       "returncode": run.returncode if run else None,
                       "output_present": (work / "out" / "solution.json").is_file(),

@@ -54,6 +54,8 @@ def test_locked_command_and_dry_run(controller, capsys):
     assert args[:3] == ["codex", "exec", "resume"]
     assert "-s" not in args and args[-2:] == [ctl.session("A"), "-"]
     assert 'approval_policy="never"' in args and 'sandbox_mode="workspace-write"' in args
+    assert args[-4:-2] == ["-c", f"sandbox_workspace_write.writable_roots={json.dumps([str(ctl.ROOT)])}"]
+    assert f"Work only in {ctl.ROOT}" in output
     assert args[args.index("-m")+1] == "gpt-6.3-astra" and 'model_reasoning_effort="xhigh"' in args
 
 

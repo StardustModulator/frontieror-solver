@@ -4,6 +4,7 @@ import json
 import threading
 from dataclasses import replace
 from itertools import product
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -12,6 +13,142 @@ import pytest
 from forlab import evaluate, generators, sandbox
 from forlab.agent import confirmation, loop, prompts, regimes, synthesis
 from forlab.problems import Instance, Problem
+
+
+@pytest.mark.parametrize("slug", ["synthetic", "maxcut"])
+def test_stress_seeds_are_reproducible_and_disjoint_across_splits(slug):
+    cfg = loop.AgentConfig(split_seed=42, held_out=5)
+    practice, held = loop._stress_plan(slug, cfg)
+    assert (practice, held) == loop._stress_plan(slug, cfg)
+    other_practice, other_held = loop._stress_plan(slug, replace(cfg, split_seed=43))
+    private = {c.seed for c in held + other_held}
+    assert len(private) == 10
+    assert private.isdisjoint(c.seed for c in practice + other_practice)
+    assert private.isdisjoint(range(1000, 1007))
+    assert not loop._stress_plan(slug, replace(cfg, held_out=0))[1]
+
+
+def test_synthesized_holdouts_redraw_prior_and_within_run_duplicates(tmp_path, monkeypatch):
+    runs = tmp_path / "runs"
+    problem = Problem("synthetic", tmp_path, "min")
+    practice, frozen = loop._stress_plan(problem.slug, loop.AgentConfig(held_out=2))
+    old = runs / problem.slug / "past" / "practice"
+    old.mkdir(parents=True)
+    (old / "unrelated-name.json").write_text('{ "z": 1, "a": [3, 2] }')
+    captures = runs / ".evaluation-private" / problem.slug
+    sample = captures / "past" / "0001-candidate" / "case-0000" / "work" / "in"
+    sample.mkdir(parents=True)
+    (sample / "instance.json").write_text('{"z": 2, "a": [3, 2]}')
+    other = runs / "unrelated" / "past" / "practice"
+    other.mkdir(parents=True)
+    (other / "example.json").write_text('{"z": 3, "a": [3, 2]}')
+
+    def payload(value):
+        return {"a": [3, 2], "z": value}
+
+    def synthesize(problem, folder, *, backend, seed):
+        folder.mkdir()
+        module = folder / "gen_instances.py"
+        module.write_text("# simulated generator")
+        for size, value in (("medium", 5), ("large", 2)):
+            (folder / f"{problem.slug}_s{seed}_{size}.json").write_text(json.dumps(payload(value)))
+        return module
+
+    monkeypatch.setattr(loop, "synthesize_generator", synthesize)
+    draw = Mock(side_effect=[payload(k) for k in (1, 2, 3, 3, 4)])
+    monkeypatch.setattr(synthesis, "_call_generate", draw)
+    work, private = tmp_path / "workspace", tmp_path / "private"
+    work.mkdir()
+    (private / "artifacts").mkdir(parents=True)
+    earlier_dev, earlier_held = loop._previous_case_digests(runs, problem.slug)
+    assert earlier_dev == {synthesis._digest(payload(1))}
+    assert earlier_held == {synthesis._digest(payload(2))}
+    dev, held = loop._generate(problem, None, work, private, practice, frozen, earlier_held.copy(),
+                               previous_digests=earlier_dev | earlier_held)
+    seeds = [call.args[1] for call in draw.call_args_list]
+    assert len(set(seeds)) == 5 and not set(seeds).intersection(c.seed for c in practice)
+    assert [i.name for i in held] == [f"gen_s{s}_large" for s in (seeds[2], seeds[4])]
+    assert [json.loads(i.path.read_text()) for i in held] == [payload(3), payload(4)]
+    assert all(i.path.parent == private / "heldout" for i in held)
+    # Even a validated example identical to a previous holdout stays out of practice and artifacts.
+    assert len(dev) == 1 and [json.loads(p.read_text()) for p in work.rglob("*.json")] == [payload(5)]
+    assert [json.loads(p.read_text()) for p in (private / "artifacts").rglob("*.json")] == [payload(5)]
+
+    index = captures / "current"
+    index.mkdir()
+    loop._save_case_digests(index, dev, held)
+    recorded = json.loads((index / "case-digests.json").read_text())
+    assert recorded == {"practice": [synthesis._digest(payload(5)).hex()],
+                        "held": sorted(synthesis._digest(payload(k)).hex() for k in (3, 4))}
+    prior, hidden = loop._previous_case_digests(runs, problem.slug)
+    assert prior == {synthesis._digest(payload(k)) for k in (1, 5)}
+    assert hidden == {synthesis._digest(payload(k)) for k in (2, 3, 4)}
+
+
+def test_constant_generator_cannot_fill_holdout_by_renaming_cases(tmp_path, monkeypatch):
+    problem = Problem("maxcut", tmp_path, "min")
+    practice, frozen = loop._stress_plan(problem.slug, loop.AgentConfig(held_out=1))
+    draw = Mock(return_value={"constant": 3})
+    monkeypatch.setattr(generators, "make", draw)
+    with pytest.raises(ValueError, match="distinct held-out content"):
+        loop._generate(problem, None, tmp_path, tmp_path, practice, frozen,
+                       previous_digests={synthesis._digest(draw.return_value)})
+    assert 1 < draw.call_count <= loop._HELD_ATTEMPTS
+    assert not list(tmp_path.rglob("*.json"))
+
+
+def test_malformed_private_history_fails_closed_without_disclosing_identifiers(tmp_path):
+    archive = tmp_path / ".evaluation-private" / "synthetic" / "private-run"
+    archive.mkdir(parents=True)
+    (archive / "case-digests.json").write_text('{"practice": [], "held": ["ab"]}')
+    with pytest.raises(ValueError, match="prior case history") as error:
+        loop._previous_case_digests(tmp_path, "synthetic")
+    assert "private-run" not in str(error.value)
+
+
+def test_resplit_keeps_prior_private_identifiers_out_of_feedback_and_seed(tmp_path, make_algo):
+    packet = [Instance(f"case_{i}", tmp_path / f"{i}.json") for i in range(6)]
+    for index, case in enumerate(packet):
+        case.path.write_text(json.dumps({"cost": index}))
+    train, frozen = synthesis.split_dev_held_out(packet, seed=42)
+    earlier = train[0]
+    old_hash = loop._case_digest(earlier.path)
+    dev, held, withheld, reserved = loop._benchmark_split(packet, 42, {old_hash})
+    assert dev == train[1:] and held == frozen and withheld == [earlier.name]
+    assert reserved == {loop._case_digest(i.path) for i in packet}
+    guard = loop._CheckedBackend(Mock(), withheld + [i.name for i in held])
+    with pytest.raises(ValueError, match="held-out"):
+        guard.run(f"diagnostic about {earlier.name}", tmp_path)
+    guard.provider.run.assert_not_called()
+    cfg = loop.AgentConfig(seed_from=str(make_algo(f"# {earlier.name}")))
+    with pytest.warns(UserWarning, match="Private identifier"):
+        loop._stage_seed(tmp_path, cfg, guard.held_out_names)
+    assert not (tmp_path / "seed").exists()
+
+
+@pytest.mark.parametrize("synthesized", [False, True])
+def test_ood_redraws_prior_cases_without_retiring_practice(tmp_path, monkeypatch, synthesized):
+    example = tmp_path / "public.json"
+    example.write_text('{"cost": 1}')
+    (tmp_path / "instance_schema.json").write_text('{"type": "object"}')
+    problem = Problem("synthetic", tmp_path, "min", instances=[Instance("tiny_instance", example)])
+    monkeypatch.setattr(synthesis, "_certify_ood_instance", lambda *args, **kwargs: True)
+    source = None
+    if synthesized:
+        source = "def generate(seed, regime, scale): pass"
+        monkeypatch.setattr(synthesis, "_call_generate", lambda source, seed, *a, **kw: {"cost": seed})
+        monkeypatch.setattr(synthesis, "_deterministic_ood_variant", Mock(side_effect=AssertionError("fallback")))
+    else:
+        monkeypatch.setattr(synthesis, "_deterministic_ood_variant",
+                            lambda tiny, schema, bucket, seed: {"cost": seed})
+    first = synthesis.synthesize_ood_suite(problem, tmp_path / "first", gen_source=source)
+    earlier = {loop._case_digest(i.path) for i in first.held_out + first.dev}
+    second = synthesis.synthesize_ood_suite(problem, tmp_path / "second", gen_source=source, previous_digests=earlier)
+    assert len(second.held_out) == len(synthesis.OOD_BUCKETS)
+    assert earlier.isdisjoint(loop._case_digest(i.path) for i in second.held_out)
+    assert [i.name for i in second.dev] == [i.name for i in first.dev]
+    for case in second.held_out:
+        assert case.name.endswith(f"_s{json.loads(case.path.read_text())['cost']}")
 
 
 def test_marginal_coverage_at_largest_scale_is_seeded_and_bounded():
@@ -223,19 +360,21 @@ def test_raw_regression_despite_cap_triggers_alternating_observed_medians(tmp_pa
 
 @pytest.mark.parametrize("challenger", [True, False])
 @pytest.mark.parametrize("repeated", [True, False])
-def test_timeout_requires_two_fresh_successes_and_keeps_evidence(tmp_path, challenger, repeated):
+def test_only_incumbent_timeout_can_recover_with_two_fresh_successes(tmp_path, challenger, repeated):
     timeout = sample(None, 1, "timeout")
     target = "candidate" if challenger else "incumbent"
     trials = iter([timeout if repeated else sample(98), sample(101)])
     left, right, review = run_review(
         tmp_path, timeout if challenger else sample(), sample() if challenger else timeout,
         lambda side, _: [next(trials) if side == target else sample()])
-    assert review["passed"] == (not repeated)
+    assert review["passed"] == (not challenger and not repeated)
     evidence = json.loads((tmp_path / "evidence/row-0000.json").read_text())
     assert len(evidence["attempts"]) == 6 and "toy" not in json.dumps(evidence)
     assert review["timeouts"] == sum(r["status"] == "timeout" for r in evidence["attempts"]) == 1 + repeated
-    if not repeated:
-        assert (left[0].objective if challenger else right[0].objective) == (101 if challenger else 98)
+    if challenger:
+        assert left[0].status == "timeout" and left[0].score == 0
+    elif not repeated:
+        assert right[0].objective == 98
 
 
 @pytest.mark.parametrize("fault", ["mismatch", "missing", "exception", "timeout", "invalid_time", "invalid_objective"])
@@ -360,6 +499,39 @@ def test_confirmation_veto_blocks_otherwise_passing_first_candidate(tmp_path, mo
     assert verdict["gates"]["confirmation"]["timeouts"] == 2
 
 
+@pytest.mark.parametrize("on_dev", [True, False])
+def test_timeout_blocks_promotion_even_on_ordinary_practice(tmp_path, monkeypatch, on_dev):
+    monkeypatch.setattr(loop, "audit_dir", lambda _: {"passed": True})
+    monkeypatch.setattr(loop, "audit_watchdog", lambda _: {"passed": True})
+    timeout = sample(None, 1, "timeout")
+    verdict = loop.evaluate_promotion_gates(
+        slug="demo", snapshot=tmp_path, out_root=tmp_path, public_ok=True,
+        dev_rows=[timeout if on_dev else sample()], held_rows=[sample() if on_dev else timeout],
+        dev_score=2, dev_scores={"official": 2}, held_score=2, held_scores={"official": 2}, cfg=loop.AgentConfig())
+    assert not verdict["passed"] and verdict["failed_gates"] == ["ood_zero_tolerance"]
+    assert verdict["gates"]["ood_zero_tolerance"]["timeouts"] == 1
+
+
+def test_paired_cache_remeasures_legacy_feasible_overrun(tmp_path, make_algo):
+    incumbent = make_algo("# inert", name="demo")
+    checker = tmp_path / "checker.py"
+    checker.write_text("# inert")
+    measure = Mock(return_value=[sample()])
+    cases = [Instance("toy", tmp_path / "unused")]
+
+    def compare():
+        return loop._paired_incumbent(incumbent, tmp_path, cases, [sample()], "suite", {"toy": 60},
+                                      checker, "min", measure)
+
+    fresh = compare()
+    assert fresh == compare() and measure.call_count == 1
+    cache, = (tmp_path / "paired-cache" / "demo").glob("*.json")
+    stale = json.loads(cache.read_text())
+    stale["rows"][0].update(runtime_s=134.4, time_share=1)
+    cache.write_text(json.dumps(stale))
+    assert compare() == fresh and measure.call_count == 2
+
+
 def test_repeated_measurements_cannot_erase_peak_memory(tmp_path):
     rows, _, review = run_review(tmp_path, sample(share=0.9), None,
                                  Mock(side_effect=[[replace(sample(), peak_rss_mb=4000)], [sample()]]))
@@ -383,14 +555,14 @@ def test_private_termination_record_keeps_output_outside_search(tmp_path, monkey
     case = archive / "case-0000"
     assert (case / "work/out/solution.json").exists()
     assert json.loads((case / "termination.json").read_text()) == {
-        "limit_s": 10, "wall_s": 10.1, "termination": "timeout", "returncode": -9,
+        "limit_s": 10, "wall_s": 10.1, "peak_rss_mb": 31, "termination": "timeout", "returncode": -9,
         "output_present": True, "log_tail": {"file": "work/log.txt", "last_bytes": 4000}}
     assert evaluate._private_root.get() is None
 
 
 def test_private_checker_failure_does_not_forward_diagnostic_text(tmp_path, monkeypatch):
     archive = tmp_path / "archive"
-    run = sandbox.RunResult("ok", "", 1, 31, 0, "", str(tmp_path / "unused"))
+    run = sandbox.RunResult("ok", "", 1, 31.125, 0, "", str(tmp_path / "unused"))
     verdict = sandbox.CheckResult("checker_error", False, ["diagnostic detail"], None, "diagnostic detail")
     monkeypatch.setattr(evaluate, "run_algorithm", Mock(return_value=run))
     monkeypatch.setattr(evaluate, "run_checker", Mock(return_value=verdict))
@@ -399,6 +571,7 @@ def test_private_checker_failure_does_not_forward_diagnostic_text(tmp_path, monk
         result, = evaluate.evaluate_problem(tmp_path, problem, checker=tmp_path / "unused")
     assert result.status == result.message == "checker_error" and not result.violations
     assert "diagnostic detail" not in json.dumps(result.to_dict())
+    assert json.loads((archive / "case-0000/termination.json").read_text())["peak_rss_mb"] == 31.125
     record = json.loads((archive / "case-0000/checker.json").read_text())
     assert record["status"] == "checker_error" and record["wall_s"] >= 0
 
@@ -434,8 +607,11 @@ def test_nested_leases_and_exclusive_comparisons_do_not_fan_out(tmp_path, monkey
 
 
 def test_general_prompts_reserve_cleanup_and_measure_structural_modes():
-    for term in ("0.80 * time_limit", "0.88 * time_limit", "reap", "os.replace", "load, density"):
+    for term in ("deadline - reserve", "replay and atomic write", "reap", "os.replace", "load, density"):
         assert term in prompts.SOLVER_GUARD
-    assert "80%" in prompts.load_formulation_notes()
+    assert "measured replay" in prompts.load_formulation_notes()
+    for text in (prompts.SOLVER_GUARD, prompts.load_formulation_notes(),
+                 (Path(prompts.__file__).parent / "notes/supervision.md").read_text()):
+        assert not any(old in text for old in ("0.80 * time_limit", "0.88 * time_limit", "80%", "88%"))
     text = prompts.build_generator_synthesis_prompt("new", "description", "schema")
     assert "DEVELOPMENT_REGIMES" in text and "classify_development(data)" in text

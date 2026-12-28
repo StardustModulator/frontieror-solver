@@ -171,6 +171,26 @@ def test_checkpoint_identity_and_partial_write(rehearsal, monkeypatch):
     assert ledger.read_bytes() == valid and resumed() == 1
 
 
+def test_resume_checks_partner_and_guidance_contents(rehearsal, affinity, monkeypatch, make_algo):
+    root, out = rehearsal
+    packet(root, "trial")
+    partner = make_algo("# donor")
+    guidance = root.parent / "guidance.md"
+    guidance.write_text("initial")
+    cfg = loop.AgentConfig(backend="mock", partner_from=str(partner), guidance_file=guidance)
+    monkeypatch.setattr(rounds, "_evaluate", Mock(return_value={"status": "ok", "verification": "published"}))
+    monkeypatch.setattr(rounds, "_artifacts", lambda *args: "verified")
+
+    def resumed():
+        return rounds.run_round(root, out, solve=True, agent_config=cfg, resume_key="coop")["resumed_problems"]
+
+    assert (resumed(), resumed()) == (0, 1)
+    (partner / "helper.py").write_text("# updated")
+    assert (resumed(), resumed()) == (0, 1)
+    guidance.write_text("updated")
+    assert (resumed(), resumed()) == (0, 1)
+
+
 def test_checkpoint_survives_interruption_before_round_summary(rehearsal):
     root, out = rehearsal
     for slug in ["a", "b"]:
@@ -840,6 +860,44 @@ def test_container_admission_bounds_all_visible_ancestors(tmp_path, v1):
     (child / usage).write_text("unknown")
     with pytest.raises(ValueError):
         rounds._cgroup_headroom_mb(root, membership)
+
+
+@pytest.mark.parametrize("inactive,dirty,writeback,headroom", [
+    (6144, 8, 4, 9204),  # Only the clean portion of the inactive file cache is available.
+    (0, 0, 0, 3072),     # Anonymous memory.
+    (6144, 5500, 644, 3072),
+    (6144, 6000, 500, 3072),
+    (12288, 0, 0, 14336),  # Usage and stats are sampled separately.
+])
+def test_v2_headroom_credits_only_clean_inactive_files(tmp_path, inactive, dirty, writeback, headroom):
+    membership = tmp_path / "membership"
+    membership.write_text("0::/")
+    (tmp_path / "memory.max").write_text(str(14 << 30))
+    (tmp_path / "memory.current").write_text(str(11 << 30))
+    (tmp_path / "memory.stat").write_text(
+        f"anon {(11264 - min(inactive, 11264)) << 20}\ninactive_file {inactive << 20}\n"
+        f"file_dirty {dirty << 20}\nfile_writeback {writeback << 20}\n"
+    )
+    available = rounds._cgroup_headroom_mb(tmp_path, membership)
+    assert available == headroom
+    if headroom < 4096:
+        with pytest.raises(ValueError, match="Insufficient memory"):
+            rounds._admit(1, available, 4096)
+
+
+@pytest.mark.parametrize("total,headroom", [(None, 3072), (0, 2048), (5, 7168), (9, 8192)])
+def test_v1_headroom_prefers_hierarchical_inactive_files(tmp_path, total, headroom):
+    membership = tmp_path / "membership"
+    membership.write_text("5:memory:/")
+    group = tmp_path / "memory"
+    group.mkdir()
+    (group / "memory.limit_in_bytes").write_text(str(8 << 30))
+    (group / "memory.usage_in_bytes").write_text(str(6 << 30))
+    stats = f"inactive_file {1 << 30}\n"
+    if total is not None:
+        stats += f"total_inactive_file {total << 30}\n"
+    (group / "memory.stat").write_text(stats)
+    assert rounds._cgroup_headroom_mb(tmp_path, membership) == headroom
 
 
 def test_unknown_host_memory_and_single_cpu_fail_closed(monkeypatch):

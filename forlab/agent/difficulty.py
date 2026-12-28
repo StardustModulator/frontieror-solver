@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, field
 from itertools import combinations
 from pathlib import Path
 
+from forlab import generators
 from forlab.agent import reference, synthesis
 from forlab.generators import perishable
 from forlab.problems import Instance
@@ -18,6 +19,89 @@ from forlab.sandbox import run_checker
 from forlab.scoring import normalize_direction
 
 INITIAL_LEVELS = 3
+
+
+def _certify(problem, checker, tiny, data, source, schema):
+    """Check structure and a feasible witness before admitting a large practice case."""
+    synthesis._validate(data, schema)
+    synthesis._validate_relations(json.loads(tiny.path.read_text()), data)
+    if perishable.supports(data):
+        solution = perishable.witness(data)
+    elif source:
+        solution = synthesis._trial(source, data, "module.witness(data)", 10)
+    elif problem.checker.is_file():
+        synthesis._probe_published_checker(problem, tiny, {"large": data}, 10)
+        return
+    else:
+        raise ValueError("No witness for this practice case")
+    with tempfile.TemporaryDirectory(prefix="practice-certify-") as tmp:
+        instance, answer = Path(tmp) / "sample.json", Path(tmp) / "answer.json"
+        instance.write_text(json.dumps(data, sort_keys=True, allow_nan=False))
+        answer.write_text(json.dumps(solution, allow_nan=False))
+        verdict = run_checker(checker, instance, answer, timeout=10)
+        if not verdict.feasible or verdict.objective is None or not math.isfinite(verdict.objective):
+            raise ValueError("Unverified witness")
+
+
+def expand_large(problem, checker, work, reserved, source, witness, events, large_examples, *, stress=True):
+    """Three native draws and one large draw per stress family. At most two attempts per slot."""
+    tiny = synthesis._tiny(problem)
+    example = json.loads(tiny.path.read_text())
+    schema = synthesis._schema(json.loads(problem.text("instance_schema.json") or "{}"), example)
+    floor = min((synthesis._growth(example, json.loads(i.path.read_text()), schema)
+                 for i in large_examples), default=5)
+    folder = work / "practice"
+    folder.mkdir(exist_ok=True)
+    roles = [None] * 3
+    if stress:
+        roles.extend(synthesis.OOD_BUCKETS)
+    for index, role in enumerate(roles):
+        family = f"stress/{role}" if role else "native"
+        for attempt in range(2):
+            seed = 83_700_000 + index * 10 + attempt
+            try:
+                if problem.slug in generators.KINDS:
+                    base = generators.make(problem.slug, seed, "large")
+                elif source:
+                    base = synthesis._call_generate(source, seed, "large", 10)
+                elif perishable.supports(example):
+                    base = perishable.generate(seed, 2)
+                else:
+                    raise ValueError("Missing large generator")
+                data = base
+                # Use a fresh large draw for every intervention. At fixed tree
+                # depth, doubling the item axis avoids exponential scenario growth.
+                if role == "scale_up":
+                    if perishable.supports(base) and 2 * len(base["items"]) * len(base["demand"]) > 50_000:
+                        raise ValueError("Would exceed the practice tree budget")
+                    data = synthesis._deterministic_ood_variant(base, schema, role, seed, scale_factor=2)
+                    # Compare with this exact draw, not just the much smaller public example.
+                    if not 1 < synthesis._growth(base, data, schema) <= 2:
+                        raise ValueError("No bounded structural growth over the native draw")
+                elif role:
+                    if role == "tight_cliff" and perishable.supports(base):
+                        data, _ = perishable.storage_pair(base)
+                    else:
+                        data = synthesis._deterministic_ood_variant(base, schema, role, seed)
+                    if synthesis._digest(data) == synthesis._digest(base):
+                        raise ValueError("Ineffective intervention")
+                digest = synthesis._digest(data)
+                if digest in reserved or digest == synthesis._digest(example):
+                    raise ValueError("Duplicate development input")
+                if synthesis._growth(example, data, schema) < max(1.01, floor):
+                    raise ValueError("Smaller than the original large scale")
+                _certify(problem, checker, tiny, data, witness, schema)
+            except synthesis._SYNTHESIS_ERRORS as exc:
+                events.append({"rejected_large": family, "error_type": type(exc).__name__})
+                continue
+            path = folder / f"practice_large_{index}.json"
+            with path.open("x") as stream:
+                json.dump(data, stream, sort_keys=True, allow_nan=False)
+            reserved.add(digest)
+            yield Instance(path.stem, path), family
+            break
+        else:
+            events.append({"unavailable_large": family})
 
 
 def _complete_objectives(rows, cohort):
@@ -172,6 +256,8 @@ class Panel:
     challenges: list = field(default_factory=list)
     exhausted: bool = False
     first_feasible: str | None = None
+    families: dict[str, str] = field(default_factory=dict)
+    incumbent_digest: str | None = None
 
     def _identity(self, case):
         return reference.content_sha256(case, self.checker), reference.checker_helpers_sha256(self.checker)
@@ -186,6 +272,7 @@ class Panel:
             if case.public or case.name in self.identities:
                 raise ValueError("Expected unique nonpublic practice cases")
             self.identities[case.name] = self._identity(case)
+            self.families.setdefault(case.name, "standard")
         if not self.measure or not cases:
             return
         rows = self.measure(cases)
@@ -205,6 +292,7 @@ class Panel:
         if case is None:
             self.exhausted = True
             return False
+        self.families.setdefault(case.name, "shift" if case.name.startswith("practice_shift_") else "structural")
         self.bind([case])
         self.challenges.append(case.name)
         cases.append(case)
@@ -239,7 +327,7 @@ class Panel:
 
     def save(self):
         report = {"events": self.events, "challenges": self.challenges, "exhausted": self.exhausted,
-                  "first_feasible": self.first_feasible,
+                  "first_feasible": self.first_feasible, "families": self.families,
                   "references": {k: asdict(v) for k, v in self.anchors.items()}}
         self.output.write_text(json.dumps(report, indent=2, allow_nan=False))
 
@@ -278,6 +366,62 @@ class Panel:
                 "wins": sum(v > 0 for v in gains.values()), "ties": sum(v == 0 for v in gains.values()),
                 "losses": sum(v < 0 for v in gains.values())}
 
+    def family_means(self, values):
+        groups = {}
+        for name in self.identities:
+            groups.setdefault(self.families[name], []).append(values[name])
+        return {group: math.fsum(items) / len(items) for group, items in groups.items()}
+
+    def selection(self, rows, utilities):
+        """Rank complete vectors before failures and guard even a single matched regression.
+
+        Within each tier use the mean of family means on the fixed raw-objective
+        scale. A worse loss further reduces utility within the regression tier.
+        Unmatched incumbent failures never create a win.
+        """
+        means = self.family_means(utilities)
+        balanced = math.fsum(means.values()) / len(means)
+        gains = self.comparison(rows)["lift"]
+        worst = max(0.0, -min(gains.values(), default=0.0))
+        complete = bool(_complete_objectives(rows, sorted(self.identities)))
+        tier = (1 if worst > 0 else 2) if complete else 0
+        return {"family_means": means, "worst_loss": worst, "tier": tier,
+                "utility": (tier + balanced / (1 + worst)) / 3}
+
+    def complement(self, candidates, seed_digest):
+        """Choose the greatest family-balanced gain if the better plan can be retained on each row."""
+        def sources(candidate):
+            return candidate.entry["solve_py_sha256"], candidate.entry.get("helper_sha256", {})
+
+        if not self.anchors or self.anchors.keys() != self.identities.keys():
+            return None
+        if self.measure:
+            if not seed_digest or self.incumbent_digest != seed_digest:
+                return None
+            base, identity = "seed", (seed_digest, {})
+        else:
+            base = self.first_feasible
+            if base not in candidates:
+                return None
+            identity = sources(candidates[base])
+        best = None
+        for key, candidate in candidates.items():
+            if sources(candidate) == identity:
+                continue
+            if not _complete_objectives(candidate.dev, sorted(self.identities)):
+                continue
+            gains = self.comparison(candidate.dev)["lift"]
+            if not any(v > 0 for v in gains.values()):
+                continue
+            means = self.family_means({k: max(0.0, v) for k, v in gains.items()})
+            opportunity = math.fsum(means.values()) / len(means)
+            rank = (opportunity, candidate.entry["key"])
+            if best is None or rank > best[0]:
+                best = rank, key
+        if best:
+            return base, best[1], best[0][0]
+        return None
+
     def feedback(self, rows=(), bounds=None, *, archive=()):
         """Only structured numeric evidence enters a prompt. A primal target is never a certificate."""
         measured = {r.instance: r for r in rows if not r.public}
@@ -289,6 +433,8 @@ class Panel:
             return ""
         lines = ["Practice objectives on identical bytes. Positive lift improves the frozen target. "
                  "A feasible target gives no proof of optimality."]
+        lines.append("Each development family has equal weight. Complete all rows and protect every "
+                     "original case. A regression on any matched row lowers the selection tier.")
         for event in self.events:
             if event.get("capacity_pair") and event.get("matched"):
                 loose, tight = event["capacity_pair"]
@@ -304,7 +450,7 @@ class Panel:
             if target is None:
                 # An incumbent timeout removes the baseline, not the evidence from complete peers.
                 if best is not None:
-                    lines.append(f"{name} no_frozen_target archive_best={best}")
+                    lines.append(f"{name} no_frozen_target archive_best={best} family={self.families[name]}")
                 continue
             row = measured.get(name)
             line = f"{name} {target.source}={target.objective} wall={target.runtime_s:.3g}s"
@@ -321,5 +467,5 @@ class Panel:
                     gap = reference.compute_dual_gap(primal, ref.dual_bound, self.direction)
                     if gap is not None:
                         line += f" bound={ref.dual_bound} gap={gap:.3%}"
-            lines.append(line)
+            lines.append(f"{line} family={self.families[name]}")
         return "\n".join(lines)

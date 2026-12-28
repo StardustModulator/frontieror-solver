@@ -60,6 +60,22 @@ def _pipeline_slot(pool: CpuSlots, capacity: RoundCapacity | None = None):
             pool.release(pair)
 
 
+def _reclaimable_file_bytes(group: Path, *, v1: bool) -> int:
+    """Credit only inactive file cache. Missing or invalid stats give no credit."""
+    try:
+        lines = (group / "memory.stat").read_text().splitlines()
+        stats = {key: int(value) for key, value in (line.split() for line in lines if line.strip())}
+    except (OSError, ValueError):
+        return 0
+    inactive = stats.get("inactive_file", 0)
+    if v1:
+        return max(0, stats.get("total_inactive_file", inactive))
+    dirty, writeback = stats.get("file_dirty", 0), stats.get("file_writeback", 0)
+    if dirty < 0 or writeback < 0:
+        return 0
+    return max(0, inactive - dirty - writeback)
+
+
 def _cgroup_headroom_mb(root: Path = Path("/sys/fs/cgroup"),
                         membership: Path = Path("/proc/self/cgroup")) -> int | None:
     """Minimum remaining memory across visible v2 or conventional v1 ancestors."""
@@ -86,7 +102,9 @@ def _cgroup_headroom_mb(root: Path = Path("/sys/fs/cgroup"),
                     used = int((current / usage).read_text())
                     if used < 0:
                         raise ValueError("Invalid memory usage")
-                    limits.append(max(0, int(limit) - used) // (1024 * 1024))
+                    reclaimable = _reclaimable_file_bytes(current, v1=bool(controllers))
+                    effective_used = max(0, used - reclaimable)
+                    limits.append(max(0, int(limit) - effective_used) // (1024 * 1024))
             if current == mount:
                 break
             current = current.parent
@@ -403,8 +421,11 @@ def run_round(
             raise ValueError("Expected a nonempty resume key")
         override = round_state.file_digest(cfg.reference_override) if cfg and cfg.reference_override else None
         seed = loop._package_sha256(Path(cfg.seed_from)) if cfg and cfg.seed_from else None
+        partner = loop._package_sha256(Path(cfg.partner_from)) if cfg and cfg.partner_from else None
+        guidance = round_state.file_digest(cfg.guidance_file) if cfg and cfg.guidance_file else None
         campaign = round_state.digest([resume_key, round_state.workflow_digest(), asdict(cfg) if cfg else None,
-                                       time_limit, include_ood, algorithms, override, seed, solver_fn is None])
+                                       time_limit, include_ood, algorithms, override, seed, partner, guidance,
+                                       solver_fn is None])
 
     def charges(folder: Path) -> Path:
         # Charge the same budget even if a build or input change invalidates the completion.
