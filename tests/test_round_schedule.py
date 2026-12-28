@@ -576,6 +576,28 @@ def test_winner_is_provisional_until_recovery_checks_pass(rehearsal, affinity, m
         assert run()["resumed_problems"] == 1 and seen == ["prior"]
 
 
+def test_promotion_lock_replays_only_the_incumbent(rehearsal, affinity, monkeypatch):
+    root, out = rehearsal
+    packet(root, "demo")
+    incumbent = out / "mock/demo"
+    incumbent.mkdir(parents=True)
+    (incumbent / "solve.py").write_text("# incumbent")
+    monkeypatch.setattr(loop, "run_agent", Mock(return_value={
+        "promotion_locked": True, "best": {"held_out_score": 1.5},
+        "promotion_gates": {"passed": True, "gates": {
+            "incumbent_improvement": {"paired": True, "incumbent_score": 1.1}}},
+    }))
+
+    def replay(folder, problem, **kwargs):
+        assert folder == incumbent
+        return [row(i.name, 1, 1, "max") for i in problem.instances]
+
+    monkeypatch.setattr(rounds, "evaluate_problem", replay)
+    result = rounds.run_round(root, out, solve=True, backend="mock", out_root=incumbent.parent)
+    summary = result["problems"]["demo"]
+    assert summary["status"] == "kept_incumbent" and summary["held_out_score"] == 1.1
+
+
 @pytest.mark.parametrize("fault", ["changed", "failed", "checkpoint", "changed_results"])
 def test_retained_replay_preserves_previous_completion(rehearsal, affinity, monkeypatch, fault):
     root, out = rehearsal

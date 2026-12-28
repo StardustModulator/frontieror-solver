@@ -215,15 +215,19 @@ def _evaluate(
             time_limit=time_limit if time_limit is not None else agent_config.time_limit,
         )
         result = loop.run_agent(slug, cfg)
-        if not result.get("best"):
+        # A locked winner has scores but no installed solver to replay.
+        locked = result.get("promotion_locked")
+        if locked or not result.get("best"):
             blocked = result.get("blocked_candidate") or {}
             failed_gates = blocked.get("failed_gates") or (result.get("promotion_gates") or {}).get("failed_gates") or []
             incumbent = (cfg.incumbent_root or cfg.out_root or paths.ALGORITHMS) / slug / "solve.py"
             if not incumbent.is_file() and algo_root:
                 incumbent = algo_root / slug / "solve.py"
-            if "incumbent_improvement" in failed_gates and incumbent.is_file():
+            if (locked or "incumbent_improvement" in failed_gates) and incumbent.is_file():
                 algo = incumbent.parent
                 kept_incumbent = True
+            elif locked:
+                raise ValueError("Promotion locked and no incumbent available for replay")
             else:
                 raise ValueError(f"Agent produced no algorithm ({result.get('stopped') or 'no candidate'})")
         else:
@@ -238,9 +242,9 @@ def _evaluate(
                 elif algo != cfg.incumbent_root / slug:
                     raise ValueError("Unexpected proposal location")
         gates = (result.get("promotion_gates") or {}).get("gates", {})
-        if result.get("best"):
+        if not kept_incumbent:
             agent_held_out_score = result["best"].get("held_out_score")
-        elif kept_incumbent:
+        else:
             comparison = gates.get("incumbent_improvement", {})
             if comparison.get("paired"):
                 agent_held_out_score = comparison["incumbent_score"]
