@@ -258,6 +258,7 @@ class Panel:
     first_feasible: str | None = None
     families: dict[str, str] = field(default_factory=dict)
     incumbent_digest: str | None = None
+    seed_helpers: dict[str, str] = field(default_factory=dict)
 
     def _identity(self, case):
         return reference.content_sha256(case, self.checker), reference.checker_helpers_sha256(self.checker)
@@ -398,7 +399,7 @@ class Panel:
         if self.measure:
             if not seed_digest or self.incumbent_digest != seed_digest:
                 return None
-            base, identity = "seed", (seed_digest, {})
+            base, identity = "seed", (seed_digest, self.seed_helpers)
         else:
             base = self.first_feasible
             if base not in candidates:
