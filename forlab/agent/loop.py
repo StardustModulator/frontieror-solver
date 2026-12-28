@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import os
+import py_compile
 import random
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ import tempfile
 import time
 import warnings
 from dataclasses import asdict, dataclass, field, replace
+from functools import partial
 from pathlib import Path
 
 from forlab import generators, paths
@@ -316,10 +318,14 @@ def _generate(problem: Problem, backend: Backend | None, workdir: Path, private:
     return dev, held
 
 
-def _copy_solver(src: Path, dest: Path) -> None:
-    """Copy only standalone files. Never follow an agent-created link out of the workspace."""
+def _check_solver_links(src: Path) -> None:
     if src.is_symlink() or any(p.is_symlink() for p in src.rglob("*")):
         raise ValueError("symbolic link in solver directory")
+
+
+def _copy_solver(src: Path, dest: Path) -> None:
+    """Copy only standalone files. Never follow an agent-created link out of the workspace."""
+    _check_solver_links(src)
     ignore = shutil.ignore_patterns(*SKIP_NAMES, *("*" + suffix for suffix in SKIP_SUFFIXES), "provenance.json")
     shutil.copytree(src, dest, ignore=ignore, symlinks=True)
 
@@ -975,15 +981,26 @@ def _stage_seed(workdir: Path, cfg: AgentConfig, held_names: list[str]) -> None:
     """Do not expose a contaminated seed via the filesystem, even for oversized seeds."""
     if not cfg.seed_from:
         return
-    src = Path(cfg.seed_from) / "solve.py"
-    if not src.is_file():
+    src = Path(cfg.seed_from)
+    if src.is_symlink() or (src / "solve.py").is_symlink() or not (src / "solve.py").is_file():
         return
-    source = src.read_bytes()
-    if any(name and name.encode() in source for name in held_names):
-        warnings.warn("Private identifier in seed. Starting without a seed.", stacklevel=2)
-        return
-    (workdir / "seed").mkdir()
-    (workdir / "seed" / "solve.py").write_bytes(source)
+    identifiers = [name.encode() for name in held_names if name]
+    files = {}
+    for path in src.rglob("*"):
+        rel = path.relative_to(src)
+        if (any(part in SKIP_NAMES or part == "provenance.json" for part in rel.parts)
+                or path.suffix in SKIP_SUFFIXES or path.is_symlink() or not path.is_file()):
+            continue
+        data = path.read_bytes()
+        filename = os.fsencode(rel)
+        if any(name in filename or name in data for name in identifiers):
+            warnings.warn("Private identifier in seed. Starting without a seed.", stacklevel=2)
+            return
+        files[rel] = data
+    for rel, data in files.items():
+        target = workdir / "seed" / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
 
 
 def _stage_partner(src: Path, artifacts: Path, held_names: list[str]) -> Path:
@@ -1006,6 +1023,70 @@ def _helper_hashes(snapshot: Path) -> dict[str, str]:
             for path in sorted(snapshot.rglob("*.py")) if path != snapshot / "solve.py" and path.is_file()}
 
 
+def _python_hashes(folder: Path) -> tuple[str | None, dict[str, str]]:
+    solver = folder / "solve.py"
+    return (sha256_file(solver) if solver.is_file() else None, _helper_hashes(folder))
+
+
+def _run_solver(backend, prompt, workdir, log_path, *, session_id=None, on_timeout):
+    """Capture the starting code and handle a timeout while the actual edit is still available."""
+    folder = workdir / "candidate"
+    _check_solver_links(folder)
+    start = _python_hashes(folder)
+    result = backend.run(prompt, workdir, solver=True, session_id=session_id, log_path=log_path)
+    if (on_timeout is not None and not result.ok and not result.usage_limited
+            and "timed out" in (result.error or "").lower()):
+        on_timeout(folder, result, start)
+    return result
+
+
+def _save_timeout(entry: dict, dest: Path, parents: list[Path], folder: Path, result: BackendResult,
+                  start: tuple[str | None, dict[str, str]]) -> None:
+    """Freeze the actual edit before its workspace goes away. Validate only the saved bytes."""
+    dest.mkdir(parents=True)
+    saved = dest / "candidate"
+    digest, changed, reason = None, False, None
+    try:
+        _copy_solver(folder, saved)
+    except ValueError:
+        reason = "symlink"
+    except (FileNotFoundError, NotADirectoryError):
+        reason = "missing_candidate"
+    except OSError:
+        reason = "copy_error"
+    else:
+        code = _python_hashes(saved)
+        digest, helpers = code
+        changed = code != start and all(code != _python_hashes(parent) for parent in parents)
+        if not digest:
+            reason = "missing_solve_py"
+        elif not changed:
+            reason = "unchanged"
+        else:
+            # Never import the solver or leave bytecode in its package.
+            try:
+                with tempfile.TemporaryDirectory(prefix="forlab-compile-") as tmp:
+                    for name in ("solve.py", *helpers):
+                        py_compile.compile(str(saved / name), cfile=str(Path(tmp) / "check.pyc"), doraise=True)
+            except (py_compile.PyCompileError, OSError, ValueError):
+                reason = "compile_error"
+    metadata = {"iteration": entry["iteration"], "error": result.error, "timestamp": dt.datetime.now(dt.UTC).isoformat(),
+                "solve_py_sha256": digest, "changed": changed, "reason": reason}
+    (dest / "timeout.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    entry.update(agent_timeout=True, timed_out_candidate_evaluated=False, timeout_reason=reason)
+
+
+def _reset_candidate(folder: Path, source: Path | None) -> None:
+    """Replace the whole edit, including any unsafe links, without merging stale helpers."""
+    with tempfile.TemporaryDirectory(prefix="forlab-discard-", dir=folder.parent) as tmp:
+        if folder.is_symlink() or folder.exists():
+            folder.rename(Path(tmp) / "candidate")
+        if source is None:
+            folder.mkdir()
+        else:
+            _copy_solver(source, folder)
+
+
 def _seed_prompt(source: bytes) -> str:
     instruction = (
         "Start from this incumbent in `candidate/solve.py`. Keep it correct and improve score and/or reduce "
@@ -1016,7 +1097,7 @@ def _seed_prompt(source: bytes) -> str:
     return f"Copy `seed/solve.py` into `candidate/solve.py` before editing. {instruction}"
 
 
-def _fresh_island(backend, prompt, workdir, log_path, *, sources=None, seed=None):
+def _fresh_island(backend, prompt, workdir, log_path, *, sources=None, on_timeout=None):
     """Expose only practice material and explicitly selected immutable parent snapshots."""
     folders = ("problem", "instances", "practice", "notes")
     files = ("quicktest.py", "SLUG", "QUICK_LIMIT")
@@ -1035,15 +1116,11 @@ def _fresh_island(backend, prompt, workdir, log_path, *, sources=None, seed=None
                 shutil.copyfile(workdir / name, clean / name)
         if sources:
             for key, snapshot in sources.items():
-                if key == "seed":
-                    (clean / key).mkdir()
-                    (clean / key / "solve.py").write_bytes(seed)
-                else:
-                    _copy_solver(snapshot, clean / key)
+                _copy_solver(snapshot, clean / key)
             _copy_solver(clean / next(iter(sources)), clean / "candidate")
         else:
             (clean / "candidate").mkdir()
-        result = backend.run(prompt, clean, solver=True, session_id=None, log_path=log_path)
+        result = _run_solver(backend, prompt, clean, log_path, on_timeout=on_timeout)
         if result.ok and (clean / "candidate" / "solve.py").is_file():
             _copy_solver(clean / "candidate", clean / "export")
             shutil.copytree(clean / "export", workdir / "candidate", dirs_exist_ok=True)
@@ -1051,15 +1128,22 @@ def _fresh_island(backend, prompt, workdir, log_path, *, sources=None, seed=None
 
 
 def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts: Path, task: str, direction: str,
-            evaluate, dev: list[Instance], *, panel=None, bounds=None) -> tuple[list[dict], dict[str, _Candidate], str | None]:
+            evaluate, dev: list[Instance], *, panel=None, bounds=None,
+            run_dir: Path | None = None) -> tuple[list[dict], dict[str, _Candidate], str | None]:
     history: list[dict] = []
     candidates: dict[str, _Candidate] = {}
     stopped = None
     archive = EvolutionaryArchive()
     session_id = None
     prompt = task
-    seed_path = workdir / "seed" / "solve.py"
-    seed = seed_path.read_bytes() if seed_path.is_file() else None
+    timeout_root = run_dir or artifacts
+    if override := os.environ.get("FORLAB_TIMEOUT_SAVE_ROOT"):
+        timeout_root = Path(override) / timeout_root.parent.name / timeout_root.name
+    # Later calls may edit workdir/seed. Cooperating islands need the original package.
+    seed = None
+    if (workdir / "seed/solve.py").is_file():
+        _copy_solver(workdir / "seed", artifacts / "seed")
+        seed = (artifacts / "seed/solve.py").read_bytes()
     seed_digest = hashlib.sha256(seed).hexdigest() if seed is not None else None
     population = cfg.population_size if cfg.evolutionary else 1
     gen_summaries = []
@@ -1152,7 +1236,7 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
             session_id = None
 
         if seeded:
-            (workdir / "candidate" / "solve.py").write_bytes(seed)
+            shutil.copytree(artifacts / "seed", workdir / "candidate", dirs_exist_ok=True)
             prompt += "\n\n" + _seed_prompt(seed)
 
         # Diagnostics from the evaluation harness can contain local paths.
@@ -1160,14 +1244,18 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         (workdir / f"prompt-{it}.md").write_text(prompt)
         t0 = time.monotonic()
         log_path = workdir / f"agent-{it}.log"
-        if cooperation:
-            sources = {k: candidates[k].snapshot if k != "seed" else None for k in entry["parent_ids"]}
-            res = _fresh_island(backend, prompt, workdir, log_path, sources=sources, seed=seed)
-        elif fresh and it > 1:
-            res = _fresh_island(backend, prompt, workdir, log_path)
+        folder = workdir / "candidate"
+        timeout_dir = timeout_root / "timeout-candidates" / f"iter-{it}"
+        sources = {k: artifacts / k for k in entry["parent_ids"]}
+        if seeded or (not cfg.evolutionary and seed is not None and not children):
+            sources["seed"] = artifacts / "seed"
+        save_timeout = partial(_save_timeout, entry, timeout_dir, list(sources.values()))
+        if cooperation or (fresh and it > 1):
+            res = _fresh_island(backend, prompt, workdir, log_path, sources=sources, on_timeout=save_timeout)
         else:
-            res = backend.run(prompt, workdir, solver=True, session_id=session_id, log_path=log_path)
-        session_id = res.session_id or session_id
+            res = _run_solver(backend, prompt, workdir, log_path, session_id=session_id, on_timeout=save_timeout)
+        timed_out = entry.get("agent_timeout", False)
+        session_id = None if timed_out else res.session_id or session_id
         entry.update(
             prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(), agent_ok=res.ok,
             agent_seconds=round(time.monotonic() - t0, 1), cost_usd=res.cost_usd,
@@ -1179,8 +1267,15 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         if res.usage_limited:
             entry["stopped"] = stopped = "usage_limit"
             break
-        folder = workdir / "candidate"
-        if not res.ok:
+        if timed_out:
+            if entry["timeout_reason"]:
+                # Evolutionary calls select new parents each turn. Linear calls resume from the last valid input.
+                previous = None if cfg.evolutionary else next(iter(sources.values()), None)
+                _reset_candidate(folder, previous)
+                prompt = task
+                continue
+            _reset_candidate(folder, timeout_dir / "candidate")
+        elif not res.ok:
             # A failed call may leave the previous solver or a pre-populated parent in place.
             entry["stopped"] = stopped = "backend_error"
             break
@@ -1197,13 +1292,12 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         entry["solve_py_sha256"] = sha256_file(snap / "solve.py")
         if panel and cfg.evolutionary and generation == 1:
             entry["helper_sha256"] = _helper_hashes(snap)
-        inputs = {cid: seed_digest if cid == "seed" else candidates[cid].entry["solve_py_sha256"]
-                  for cid in entry["parent_ids"]}
-        if seeded:
-            inputs["seed"] = seed_digest
+        inputs = {cid: seed_digest if cid == "seed" else candidates[cid].entry["solve_py_sha256"] for cid in sources}
         entry["input_sha256"] = inputs
         entry["identical_solve_py_inputs"] = [k for k, v in inputs.items() if v == entry["solve_py_sha256"]]
         candidate = _Candidate(snap, entry, evaluate(snap, dev))
+        if timed_out:
+            entry["timed_out_candidate_evaluated"] = True
         candidates[snap.name] = candidate
         flat = False
         if panel:
@@ -1223,6 +1317,9 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
         else:
             best = max(children.values(), key=lambda c: c.entry["key"])
             prompt = _feedback(candidate, best, cfg)
+            if timed_out:
+                # Feedback normally assumes the previous session still has the original task.
+                prompt = task + "\n\n" + prompt
         # Even unanimous children can trade wins with the frozen incumbent.
         if flat and not (cfg.evolutionary and it == population and cfg.iterations > 1
                          and panel.complement(children, seed_digest)):
@@ -1249,8 +1346,9 @@ def _search(cfg: AgentConfig, backend: _CheckedBackend, workdir: Path, artifacts
 
 def _publish_run(workdir: Path, artifacts: Path, run_dir: Path) -> None:
     """Publish frozen solver snapshots and public/dev inputs and logs after the last backend call."""
-    shutil.copytree(artifacts, run_dir)
-    for name in ("problem", "instances", "practice", "notes", "seed"):
+    # A timeout may already have saved an edit here during search.
+    shutil.copytree(artifacts, run_dir, dirs_exist_ok=True)
+    for name in ("problem", "instances", "practice", "notes"):
         source = workdir / name
         if source.is_dir() and not source.is_symlink():
             shutil.copytree(source, run_dir / name, ignore=lambda root, names: [
@@ -1466,27 +1564,23 @@ def run_agent(slug: str, cfg: AgentConfig, backend: Backend | None = None) -> di
                 if (comparison / "solve.py").is_file():
                     fixed = private / "comparison"
                     _copy_solver(comparison, fixed)
-                    # Seed staging exposes solve.py alone. Require the exact measured package.
+                    # Require the exact measured package unless an explicit cooperation base was supplied.
                     seed_file = workdir / "seed/solve.py"
-                    if seed_file.is_file() and list(fixed.iterdir()) == [fixed / "solve.py"]:
+                    if seed_file.is_file() and (cfg.partner_from is not None
+                                                or _package_sha256(fixed) == _package_sha256(seed_file.parent)):
                         public_rows = evaluate(fixed, public, serial=True)
                         if len(public_rows) == len(public) and all(r.status == "feasible" for r in public_rows):
-                            # The panel compares against the installed incumbent either way. When an
-                            # external partner is supplied, the seed itself is the cooperation base,
-                            # even if it differs from the installed incumbent.
-                            incumbent_digest = (sha256_file(seed_file) if cfg.partner_from is not None
-                                                else sha256_file(fixed / "solve.py"))
-                            if cfg.partner_from is None and sha256_file(fixed / "solve.py") != sha256_file(seed_file):
-                                incumbent_digest = None
+                            incumbent_digest = sha256_file(seed_file)
 
                     def benchmark(cases):
                         return evaluate(fixed, cases, serial=True)
                 panel = difficulty.Panel(checker, problem.direction, artifacts / "development_panel.json",
-                                         offers, benchmark, events, families=families, incumbent_digest=incumbent_digest)
+                                         offers, benchmark, events, families=families, incumbent_digest=incumbent_digest,
+                                         seed_helpers=_helper_hashes(workdir / "seed"))
                 panel.prepare(dev, initial=initial)
             search_cases = public + dev
             history, candidates, stopped = _search(cfg, checked, workdir, artifacts, task, problem.direction,
-                                                   evaluate, search_cases, panel=panel, bounds=frozen_refs)
+                                                   evaluate, search_cases, panel=panel, bounds=frozen_refs, run_dir=run_dir)
             dev = search_cases[len(public):]
 
         # A development donor is never eligible for confirmation, even if every model call failed.
